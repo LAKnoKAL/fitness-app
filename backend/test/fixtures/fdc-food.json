@@ -1,0 +1,16 @@
+{
+  "fdcId": 900002,
+  "description": "Synthetic oats, whole grain",
+  "dataType": "Foundation",
+  "publicationDate": "10/31/2024",
+  "foodCategory": { "id": 20, "code": "2000", "description": "Cereal Grains and Pasta" },
+  "foodNutrients": [
+    { "type": "FoodNutrient", "id": 1, "nutrient": { "id": 2045, "number": "951", "name": "Proximates", "rank": 50, "unitName": "g" } },
+    { "type": "FoodNutrient", "id": 2, "nutrient": { "id": 1003, "number": "203", "name": "Protein", "rank": 600, "unitName": "g" }, "amount": 13.2 },
+    { "type": "FoodNutrient", "id": 3, "nutrient": { "id": 2047, "number": "957", "name": "Energy (Atwater General Factors)", "rank": 280, "unitName": "kcal" }, "amount": 382 },
+    { "type": "FoodNutrient", "id": 4, "nutrient": { "id": 2048, "number": "958", "name": "Energy (Atwater Specific Factors)", "rank": 290, "unitName": "kcal" }, "amount": 371 },
+    { "type": "FoodNutrient", "id": 5, "nutrient": { "id": 1103, "number": "317", "name": "Selenium, Se", "rank": 6200, "unitName": "µg" }, "amount": 24.9 },
+    { "type": "FoodNutrient", "id": 6, "nutrient": { "id": 1176, "number": "416", "name": "Biotin", "rank": 6850, "unitName": "μg" }, "amount": 19.4 },
+    { "type": "FoodNutrient", "id": 7, "nutrient": { "id": 1090, "number": "304", "name": "Magnesium, Mg", "rank": 5500, "unitName": "mg" }, "amount": 126 }
+  ]
+}

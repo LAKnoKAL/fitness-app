@@ -1,0 +1,159 @@
+{
+ "verdict": "Several rules are confirmed from pages read: HealthKit read access is opaque to the app (denied and full access look the same), HKUserAnnotatedMedication requires iOS 26, the Foundation Models framework requires iOS 26 with an Apple Intelligence-capable device and exposes availability reasons, context size and language checks, and the App Review text bars storing personal health information in iCloud. Not verified because the pages failed to yield text or were never read: the 64 pending-notification limit, the time-sensitive and background-delivery entitlements, Ukrainian support for Foundation Models (the language list lives on a support page that was not fetched), HKMedicationDoseEvent and requestPerObjectReadAuthorization availability, SwiftData file protection and backup exclusion, and all share-extension facts. The App Review 5.1.2 and 5.1.3 statements came from a model-extracted summary, not verbatim text, so confirm them before relying on exact wording.",
+ "facts": [
+  {
+   "topic": "App Review 1.4.1 medical accuracy",
+   "fact": "Medical apps that could provide inaccurate data are reviewed with greater scrutiny. Apps must clearly disclose data and methodology supporting any health-measurement accuracy claims, or the app may be rejected. Apps should remind users to consult a doctor before making medical decisions.",
+   "source_url": "https://developer.apple.com/app-store/review/guidelines/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "App Review 1.4.2 dosage calculators",
+   "fact": "Drug dosage calculators must come from the drug manufacturer, a hospital, university, insurer, pharmacy or other approved entity, or have FDA (or equivalent) approval. Relevant if the app ships any dose calculator.",
+   "source_url": "https://developer.apple.com/app-store/review/guidelines/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "App Review 1.6 and 5.1.1 data handling",
+   "fact": "Apps must implement appropriate security for user data. Apps that collect user or usage data must obtain consent, even for anonymous data, and must offer an easily accessible way to withdraw consent. Paid functionality must not depend on granting that data access. The privacy policy must be linked in App Store Connect and inside the app, and must explain retention/deletion and how users request deletion.",
+   "source_url": "https://developer.apple.com/app-store/review/guidelines/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "App Review 5.1.2 third-party AI sharing",
+   "fact": "Personal data may not be shared with third parties without permission. The app must clearly disclose where personal data is shared with third parties, including third-party AI, and obtain explicit permission before sharing. The app may not require enabling system features such as push notifications or location to access functionality. Data collected for one purpose may not be repurposed without consent. Note: this came from the model-extracted summary of the remainder of the page, not verbatim text.",
+   "source_url": "https://developer.apple.com/app-store/review/guidelines/",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "App Review 5.1.3 health data",
+   "fact": "Health, fitness and medical data may not be used for advertising, marketing or data mining, or disclosed to third parties, except to improve health management or for health research with permission. Apps must not write false or inaccurate data into HealthKit. Apps may not store personal health information in iCloud. Note: sourced from the model-extracted summary, not verbatim text.",
+   "source_url": "https://developer.apple.com/app-store/review/guidelines/",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "HealthKit read privacy",
+   "fact": "The app cannot tell whether read permission was granted or denied. Denied reads return only samples the app itself saved. Limited (recent-window) access is the only state the app can detect, via HKHealthStore.getEarliestAuthorizedSampleDate(for:completion:). Full access and denial look identical, so an empty result must not be read as no data exists. When a start date is returned, pass it into the query predicate.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/healthkit/authorizing-access-to-health-data.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "HealthKit authorization API and save errors",
+   "fact": "Call HKHealthStore.isHealthDataAvailable() before any other HealthKit call. Request access with requestAuthorization(toShare:read:) (async throws), or the SwiftUI healthDataAccessRequest modifier, which needs both SwiftUI and HealthKitUI imported. Before saving, check authorizationStatus(for:). Saves fail with errorAuthorizationNotDetermined if never asked, or errorAuthorizationDenied if denied. Info.plist needs NSHealthShareUsageDescription and NSHealthUpdateUsageDescription. After the prompt the app appears in Health Sources even if all access was denied.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/healthkit/authorizing-access-to-health-data.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "HKStatisticsCollectionQuery",
+   "fact": "Performs statistics over fixed-length time intervals, typically for charts. Works only on quantity samples; workouts and correlations must be queried and processed manually. Configured at init with quantityType, predicate, options, anchorDate and intervalComponents (immutable afterwards). Results come via initialResultsHandler and a statisticsUpdateHandler that fires on store changes (long-running). Platform availability: iOS 8.0 and later. The options parameter defines both the statistic type and how multiple sources are merged, but the HKStatisticsOptions page was not read, so the exact default-source merge rules are unverified.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/healthkit/hkstatisticscollectionquery.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "HKAnchoredObjectQuery deletions",
+   "fact": "Returns new samples and deleted objects since a given anchor. The results handler and updateHandler receive (query, [HKSample]?, [HKDeletedObject]?, HKQueryAnchor?, Error?). Save the returned anchor and pass it to the next query to get only newer changes. It can also run as a long-running query. Platform availability: iOS 8.0 and later.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/healthkit/hkanchoredobjectquery.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "HKUserAnnotatedMedication availability and shape",
+   "fact": "Class introduced in iOS 26.0 (also iPadOS, macOS, visionOS and watchOS 26.0). Read-only properties: medication (HKMedicationConcept), nickname (String?), hasSchedule (Bool), isArchived (Bool). Related types include HKMedicationDoseEvent, HKUserAnnotatedMedicationQuery and HKUserAnnotatedMedicationQueryDescriptor. Implication: the medications API is unavailable below iOS 26, so a fallback is needed for iOS 17 to 25.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/healthkit/hkuserannotatedmedication.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "HKMedicationDoseEvent, requestPerObjectReadAuthorization, background delivery, locked-device behaviour",
+   "fact": "Availability and behaviour not verified. HKMedicationDoseEvent is only linked from the HKUserAnnotatedMedication page, with no platform data shown. requestPerObjectReadAuthorization was not found on any page read. The background-delivery entitlement and locked-device behaviour were not on any page read.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/healthkit/hkuserannotatedmedication.json",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "UNNotificationRequest and pending limit",
+   "fact": "UNNotificationRequest is available from iOS 10.0. Schedule with UNUserNotificationCenter.add(_:withCompletionHandler:) or async add. List pending requests with getPendingNotificationRequests and cancel them with removePendingNotificationRequests(withIdentifiers:). The 64 pending-request limit is not stated on any page read.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/usernotifications/unnotificationrequest.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Calendar notification triggers",
+   "fact": "Use UNCalendarNotificationTrigger(dateMatching: DateComponents, repeats: Bool). The example sets calendar to Calendar.current and sets weekday and hour, with repeats true for a recurring event. The page did not explicitly state time-zone behaviour for calendar triggers, so the exact time-zone rule is unverified. Setting dateComponents.calendar to the user's calendar is the documented pattern.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/usernotifications/scheduling-a-notification-locally-from-your-app.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "UNNotificationInterruptionLevel",
+   "fact": "Enum available from iOS 15.0 (macOS 12.0, watchOS 8.0). Cases: passive (added to the list with no screen light or sound); active (shown immediately, lights the screen, can play sound); timeSensitive (shown immediately, lights screen, plays sound, breaks through system notification controls); critical (bypasses the mute switch to play sound). Set via UNMutableNotificationContent.interruptionLevel. The page did not state the entitlement needed for timeSensitive or critical.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/usernotifications/unnotificationinterruptionlevel.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Notification auth, hidden preview placeholder, time-sensitive entitlement",
+   "fact": "Not verified. authenticationRequired and foreground-action options, the hidden-preview placeholder, and the time-sensitive entitlement were not on any page read.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/usernotifications/unnotificationinterruptionlevel.json",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Foundation Models platform and device requirements",
+   "fact": "Framework platforms: iOS 26.0, iPadOS 26.0, macOS 26.0, visionOS 26.0 and watchOS 27.0. Users need a device that supports Apple Intelligence. The on-device model is 'AFM 2 Core' on iOS 26.0 to 26.3, 'AFM 2.1 Core' on 26.4 and later, and 'AFM 3 Core' or 'AFM 3 Core Advanced' on iOS 27 and later. Use SystemLanguageModel.default and check .variant on iOS 27 and later.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/foundationmodels.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Foundation Models availability reasons",
+   "fact": "Check SystemLanguageModel.default.availability (or isAvailable for a Bool). Cases: .available, and .unavailable with reasons .deviceNotEligible, .appleIntelligenceNotEnabled (iOS 26 to 26.x and macOS 26, visionOS 26, where the user must enable it in Settings) and .modelNotReady (downloading or updating; show a temporary-unavailable message). Include @unknown default. PrivateCloudComputeLanguageModel uses .systemNotReady, and without the com.apple.developer.private-cloud-compute entitlement the app crashes on the first prompt. Apple Intelligence cannot be turned off on iOS 27 and later.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/foundationmodels/detecting-available-apple-foundation-models.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Foundation Models languages",
+   "fact": "The on-device model is multilingual and understands and generates text in any language Apple Intelligence supports. Check SystemLanguageModel.default.supportsLocale() before prompting; supportedLanguages returns a Set of Locale.Language. An unsupported language throws LanguageModelError.unsupportedLanguageOrLocale. Guardrails only work for supported languages. Non-US English locales benefit from an instruction that states the locale. Ukrainian: NOT verified on any page read. The list is on support.apple.com/en-us/121115, which was not fetched. Verify with supportsLocale at runtime.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/foundationmodels/supporting-languages-and-locales-with-foundation-models.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Foundation Models context window",
+   "fact": "The context window counts instructions, prompts, tool definitions and schemas, and all responses. SystemLanguageModel.contextSize gives the token limit at runtime; tokenCount(for:) measures usage. Exceeding it throws LanguageModelError.contextSizeExceeded, so the app must start a new session, seeding it from a summary or the first and last transcript entries. Sizes from the Detecting page: AFM 2 Core 4K. AFM 3 Core 4K on 27.0 and 27.1, rising to 8K from 27.2 on A17 Pro, A18, A18 Pro, A19 and M2 and later. AFM 3 Core Advanced 8K. Private Cloud Compute (AFM Cloud) 32K. Token rule of thumb: about 3 to 4 characters per token for Latin text, about 1 character per token for CJK.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/foundationmodels/managing-the-context-window.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Foundation Models image input",
+   "fact": "All AFM models are described as capable of text and image understanding. The framework includes Attachment, ImageAttachmentContent and ImageReference types, and an article on analyzing images with multimodal prompting. The minimum OS for image input is not stated separately from the framework's iOS 26.0 availability, so treat image input as needing iOS 26 or later and verify in Xcode.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/foundationmodels/detecting-available-apple-foundation-models.json",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "SwiftData ModelConfiguration",
+   "fact": "ModelConfiguration is available from iOS 17.0. Initializers: init(_:schema:url:allowsSave:cloudKitDatabase:) sets an explicit on-disk store location, and init(_:schema:isStoredInMemoryOnly:allowsSave:groupContainer:cloudKitDatabase:) supports app groups. cloudKitDatabase is a ModelConfiguration.CloudKitDatabase value; the page does not name the value for disabling sync, and the CloudKitDatabase struct page was not read. The url property gives the store's location, which is the hook for file-protection and backup-exclusion code.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/swiftdata/modelconfiguration.json",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "SwiftData backup exclusion, file protection, CloudKit off value",
+   "fact": "Not verified. Backup exclusion, file protection classes and the exact enum case that disables CloudKit (for example .none) were not confirmed on any page read. The CloudKitDatabase struct page (ModelConfiguration/CloudKitDatabase-swift.struct) and the Foundation file-protection pages were not fetched.",
+   "source_url": "https://developer.apple.com/tutorials/data/documentation/swiftdata/modelconfiguration.json",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Share extensions",
+   "fact": "Not verified. App groups, memory limits, and activation rule keys for multiple images and text were not on any page fetched. The share-extension documentation was not fetched.",
+   "source_url": "",
+   "confidence": "not_found"
+  }
+ ],
+ "unreachable": [
+  "https://developer.apple.com/documentation/healthkit/hkstatisticscollectionquery (HTML returned title only; JSON twin used)",
+  "https://developer.apple.com/documentation/healthkit/hkanchoredobjectquery (HTML returned title only; JSON twin used)",
+  "https://developer.apple.com/documentation/healthkit/hkuserannotatedmedication (HTML returned title only; JSON twin used)",
+  "https://developer.apple.com/documentation/usernotifications/unnotificationrequest (HTML returned title only; JSON twin used)",
+  "https://developer.apple.com/documentation/usernotifications/unnotificationinterruptionlevel (HTML returned title only; JSON twin used)",
+  "https://developer.apple.com/documentation/foundationmodels (HTML returned title only; JSON twin used, truncated, remainder summarised by model)",
+  "https://developer.apple.com/documentation/swiftdata/modelconfiguration (HTML returned title only; JSON twin used)",
+  "https://developer.apple.com/app-store/review/guidelines/ (page truncated at about 40k of 114k characters; 5.1.2 and 5.1.3 text came from a model-extracted summary of the rest)"
+ ],
+ "webFetchSavedFiles": {
+  "dirs": [
+   "downloaded copies, not part of the project"
+  ],
+  "paths": []
+ }
+}

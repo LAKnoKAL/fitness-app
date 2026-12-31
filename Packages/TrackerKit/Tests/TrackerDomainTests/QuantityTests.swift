@@ -1,0 +1,244 @@
+import Foundation
+import Testing
+@testable import TrackerDomain
+
+@Suite struct QuantityTests {
+    private func amount(_ quantity: EnteredQuantity, _ food: FoodSnapshot,
+                        minus deductions: [PortionDeduction] = []) throws -> Rational {
+        try QuantityResolver.resolve(quantity, deductions: deductions, for: food).get().amount
+    }
+
+    private func problem(_ quantity: EnteredQuantity, _ food: FoodSnapshot,
+                         minus deductions: [PortionDeduction] = []) -> PortionProblem? {
+        if case .failure(let problem) = QuantityResolver.resolve(quantity, deductions: deductions, for: food) {
+            return problem
+        }
+        return nil
+    }
+
+    private let pancakes = Sample.food("Млинці з маком", [394, "6.3", "25.3", "35.3"],
+                                       packaging: Packaging(netWeight: 300, pieces: 3))
+
+    @Test func piecesOfAPackAreExact() throws {
+        #expect(try amount(EnteredQuantity(2, .piece), pancakes) == 200)
+        #expect(try amount(EnteredQuantity(1, .piece), Sample.food("x", [1, 1, 1, 1], packaging: Packaging(netWeight: 100, pieces: 3)))
+            == Rational(100, 3))
+        #expect(try amount(EnteredQuantity(1, .package, fraction: Rational(2, 3)), pancakes) == 200)
+    }
+
+    /// S04: three per pack, no pack weight. Ask; never assume 100 g each.
+    @Test func missingPackWeightAsksForIt() {
+        let unknownWeight = Sample.food("Млинці", [394, "6.3", "25.3", "35.3"], packaging: Packaging(pieces: 3))
+        #expect(problem(EnteredQuantity(2, .piece), unknownWeight) == .missing(.packageNetContent))
+        #expect(problem(EnteredQuantity(2, .piece), Sample.food("Яйце", [143, 13, 10, 1])) == .missing(.pieceWeight))
+        #expect(problem(EnteredQuantity(1, .serving), unknownWeight) == .missing(.servingSize))
+        #expect(problem(EnteredQuantity(1, .package), unknownWeight) == .missing(.packageNetContent))
+    }
+
+    /// S07: teaspoons, not tablespoons. The old conversion must not carry over.
+    @Test func spoonsNeedTheirOwnCalibration() throws {
+        var cocoa = Sample.food("Какао", [350, 20, 12, 50])
+        #expect(problem(EnteredQuantity(6, .teaspoon, fill: .largeHeap), cocoa)
+            == .missing(.spoonCalibration(.teaspoon, .largeHeap)))
+        cocoa.calibrations = [SpoonCalibration(unit: .tablespoon, fill: .largeHeap, equals: Measure(12, .gram), origin: .weighedByUser)]
+        #expect(try amount(EnteredQuantity(6, .tablespoon, fill: .largeHeap), cocoa) == 72)
+        #expect(problem(EnteredQuantity(6, .teaspoon, fill: .largeHeap), cocoa)
+            == .missing(.spoonCalibration(.teaspoon, .largeHeap)))
+        #expect(problem(EnteredQuantity(6, .tablespoon, fill: .level), cocoa) != nil, "A heaped spoon says nothing about a level one")
+        #expect(try QuantityResolver.resolve(EnteredQuantity(1, .tablespoon, fill: .largeHeap), for: cocoa).get().isEstimate)
+    }
+
+    @Test func volumeAndMassNeedADensity() throws {
+        var milk = Sample.food("Молоко", [36, "3.4", "0.2", 5])
+        #expect(problem(EnteredQuantity(500, .milliliter), milk) == .missing(.density))
+        milk.density = "1.03"
+        #expect(try amount(EnteredQuantity(500, .milliliter), milk) == 515)
+    }
+
+    @Test func leftoversAndBones() throws {
+        let fish = Sample.food("Сібас цілий", [124, "23.6", "2.6", 0])
+        let deductions = [
+            PortionDeduction(reason: .inedible, quantity: EnteredQuantity(120, .gram)),
+            PortionDeduction(reason: .leftover, quantity: EnteredQuantity(30, .gram)),
+        ]
+        #expect(try amount(EnteredQuantity(350, .gram), fish, minus: deductions) == 200)
+        #expect(problem(EnteredQuantity(100, .gram), fish, minus: deductions) == .deductionsExceedServed)
+        #expect(problem(EnteredQuantity(0, .gram), fish) == .notPositive)
+        #expect(problem(EnteredQuantity(-5, .gram), fish) == .notPositive)
+    }
+
+    @Test func rawAndCookedWeightsDoNotMix() throws {
+        var rice = Sample.food("Рис сухий", [365, "7.1", "0.7", 80])
+        rice.state = .raw
+        #expect(problem(EnteredQuantity(300, .gram, state: .cooked), rice) == .missing(.cookedYield))
+        rice.cookedYield = 3
+        #expect(try amount(EnteredQuantity(300, .gram, state: .cooked), rice) == 100)
+        #expect(try amount(EnteredQuantity(100, .gram, state: .raw), rice) == 100)
+        #expect(try amount(EnteredQuantity(100, .gram), rice) == 100)
+    }
+
+    /// Rice and chicken with the values of the raw food, weighed after cooking. The leftovers were on the same scale.
+    @Test func leftoversOfAWeighedDishAreWeighedTheSameWay() throws {
+        var rice = Sample.food("Рис сухий", [365, "7.1", "0.7", 80])
+        (rice.state, rice.cookedYield) = (.raw, 3)
+        let plate = EnteredQuantity(300, .gram, state: .cooked)
+        func left(_ grams: Rational, _ state: PreparationState = .unknown) -> [PortionDeduction] {
+            [PortionDeduction(reason: .leftover, quantity: EnteredQuantity(grams, .gram, state: state))]
+        }
+        #expect(try amount(plate, rice, minus: left(100)) == amount(EnteredQuantity(200, .gram, state: .cooked), rice))
+        #expect(try amount(plate, rice, minus: left(300)) == 0)
+        #expect(problem(plate, rice, minus: left(301)) == .deductionsExceedServed)
+        // Somebody who says "raw" means it.
+        #expect(try amount(plate, rice, minus: left(100, .raw)) == 0)
+
+        var chicken = Sample.food("Куряче філе сире", [120, "22.5", "2.6", 0])
+        (chicken.state, chicken.cookedYield) = (.raw, "0.75")
+        let eaten = MealComponent(
+            food: chicken, quantity: EnteredQuantity(200, .gram, state: .cooked), deductions: left(50)
+        )
+        #expect(eaten.contribution?[.energy]?.value == 240)
+    }
+
+    @Test func drainedWeightWins() throws {
+        var tuna = Sample.food("Тунець", [116, 26, 1, 0], packaging: Packaging(netWeight: 185, drainedWeight: 130))
+        #expect(try amount(EnteredQuantity(1, .package), tuna) == 185)
+        tuna.state = .drained
+        #expect(try amount(EnteredQuantity(1, .package), tuna) == 130)
+    }
+
+    @Test func rangesScaleWithTheSameFactor() throws {
+        let resolved = try QuantityResolver.resolve(
+            EnteredQuantity(2, .piece, low: Rational(3, 2), high: 3), for: pancakes
+        ).get()
+        #expect(resolved.low == 150 && resolved.amount == 200 && resolved.high == 300)
+        #expect(resolved.isEstimate)
+        #expect(resolved.steps.map(\.basis) == [.piecesPerPackage, .packageWeight])
+    }
+}
+
+@Suite struct LabelTests {
+    @Test func statedCaloriesWin() {
+        // N07: high-fibre product whose macros disagree with the printed energy.
+        let label = LabelNormalizer.normalize([
+            LabelFact(.energy, "138.2", .kcal), LabelFact(.protein, "9.4", .g),
+            LabelFact(.fat, "5.2", .g), LabelFact(.carbohydrate, "27.9", .g),
+        ], basis: .per100g)
+        #expect(label.nutrients[.energy]?.value == "138.2")
+        #expect(label.energyOrigin == .stated)
+        #expect(label.warnings.contains { if case .energyDiffersFromMacros = $0 { true } else { false } })
+    }
+
+    @Test func kilojoulesConvertOnlyWhenAlone() {
+        let both = LabelNormalizer.normalize([LabelFact(.energy, 544, .kJ), LabelFact(.energy, 130, .kcal)], basis: .per100g)
+        #expect(both.nutrients[.energy]?.value == 130 && both.warnings.isEmpty)
+        let alone = LabelNormalizer.normalize([LabelFact(.energy, 418_400, .kJ)], basis: .per100g)
+        #expect(alone.nutrients[.energy]?.value == 100_000 && alone.energyOrigin == .convertedFromKilojoules)
+        let wrong = LabelNormalizer.normalize([LabelFact(.energy, 130, .kJ), LabelFact(.energy, 130, .kcal)], basis: .per100g)
+        #expect(wrong.warnings.contains { if case .energyUnitsDisagree = $0 { true } else { false } })
+    }
+
+    @Test func macroFallbackNeedsAllThree() {
+        let partial = LabelNormalizer.normalize([LabelFact(.protein, 10, .g), LabelFact(.fat, 5, .g)], basis: .per100g)
+        #expect(partial.nutrients[.energy] == nil && partial.energyOrigin == .unknown)
+        let full = LabelNormalizer.normalize(
+            [LabelFact(.protein, 10, .g), LabelFact(.fat, 5, .g), LabelFact(.carbohydrate, 20, .g)], basis: .per100g
+        )
+        #expect(full.nutrients[.energy] == NutrientAmount(165, qualifier: .approximate))
+    }
+
+    @Test func fibreAndPolyolsFollowTheConvention() {
+        var vector = NutrientVector(energy: nil, protein: 0, fat: 0, carbohydrate: 50)
+        vector[.fiber] = NutrientAmount(10)
+        #expect(EnergyResolver.macroEstimate(vector, convention: .available) == 220)
+        #expect(EnergyResolver.macroEstimate(vector, convention: .total) == 180)
+        #expect(EnergyResolver.macroEstimate(vector, convention: .unknown) == nil, "The fibre may be counted already")
+        vector[.fiber] = nil
+        vector[.polyols] = NutrientAmount(30)
+        vector[.erythritol] = NutrientAmount(20)
+        #expect(EnergyResolver.macroEstimate(vector, convention: .available) == 104)
+        vector[.polyols] = nil
+        #expect(EnergyResolver.macroEstimate(vector, convention: .available) == 120)
+        vector[.sugars] = NutrientAmount(25)
+        #expect(EnergyResolver.macroEstimate(vector, convention: .available) == 120, "Sugars are part of carbohydrate")
+    }
+
+    /// "Preserve total and available carbohydrate separately when both are available."
+    @Test func fibreIsTakenOutOfTotalCarbohydrateOnce() {
+        func label(_ facts: [LabelFact], _ convention: CarbohydrateConvention) -> NormalizedLabel {
+            LabelNormalizer.normalize(facts, basis: .per100g, convention: convention)
+        }
+        let american = label(
+            [LabelFact(.protein, 5, .g), LabelFact(.fat, 2, .g), LabelFact(.carbohydrate, 20, .g), LabelFact(.fiber, 5, .g)], .total
+        )
+        #expect(american.nutrients[.carbohydrate]?.value == 15 && american.nutrients[.totalCarbohydrate]?.value == 20)
+        #expect(american.nutrients[.energy]?.value == 108, "The estimate is the one of the printed figures: 20 + 18 + 60 + 10")
+        #expect(american.convention == .available)
+
+        // The stored food goes through the same rules again when it is opened and saved in the form.
+        let again = label(american.nutrients.amounts.map { LabelFact($0.key, $0.value.value, $0.key.definition.unit) }, american.convention)
+        #expect(again.nutrients[.carbohydrate]?.value == 15 && again.nutrients[.totalCarbohydrate]?.value == 20)
+
+        // Without the fibre nobody knows how much of it is in the figure, so it stays what was printed.
+        let short = label([LabelFact(.carbohydrate, 20, .g)], .total)
+        #expect(short.nutrients[.carbohydrate]?.value == 20 && short.nutrients[.totalCarbohydrate] == nil && short.convention == .total)
+        let european = label([LabelFact(.carbohydrate, 20, .g), LabelFact(.fiber, 5, .g)], .available)
+        #expect(european.nutrients[.carbohydrate]?.value == 20 && european.nutrients[.totalCarbohydrate] == nil)
+        // A misprint must not make an amount negative.
+        #expect(label([LabelFact(.carbohydrate, 3, .g), LabelFact(.fiber, 5, .g)], .total).nutrients[.carbohydrate]?.value == 0)
+    }
+
+    @Test func impossibleValuesAreFlagged() {
+        let label = LabelNormalizer.normalize([
+            LabelFact(.protein, 120, .g), LabelFact(.fat, 5, .g), LabelFact(.saturatedFat, 9, .g),
+            LabelFact(.carbohydrate, 10, .g), LabelFact(.sugars, 30, .g), LabelFact(.fiber, -1, .g),
+        ], basis: .per100g)
+        #expect(label.warnings.contains(.exceedsBasis(.protein)))
+        #expect(label.warnings.contains(.macrosExceedBasis))
+        #expect(label.warnings.contains(.partExceedsWhole(part: .sugars, whole: .carbohydrate)))
+        #expect(label.warnings.contains(.partExceedsWhole(part: .saturatedFat, whole: .fat)))
+        #expect(label.warnings.contains(.negativeValue(.fiber)) && label.nutrients[.fiber] == nil)
+    }
+
+    @Test func saltAndSodiumCountOnce() {
+        let sodium = LabelNormalizer.normalize([LabelFact(.sodiumOnLabel, 400, .mg)], basis: .per100g)
+        #expect(sodium.nutrients[.salt]?.value == 1)
+        let both = LabelNormalizer.normalize([LabelFact(.salt, 1, .g), LabelFact(.sodiumOnLabel, "0.4", .g)], basis: .per100g)
+        #expect(both.nutrients[.salt]?.value == 1 && both.warnings.isEmpty)
+        #expect(both.nutrients.amounts.count == 1)
+    }
+
+    /// S14: 25 µg and 1000 IU are the same dose; vitamin A and compound magnesium are not convertible.
+    @Test func dualUnitsAndForms() {
+        let label = LabelNormalizer.normalize([
+            LabelFact(.vitaminD, 25, .ug), LabelFact(.vitaminD, 1000, .iu),
+            LabelFact(.vitaminA, 5000, .iu), LabelFact(.magnesium, 1000, .mg, form: .compound),
+        ], basis: Measure(1, .serving))
+        #expect(label.nutrients[.vitaminD]?.value == 25)
+        #expect(label.nutrients[.vitaminA] == nil && label.nutrients[.magnesium] == nil)
+        #expect(label.warnings.contains(.unitNotConverted(.vitaminA, .iu, .formRequired)))
+        #expect(label.warnings.contains(.unitNotConverted(.magnesium, .mg, .compoundWeight)))
+        #expect(UnitConverter.convert(1000, from: .iu, for: .vitaminA, form: .retinol).value == 300)
+        #expect(UnitConverter.convert(1000, from: .iu, for: .vitaminC).value == nil)
+        #expect(UnitConverter.convert(50, from: .percentDV, for: .iron).value == nil)
+    }
+
+    @Test func lessThanStaysABound() {
+        var totals = NutrientTotals()
+        totals.add(NutrientVector([.sugars: NutrientAmount("0.5", qualifier: .lessThan)]))
+        totals.add(NutrientVector([.sugars: NutrientAmount(3)]))
+        #expect(totals[.sugars].known == 3 && totals[.sugars].upToExtra == "0.5")
+        #expect(totals[.sugars].coverage == .complete)
+        #expect(totals.vector[.sugars]?.qualifier == .approximate)
+    }
+
+    @Test func partialIngredientsStayPartialThroughABatch() {
+        var totals = NutrientTotals()
+        totals.add(NutrientVector([.iron: NutrientAmount(2)]))
+        totals.add(NutrientVector([.energy: NutrientAmount(100)]))
+        let vector = totals.vector
+        #expect(vector[.iron]?.isPartial == true)
+        var day = NutrientTotals()
+        day.add(vector.scaled(by: Rational(1, 2)))
+        #expect(day[.iron].known == 1 && day[.iron].coverage == .partial && day[.iron].completeValue == nil)
+    }
+}

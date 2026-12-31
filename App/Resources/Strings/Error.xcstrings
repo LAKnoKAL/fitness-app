@@ -1,0 +1,312 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "error.alreadyUndone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цю зміну вже повернено."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This change was already undone."
+          }
+        }
+      }
+    },
+    "error.batchChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страва відтоді змінилася. Запишіть цю порцію ще раз."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The dish has changed since. Log this portion again."
+          }
+        }
+      }
+    },
+    "error.batchFinished" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Від цієї порції нічого не лишилось. Створіть нову."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is left of this batch. Make a new one."
+          }
+        }
+      }
+    },
+    "error.batchPortionUnresolved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уточніть, яка це частина від цілого."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Say what part of the whole this is."
+          }
+        }
+      }
+    },
+    "error.conflict" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис уже змінився. Відкрийте його ще раз."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This entry has changed. Open it again."
+          }
+        }
+      }
+    },
+    "error.damaged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл щоденника пошкоджено, прочитати його не вдається."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The diary file is damaged and can’t be read."
+          }
+        }
+      }
+    },
+    "error.diskFull" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На телефоні немає місця. Звільніть пам’ять і спробуйте ще раз."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone is out of space. Free some up and try again."
+          }
+        }
+      }
+    },
+    "error.emptyMeal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додайте хоча б один продукт."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add at least one food."
+          }
+        }
+      }
+    },
+    "error.exceedsBatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лишилося тільки %@. Зменште порцію або виправте загальну кількість."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only %@ is left. Take less, or correct the whole batch."
+          }
+        }
+      }
+    },
+    "error.invalidAmount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірте кількість."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the amount."
+          }
+        }
+      }
+    },
+    "error.invalidTransition" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цю дію для запису вже не виконати."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This can’t be done to this entry any more."
+          }
+        }
+      }
+    },
+    "error.newerVersion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дані створено новішою версією застосунку. Оновіть його."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This data comes from a newer version of the app. Update the app."
+          }
+        }
+      }
+    },
+    "error.notFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цього запису вже немає."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This entry no longer exists."
+          }
+        }
+      }
+    },
+    "error.notOpened" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл щоденника зараз не читається. Перевірте, чи є на телефоні вільне місце, і спробуйте ще раз."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The diary file can’t be read right now. Check that the phone has free space and try again."
+          }
+        }
+      }
+    },
+    "error.nothingToChange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого не змінилось."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing changed."
+          }
+        }
+      }
+    },
+    "error.undoExceedsBatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разом вийде більше, ніж було всього. Спочатку зменште або видаліть іншу порцію."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That adds up to more than there was. Reduce or delete another portion first."
+          }
+        }
+      }
+    },
+    "error.undoLosesPortion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відтоді від цієї страви взято ще одну порцію. Спочатку видаліть її."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another portion of this dish was taken since. Delete it first."
+          }
+        }
+      }
+    },
+    "error.unexpected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося зберегти. Нічого не змінено, спробуйте ще раз."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That didn’t save. Nothing changed, try again."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

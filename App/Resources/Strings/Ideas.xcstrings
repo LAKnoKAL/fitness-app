@@ -1,0 +1,91 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "ideas.check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірте склад"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the ingredients"
+          }
+        }
+      }
+    },
+    "ideas.day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За день вийде %@ з %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The day comes to %@ of %@"
+          }
+        }
+      }
+    },
+    "ideas.dayOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За день вийде %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The day comes to %@"
+          }
+        }
+      }
+    },
+    "ideas.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це поради. Записує лише ваше підтвердження."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These are suggestions. Only your confirmation logs a meal."
+          }
+        }
+      }
+    },
+    "ideas.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З вашої звичної їжі"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From what you usually eat"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

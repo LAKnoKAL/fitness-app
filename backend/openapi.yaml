@@ -1,0 +1,611 @@
+openapi: 3.1.0
+info:
+  title: Tracker backend
+  version: "1.0"
+  summary: Optional proxy between the Tracker diary app and OpenAI, USDA FoodData Central and Open Food Facts.
+  description: |
+    The app works without this server. The server holds API keys and keeps nothing on disk.
+
+    Every response is JSON and has an `X-Request-Id` header, which is the ID used in the server log.
+
+    Errors always have the same shape (see `Error`). Switch on `error.code` and treat an unknown code like
+    `provider_unavailable`. A failed request never contains a draft, so the app offers manual entry instead.
+servers:
+  - url: http://127.0.0.1:8787
+    description: Local development. A phone needs an HTTPS address in front of it.
+security:
+  - session: []
+
+paths:
+  /v1/health:
+    get:
+      summary: Tells whether the server is running
+      security: []
+      responses:
+        "200":
+          description: The server is running. Nothing else is checked.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                required: [status]
+
+  /v1/sessions:
+    post:
+      summary: Swaps the pairing code for a short-lived token
+      description: |
+        Ten attempts a minute for the whole server. Keep the pairing code in the Keychain and call this again when a
+        request answers `unauthorized` with reason `expired_token`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pairing_code: { type: string }
+              required: [pairing_code]
+              additionalProperties: false
+      responses:
+        "200":
+          description: A new session. Request IDs of food drafts are remembered per session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/capabilities:
+    get:
+      summary: What is switched on, who receives data, what it costs and which limits apply
+      description: Show `food_drafts` to the person before the first upload.
+      responses:
+        "200":
+          description: Current configuration and today's spending
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Capabilities" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/food-drafts:
+    post:
+      summary: Extracts food facts from pictures and text
+      description: |
+        Returns a proposal. Nothing is saved anywhere, and the app decides what becomes a diary entry.
+
+        `request_id` makes repeating safe. The same ID with the same content returns the running or finished result for
+        ten minutes and is charged once. The same ID with other content answers 409. After a temporary failure the same
+        ID may be sent again and causes a new call. A refusal is final for its ID.
+
+        The answer can take as long as `limits.answer_timeout_seconds` in the capabilities, so the client needs a longer
+        timeout than that. If the connection breaks, repeat the identical request. Closing the connection does not stop
+        the analysis, `DELETE /v1/food-drafts/{request_id}` does.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DraftRequest" }
+      responses:
+        "200":
+          description: A draft that passed the schema and all checks
+          headers:
+            Idempotency-Replayed:
+              description: Present with the value `true` when this result was already known.
+              schema: { type: string, const: "true" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DraftReply" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/food-drafts/{request_id}:
+    delete:
+      summary: Stops an analysis that is still running
+      description: |
+        The call to the provider is aborted. What it did until then can still be charged. Whoever waits for the answer
+        gets `timeout` with the reason `cancelled`. The ID may be used again with the same content.
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "`cancelled` is false when nothing was running under this ID."
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cancelled]
+                properties:
+                  cancelled: { type: boolean }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/foods/search:
+    get:
+      summary: Searches generic foods in USDA FoodData Central
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: English words. Text without a Latin letter is not sent anywhere and finds nothing.
+          schema: { type: string, minLength: 2, maxLength: 200 }
+        - name: locale
+          in: query
+          description: Language of the person, used only for `hint`.
+          schema: { type: string, default: en, examples: [uk, en-GB] }
+      responses:
+        "200":
+          description: Up to 20 foods, best match first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  query: { type: string }
+                  hint:
+                    type: [string, "null"]
+                    enum: [english_only, null]
+                    description: Set when nothing was found and the words were probably not English.
+                  foods:
+                    type: array
+                    items: { $ref: "#/components/schemas/UsdaFood" }
+                required: [query, hint, foods]
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/foods/{id}:
+    get:
+      summary: One generic food from USDA FoodData Central
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[0-9]{1,9}$" }
+      responses:
+        "200":
+          description: The food
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsdaFood" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /v1/products/{barcode}:
+    get:
+      summary: Looks up a packaged product in Open Food Facts
+      description: |
+        The record is a lead. Volunteers enter the data, sometimes for another country, so the package in the hand wins.
+        A product that is not in the database answers 404 with code `not_found`, which is an ordinary result.
+      parameters:
+        - name: barcode
+          in: path
+          required: true
+          description: EAN-8, UPC-A, EAN-13 or GTIN-14 with a correct check digit. Expand UPC-E to UPC-A first.
+          schema: { type: string, pattern: "^([0-9]{8}|[0-9]{12,14})$" }
+        - name: market
+          in: query
+          description: Two-letter country code of the place of purchase
+          schema: { type: string, pattern: "^[A-Za-z]{2}$" }
+      responses:
+        "200":
+          description: The product
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      description: Token from `POST /v1/sessions`, valid for 15 minutes unless configured otherwise
+
+  responses:
+    Error:
+      description: |
+        | Status | Code | What the app does |
+        |---|---|---|
+        | 400 | `invalid_request` | A bug in the app or an unusable picture. Do not repeat it unchanged. |
+        | 401 | `unauthorized` | `expired_token` and `invalid_token`: get a new session and repeat once. `wrong_pairing_code`: ask for the code. |
+        | 402 | `spend_limit` | Offer manual entry. Never retry automatically. |
+        | 404 | `not_found` | No match. Offer the label scan or manual entry. |
+        | 409 | `conflict` | The request ID was used for other content. Use a new ID. |
+        | 413 | `too_large` | Send fewer or smaller pictures, see `limits` in the capabilities. |
+        | 422 | `refused` | The provider declined. Offer manual entry. |
+        | 429 | `rate_limited` | Wait `retry_after_seconds`. |
+        | 500 | `internal_error` | A bug in the server. |
+        | 501 | `not_configured` | Switched off here, or the provider rejects the key or the model. Point to the server settings. |
+        | 502 | `malformed_output` | The answer failed a check and was dropped. Offer manual entry or another try. |
+        | 503 | `provider_unavailable` | Offer another try later. |
+        | 504 | `timeout` | Offer another try. The call may have been charged. |
+      headers:
+        X-Request-Id:
+          schema: { type: string }
+        Retry-After:
+          description: Same value as `retry_after_seconds`
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_request
+                - unauthorized
+                - spend_limit
+                - not_found
+                - conflict
+                - too_large
+                - refused
+                - rate_limited
+                - internal_error
+                - not_configured
+                - malformed_output
+                - provider_unavailable
+                - timeout
+            reason:
+              type: string
+              description: |
+                Narrower cause, for logs and for the few cases where the app reacts differently.
+
+                - `invalid_request`: expected_json, compressed_body, invalid_json, expected_object, expected_list,
+                  expected_text, unknown_field, unknown_parameter, missing_field, invalid_value, nothing_to_analyse,
+                  empty_text, duplicate_input_id, reserved_input_id, images_not_supported, not_base64, not_a_jpeg,
+                  damaged_image, data_after_image, unreadable_image_metadata, image_has_location, query_too_short,
+                  query_not_accepted, invalid_barcode
+                - `unauthorized`: wrong_pairing_code, missing_token, invalid_token, expired_token
+                - `spend_limit`: daily_limit, provider_spend_limit
+                - `not_found`: no_such_route, no_generic_food, no_product, store_internal_barcode
+                - `conflict`: request_id_reused
+                - `too_large`: body_bytes, too_many_images, image_bytes, image_pixels, too_many_texts, text_too_long,
+                  note_too_long, query_too_long, provider_payload_limit
+                - `refused`: model_refusal, content_filter, provider_policy
+                - `rate_limited`: too_many_requests, too_many_running, provider_rate_limit, source_limit
+                - `internal_error`: unexpected
+                - `not_configured`: food_analysis_off, food_search_off, product_lookup_off, provider_rejected_key,
+                  provider_refused_access, provider_model_not_found, source_rejected_key
+                - `malformed_output`: unreadable_response, unexpected_output_item, cut_off, not_json, schema_violation,
+                  request_id_mismatch, mode_mismatch, out_of_scope_with_candidates, too_many_candidates,
+                  too_many_items, output_text_too_long, control_characters, negative_value, value_out_of_range,
+                  invalid_candidate_id, duplicate_candidate_id, unnamed_candidate, unknown_evidence,
+                  candidate_without_evidence, range_not_ordered, fraction_above_one, fraction_applied_twice,
+                  empty_package, consumed_without_statement, currency_not_recognised, price_read_as_weight,
+                  inconsistent_basis, unit_does_not_fit, unexpected_answer, different_product
+                - `provider_unavailable`: provider_unreachable, provider_overloaded, provider_rejected_request,
+                  provider_did_not_finish, source_unreachable, source_error
+                - `timeout`: provider_too_slow, source_too_slow, upload_interrupted, cancelled
+            field:
+              type: string
+              description: Place in the request, for example `inputs[0].data`
+            retry_after_seconds: { type: integer, minimum: 1 }
+          required: [code, reason]
+      required: [error]
+
+    Session:
+      type: object
+      properties:
+        token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: "Seconds", examples: [900] }
+        expires_at: { type: string, format: date-time }
+      required: [token, token_type, expires_in, expires_at]
+
+    DraftRequest:
+      type: object
+      description: |
+        Unknown fields are refused at every level. That is on purpose: health, dose, profile and diary data have no
+        place to go. At least one input or a note is required.
+      properties:
+        request_id:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{8,64}$"
+          description: Random ID of this request, for example a UUID. It comes back in the draft.
+        mode:
+          type: string
+          enum: [menu, log, label, correction]
+        locale:
+          type: string
+          description: BCP 47 with hyphens. Names, the question and warnings are written in this language.
+          examples: [uk, en-GB]
+        note:
+          type: [string, "null"]
+          description: What the person wrote about this food, at most `limits.note_characters`.
+        inputs:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/ImageInput"
+              - $ref: "#/components/schemas/TextInput"
+      required: [request_id, mode, locale, inputs]
+      additionalProperties: false
+
+    ImageInput:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/InputId" }
+        type: { type: string, const: image_jpeg }
+        data:
+          type: string
+          contentEncoding: base64
+          description: |
+            One upright JPEG in plain base64, without a data URL prefix and without line breaks. A picture with GPS data
+            (Exif or XMP), with unreadable metadata or with anything behind its end marker is refused. More than 2,048
+            pixels on the long side add upload time and no detail at the default setting.
+      required: [id, type, data]
+      additionalProperties: false
+
+    TextInput:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/InputId" }
+        type: { type: string, const: text }
+        text: { type: string, description: "Recognised or pasted text, at most `limits.text_characters`" }
+      required: [id, type, text]
+      additionalProperties: false
+
+    InputId:
+      type: string
+      pattern: "^[A-Za-z0-9_-]{1,64}$"
+      description: |
+        Unique within the request. Evidence in the draft refers to it. `note` is reserved: evidence taken from the note
+        has `input_id` "note".
+
+    DraftReply:
+      type: object
+      properties:
+        draft: { $ref: "schema/FoodDraft.schema.json" }
+        extraction:
+          type: object
+          description: Store this next to the draft, so later results can be told apart.
+          properties:
+            provider: { type: string, enum: [openai, mock] }
+            model: { type: string, description: "The model that answered", examples: [gpt-6-luna] }
+            version: { type: string, description: "Changes with the instructions or the schema" }
+          required: [provider, model, version]
+        usage:
+          type: object
+          properties:
+            input_tokens: { type: [integer, "null"] }
+            output_tokens: { type: [integer, "null"] }
+            cost_usd:
+              type: string
+              description: |
+                Tokens times the configured price. If the provider reported no tokens they are null and this is the
+                highest possible cost.
+              examples: ["0.000550"]
+          required: [input_tokens, output_tokens, cost_usd]
+      required: [draft, extraction, usage]
+
+    Capabilities:
+      type: object
+      properties:
+        food_drafts:
+          description: Only `available` is present when food analysis is off.
+          type: object
+          properties:
+            available: { type: boolean }
+            provider: { type: string, enum: [openai, mock] }
+            recipient:
+              type: [string, "null"]
+              description: Who receives pictures and notes. Null when nothing leaves the server.
+            is_sample_data:
+              type: boolean
+              description: True for the mock. The app has to say that nothing is analysed.
+            model: { type: string }
+            supports_images: { type: boolean }
+            image_detail: { type: string, enum: [low, high, original, auto] }
+            modes: { type: array, items: { type: string } }
+            extraction_version: { type: string }
+            price:
+              type: object
+              properties:
+                currency: { type: string, const: USD }
+                input_per_million_tokens: { type: string, examples: ["0.10"] }
+                output_per_million_tokens: { type: string, examples: ["0.50"] }
+                checked_on:
+                  type: [string, "null"]
+                  format: date
+                  description: Day the default price was read on OpenAI's page. Null for a price set by the operator.
+                at_most:
+                  type: object
+                  description: >-
+                    The most one request can cost is the sum of these: once for the request, for each picture, for each
+                    text, and for each started 1,000 characters of the note and the texts together.
+                  properties:
+                    request_usd: { type: string }
+                    picture_usd: { type: string }
+                    text_usd: { type: string }
+                    thousand_characters_usd: { type: string }
+                  required: [request_usd, picture_usd, text_usd, thousand_characters_usd]
+              required: [currency, input_per_million_tokens, output_per_million_tokens, checked_on, at_most]
+            spending:
+              type: object
+              properties:
+                daily_limit_usd: { type: string }
+                used_today_usd: { type: string }
+                resets_at: { type: string, format: date-time }
+              required: [daily_limit_usd, used_today_usd, resets_at]
+            retention:
+              type: object
+              description: What the provider keeps, for the consent screen
+              properties:
+                days: { type: integer }
+                used_for_training: { type: boolean }
+                note: { type: string }
+                source: { type: [string, "null"], format: uri }
+                checked_on: { type: [string, "null"], format: date }
+              required: [days, used_for_training, note, source, checked_on]
+          required: [available]
+        foods:
+          type: object
+          properties:
+            available: { type: boolean }
+            attribution: { $ref: "#/components/schemas/UsdaAttribution" }
+          required: [available]
+        products:
+          type: object
+          properties:
+            available: { type: boolean }
+          required: [available]
+        limits:
+          type: object
+          properties:
+            body_bytes: { type: integer }
+            images: { type: integer }
+            image_bytes: { type: integer, description: "Per picture, before base64" }
+            image_pixels: { type: integer, description: "Width times height" }
+            texts: { type: integer }
+            text_characters: { type: integer, description: "UTF-16 units" }
+            note_characters: { type: integer, description: "UTF-16 units" }
+            drafts_per_minute: { type: integer }
+            lookups_per_minute: { type: integer }
+            candidates: { type: integer }
+            answer_timeout_seconds: { type: [integer, "null"] }
+          required:
+            - body_bytes
+            - images
+            - image_bytes
+            - image_pixels
+            - texts
+            - text_characters
+            - note_characters
+            - drafts_per_minute
+            - lookups_per_minute
+            - candidates
+            - answer_timeout_seconds
+        server_storage:
+          type: object
+          properties:
+            on_disk: { type: boolean, const: false }
+            draft_replay_minutes: { type: integer }
+          required: [on_disk, draft_replay_minutes]
+      required: [food_drafts, foods, products, limits, server_storage]
+
+    NutrientFacts:
+      type: object
+      description: |
+        Values and the amount of food they belong to, with the same meaning as `facts` in a draft. Numbers are passed on
+        in the unit of the source. The app does every conversion.
+      properties:
+        basis_value: { type: number, examples: [100] }
+        basis_unit:
+          type: string
+          enum: [g, ml, serving, unknown]
+          description: "`unknown` means that the source does not say whether 100 is grams or millilitres. Ask the person."
+        serving_g: { type: [number, "null"] }
+        values:
+          type: array
+          items:
+            type: object
+            properties:
+              nutrient:
+                type: string
+                description: Raw value of `NutrientID` in the app, or `sodium`. A nutrient that is missing here is unknown, not zero.
+              value: { type: number, minimum: 0 }
+              unit: { type: string, enum: [kcal, kJ, g, mg, ug, IU] }
+              qualifier: { type: string, enum: [equals, less_than, approximate] }
+              source_field: { type: string, description: "Name of the field in the source record" }
+            required: [nutrient, value, unit, qualifier, source_field]
+      required: [basis_value, basis_unit, serving_g, values]
+
+    UsdaFood:
+      type: object
+      properties:
+        id: { type: string, description: "Use it with `/v1/foods/{id}`" }
+        source: { type: string, const: usda_fdc }
+        fdc_id: { type: integer }
+        description: { type: string, description: "English" }
+        data_type: { type: string, enum: [Foundation, SR Legacy, Survey (FNDDS)] }
+        publication_date: { type: [string, "null"], format: date }
+        food_category: { type: [string, "null"] }
+        carbohydrate_convention: { type: string, const: total, description: "Fibre is included" }
+        facts:
+          type: array
+          description: One entry, always per 100 g, with exactly one energy value if the record has any.
+          items: { $ref: "#/components/schemas/NutrientFacts" }
+        retrieved_at: { type: string, format: date-time, description: "When USDA was asked. Answers are cached for a day." }
+        attribution: { $ref: "#/components/schemas/UsdaAttribution" }
+      required:
+        - id
+        - source
+        - fdc_id
+        - description
+        - data_type
+        - publication_date
+        - food_category
+        - carbohydrate_convention
+        - facts
+        - retrieved_at
+        - attribution
+
+    UsdaAttribution:
+      type: object
+      properties:
+        name: { type: string }
+        text: { type: string }
+        url: { type: string, format: uri }
+        licence: { type: string }
+      required: [name, text, url, licence]
+
+    Product:
+      type: object
+      properties:
+        barcode: { type: string }
+        source: { type: string, const: open_food_facts }
+        is_lead_only: { type: boolean, const: true }
+        name: { type: [string, "null"] }
+        names:
+          type: object
+          description: Names by language (uk, en, pl) where the record has them
+          additionalProperties: { type: string }
+        brand: { type: [string, "null"] }
+        quantity_text: { type: [string, "null"], examples: ["500 g"] }
+        serving_size_text: { type: [string, "null"], examples: ["2 biscuits (25 g)"] }
+        carbohydrate_convention: { type: string, const: unknown }
+        facts:
+          type: array
+          description: |
+            At most one entry, for the column the contributor copied from the package. kcal and kJ are separate values.
+          items: { $ref: "#/components/schemas/NutrientFacts" }
+        countries: { type: array, items: { type: string }, examples: [["en:ukraine"]] }
+        market:
+          type: object
+          properties:
+            requested: { type: [string, "null"] }
+            match: { type: string, enum: ["yes", "no", unknown] }
+          required: [requested, match]
+        last_modified: { type: [string, "null"], format: date-time }
+        retrieved_at: { type: string, format: date-time, description: "When the source was asked. Found products are cached for a day." }
+        attribution:
+          type: object
+          description: Show it wherever the record is shown, and keep it with the record.
+          properties:
+            name: { type: string }
+            text: { type: string }
+            url: { type: string, format: uri }
+            database_licence: { type: string }
+            contents_licence: { type: string }
+          required: [name, text, url, database_licence, contents_licence]
+      required:
+        - barcode
+        - source
+        - is_lead_only
+        - name
+        - names
+        - brand
+        - quantity_text
+        - serving_size_text
+        - carbohydrate_convention
+        - facts
+        - countries
+        - market
+        - last_modified
+        - retrieved_at
+        - attribution

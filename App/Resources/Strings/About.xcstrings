@@ -1,0 +1,159 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "about.estimates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Калорії за фото й витрати енергії є приблизними."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calories from photos and energy burned are estimates."
+          }
+        }
+      }
+    },
+    "about.euLabels" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Норми на етикетках: Регламент ЄС 1169/2011, додаток XIII."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Label reference values: EU Regulation 1169/2011, Annex XIII."
+          }
+        }
+      }
+    },
+    "about.limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Межі"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limits"
+          }
+        }
+      }
+    },
+    "about.mifflin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Витрати у спокої: рівняння Міффліна та Сан Жеора (1990)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resting estimate: Mifflin-St Jeor equation (1990)."
+          }
+        }
+      }
+    },
+    "about.noAdvice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це щоденник, а не медична порада. Питання про ліки ставте лікарю або фармацевту."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is a diary, not medical advice. Ask a doctor or pharmacist about medication."
+          }
+        }
+      }
+    },
+    "about.openFoodFacts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошук за штрихкодом: Open Food Facts, ліцензія ODbL."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcode lookup: Open Food Facts, ODbL licence."
+          }
+        }
+      }
+    },
+    "about.reminders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нагадування може не спрацювати. Перелік на екрані «Ліки» завжди актуальний."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A reminder may not arrive. The list on the Pills screen is always current."
+          }
+        }
+      }
+    },
+    "about.sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Джерела"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources"
+          }
+        }
+      }
+    },
+    "about.usda" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Довідник продуктів: U.S. Department of Agriculture, FoodData Central, %@ (CC0)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reference foods: U.S. Department of Agriculture, FoodData Central, %@ (CC0)."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

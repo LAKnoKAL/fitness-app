@@ -1,0 +1,254 @@
+import Foundation
+import Observation
+import TrackerAdapters
+import TrackerDomain
+import TrackerStore
+
+/// Optional help from the person's own food server. It stays off until there is an address, a pairing code and a
+/// separate yes for each kind of data. The diary works the same without it.
+@Observable
+final class CloudModel: DiaryService {
+    enum Connection: Equatable {
+        case none
+        case checking
+        case ready(FoodServerReply.Capabilities)
+        case failed(String)
+    }
+
+    enum Answer {
+        /// `isHeld` when the draft was changed after it was sent. The person's version stays until they ask for the answer.
+        case proposals(DraftProposals, AnalysisProvenance, isHeld: Bool)
+        /// The entry was saved meanwhile, or somebody asked again. Nobody waits for this answer any more.
+        case obsolete
+        case failed(AnalysisFailure)
+    }
+
+    /// Not part of the diary: agreeing on this phone says nothing about another one, so no export carries it.
+    private struct Settings: Codable {
+        var address: URL?
+        var consents = CloudConsents()
+    }
+
+    private(set) var connection = Connection.none
+    private(set) var address: URL?
+    private(set) var consents = CloudConsents()
+    private(set) var running: [UUID: Task<Answer, Never>] = [:]
+    private var client: FoodServerClient?
+    #if DEBUG
+    private var isPretending = false
+    #endif
+    private var directory: URL?
+    private var secrets = KeychainStore(service: "food-server")
+    private nonisolated static let pairingCode = "pairing-code"
+
+    // MARK: Service
+
+    func start(in app: AppModel) async {
+        directory = app.diaryDirectory.appending(path: "Cloud", directoryHint: .isDirectory)
+        if app.usesFakeServices { secrets = KeychainStore(service: "food-server-test") }
+        guard let file, let data = try? Data(contentsOf: file), let settings = try? JSONDecoder().decode(Settings.self, from: data) else { return }
+        address = settings.address
+        consents = settings.consents
+        connect()
+        // The first screen does not wait for a server.
+        Task { await refresh() }
+    }
+
+    func erase() async throws {
+        for task in running.values { task.cancel() }
+        try secrets.removeAll()
+        if let directory { try ProtectedDirectory.remove(directory) }
+        address = nil
+        client = nil
+        consents = CloudConsents()
+        connection = .none
+    }
+
+    private var file: URL? { directory?.appending(path: "settings.json", directoryHint: .notDirectory) }
+
+    private func save() throws {
+        guard let directory, let file else { return }
+        try ProtectedDirectory.prepare(directory, protection: .complete)
+        try ProtectedDirectory.write(try JSONEncoder().encode(Settings(address: address, consents: consents)), to: file, protection: .complete)
+    }
+
+    // MARK: Connection
+
+    var capabilities: FoodServerReply.Capabilities? { if case .ready(let capabilities) = connection { capabilities } else { nil } }
+    /// Who would analyse a picture. `nil` while there is no server, or it has no analysis.
+    var provider: ProviderDescriptor? { capabilities?.analysis }
+    /// Every choice there is, with the reason when one cannot be used.
+    var providers: [ProviderDescriptor] { service.providers }
+
+    private var service: FoodAnalysisService {
+        guard let client, let provider else { return FoodAnalysisService([]) }
+        return FoodAnalysisService([ServerFoodInterpreter(client, descriptor: provider)])
+    }
+
+    enum Obstacle { case wrongAddress, codeMissing }
+
+    /// `nil` once the address is stored, whatever the server then answers. Only HTTPS or this very device will do.
+    func connect(to text: String, code: String) async throws -> Obstacle? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed.contains("://") ? trimmed : "https://" + trimmed), FoodServerClient.isAllowed(url) else {
+            return .wrongAddress
+        }
+        // The code of one server is a secret that another server must not get.
+        if url != address, code.isEmpty { return .codeMissing }
+        if !code.isEmpty { try secrets.set(code, for: Self.pairingCode) }
+        if url != address {
+            // Another server is another recipient.
+            for service in CloudService.allCases { consents.revoke(service, at: .now) }
+        }
+        address = url
+        try save()
+        connect()
+        await refresh()
+        return nil
+    }
+
+    func disconnect() throws {
+        for task in running.values { task.cancel() }
+        for service in CloudService.allCases { consents.revoke(service, at: .now) }
+        try secrets.removeAll()
+        address = nil
+        client = nil
+        connection = .none
+        try save()
+    }
+
+    private func connect() {
+        let secrets = secrets
+        client = address.flatMap { FoodServerClient(address: $0) { try secrets.value(for: Self.pairingCode) } }
+    }
+
+    /// Asks the server what it can do and what it costs now.
+    func refresh() async {
+        #if DEBUG
+        if isPretending { return }
+        #endif
+        guard let client else {
+            connection = .none
+            return
+        }
+        if capabilities == nil { connection = .checking }
+        let answered = address, answer: Connection
+        do {
+            answer = .ready(try await client.capabilities())
+        } catch let failure as FoodServerClient.Failure {
+            answer = .failed(Self.text(for: failure))
+        } catch {
+            answer = .failed(UserMessage.text(for: error))
+        }
+        // Meanwhile the person may have disconnected or named another server.
+        if address == answered { connection = answer }
+    }
+
+    private static func text(for failure: FoodServerClient.Failure) -> String {
+        switch failure {
+        case .notConfigured: tr("cloud.failure.notConfigured")
+        case .offline: tr("cloud.failure.offline")
+        case .timeout: tr("cloud.failure.timeout")
+        case .cancelled: tr("cloud.failure.cancelled")
+        case .malformed: tr("cloud.failure.malformed")
+        case .unauthorized: tr("cloud.failure.unauthorized")
+        case .refused: tr("cloud.failure.providerFailure")
+        }
+    }
+
+    // MARK: Consent
+
+    func allows(_ disclosure: CloudDisclosure) -> Bool { consents.allows(disclosure) }
+
+    func set(_ disclosure: CloudDisclosure, isAllowed: Bool, in app: AppModel) throws {
+        if isAllowed { consents.grant(disclosure, at: app.clock.now) } else { consents.revoke(disclosure.service, at: app.clock.now) }
+        try save()
+    }
+
+    // MARK: Analysis
+
+    /// Sends what the preview showed, once, and keeps the answer with the draft, also when the conversation closes meanwhile.
+    func analyse(_ preview: OutboundPreview, for draftID: UUID, in app: AppModel) async -> Answer {
+        let service = service, consents = consents, requestID = preview.request.id
+        let task = Task { () -> Answer in
+            await app.drafts.change(draftID, in: app) { try $0.startAnalysis(preview.provenance) }
+            switch await service.analyze(preview, consents: consents) {
+            case .answered(let answer, let provenance):
+                let proposals = DraftMapper.proposals(from: answer)
+                await app.drafts.change(draftID, in: app) { $0.receive(proposals, for: requestID, from: provenance) }
+                let draft = try? await app.load { try $0.find(AssistantDraft.self, draftID)?.value }
+                let isHeld = draft?.comparison?.provenance.requestID == requestID
+                guard isHeld || draft?.isOpen == true && draft?.provenance?.requestID == requestID else { return .obsolete }
+                return .proposals(proposals, provenance, isHeld: isHeld)
+            case .failed(let failure):
+                await app.drafts.change(draftID, in: app) { draft in
+                    if failure.code == .cancelled { draft.cancelAnalysis() } else { draft.failAnalysis(failure.code, for: requestID) }
+                }
+                return .failed(failure)
+            }
+        }
+        running[draftID] = task
+        let answer = await task.value
+        running[draftID] = nil
+        // What was spent today changed.
+        Task { await refresh() }
+        return answer
+    }
+
+    func cancel(_ draftID: UUID) { running[draftID]?.cancel() }
+
+    // MARK: Lookup
+
+    /// Food names and barcodes only. `nil` while the server offers neither.
+    func lookup(in app: AppModel) -> ServerFoodLookup? {
+        guard let client, let capabilities, capabilities.hasGenericFoods || capabilities.hasProducts else { return nil }
+        let today = app.today
+        return ServerFoodLookup(client) { today }
+    }
+
+    enum Catalogue { case genericFoods, products }
+    enum Search: Equatable { case unavailable, needsConsent, allowed }
+
+    func search(_ catalogue: Catalogue, in app: AppModel) -> Search {
+        let isThere = catalogue == .products ? capabilities?.hasProducts : capabilities?.hasGenericFoods
+        guard isThere == true, let lookup = lookup(in: app) else { return .unavailable }
+        return allows(CloudDisclosure(lookup)) ? .allowed : .needsConsent
+    }
+
+    /// `nil` when the server knows no such product, or may not be asked.
+    func product(_ barcode: String, in app: AppModel) async throws -> FoodSnapshot? {
+        guard search(.products, in: app) == .allowed, let lookup = lookup(in: app) else { return nil }
+        return try await ConsentedFoodLookup(lookup, consents: consents).product(barcode: barcode, market: app.preferences.market)
+    }
+
+    func foods(_ name: String, in app: AppModel) async throws -> [FoodSnapshot] {
+        guard search(.genericFoods, in: app) == .allowed, let lookup = lookup(in: app) else { return [] }
+        return try await ConsentedFoodLookup(lookup, consents: consents)
+            .searchGeneric(name, language: app.preferences.language, limit: 20)
+    }
+
+    /// The whole record behind a search result, or the result itself when it cannot be had.
+    func details(of food: FoodSnapshot, in app: AppModel) async -> FoodSnapshot {
+        guard let id = food.source.identifier, let lookup = lookup(in: app) else { return food }
+        return (try? await ConsentedFoodLookup(lookup, consents: consents).details(id: id)) ?? food
+    }
+}
+
+#if DEBUG
+extension CloudModel {
+    /// Shows what a connected server looks like, without one. Nothing can be sent.
+    func pretendConnected() {
+        let answer = """
+            {"food_drafts":{"available":true,"is_sample_data":false,"model":"gpt-6-luna","recipient":"OpenAI","supports_images":true,
+            "retention":{"days":30},"spending":{"used_today_usd":0.004,"daily_limit_usd":0.5},
+            "price":{"input_per_million_tokens":0.1,"output_per_million_tokens":0.5,"currency":"USD","checked_on":"2026-12-27",
+            "at_most":{"request_usd":"0.008365","picture_usd":"0.000306","text_usd":"0.000007","thousand_characters_usd":"0.000050"}}},
+            "foods":{"available":true},"products":{"available":true}}
+            """
+        guard let capabilities = FoodServerReply.capabilities(in: Data(answer.utf8), host: "food.example.com") else { return }
+        connection = .ready(capabilities)
+        address = URL(string: "https://food.example.com")
+        isPretending = true
+    }
+}
+#endif

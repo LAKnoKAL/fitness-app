@@ -1,0 +1,22 @@
+{
+  "name": "tracker-backend",
+  "version": "1.0.0",
+  "description": "Optional proxy for the Tracker diary. Holds the API keys the app must never contain.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0"
+  },
+  "scripts": {
+    "setup": "node src/setup.ts",
+    "start": "node --permission --allow-fs-read=. src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc",
+    "check": "node --permission --allow-fs-read=. src/check.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.2.0",
+    "typescript": "5.9.3"
+  }
+}

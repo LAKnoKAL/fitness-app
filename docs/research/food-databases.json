@@ -1,0 +1,136 @@
+{
+ "verdict": "The USDA API guide, Foundation Foods doc, Open Food Facts API introduction, OFF licence page and OFF nutrition-data explainer were read and give usable facts on endpoints, auth, rate limits, licences and OFF nutriment naming. The OpenAPI reference pages for OFF v2/v3 and the USDA API spec returned empty client-rendered stubs, so the USDA search-vs-details nutrient shape, the full nutrient ID table, the OFF not-found body, and the OFF product_quantity/countries/last_modified fields are not confirmed and need the spec JSON/YAML or a live test call. Current OFF product reads should target the v3.6 path on staging first, with a custom User-Agent and the 15 req/min product limit in mind. The FDC key must stay server-side because the guide says exposed keys get deactivated.",
+ "facts": [
+  {
+   "topic": "USDA FDC - base and endpoints",
+   "fact": "Base URL in examples is https://api.nal.usda.gov/fdc/v1. Endpoints: GET /food/{fdcId} (one food by FDC ID); GET or POST /foods (multiple foods by input FDC IDs); GET or POST /foods/list (paged list, 'abridged' format); GET or POST /foods/search (keyword search). POST bodies are JSON, e.g. {\"query\": ..., \"dataType\": [...], \"sortBy\": \"fdcId\", \"sortOrder\": \"desc\"}; dataType must be an array.",
+   "source_url": "https://fdc.nal.usda.gov/api-guide/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "USDA FDC - auth",
+   "fact": "Every request must include a data.gov API key as the api_key query parameter (e.g. ?api_key=...). Anyone may use the API, but the key holder must keep the key private; keys found publicly, such as in a code repository, will be deactivated. DEMO_KEY works for exploration only.",
+   "source_url": "https://fdc.nal.usda.gov/api-guide/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "USDA FDC - rate limits",
+   "fact": "Default limit is 1,000 requests per hour per IP address. Exceeding it temporarily blocks the API key for 1 hour. Responses carry X-RateLimit-Limit and X-RateLimit-Remaining headers. Over-limit requests get HTTP 429. Higher limits require contacting FoodData Central. DEMO_KEY is 30 requests/hour and 50/day per IP.",
+   "source_url": "https://fdc.nal.usda.gov/api-guide/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "USDA FDC - licence and citation",
+   "fact": "FDC data are public domain under CC0 1.0 Universal. No permission is needed, but USDA asks that FoodData Central be listed as the data source and, when possible, that USDA be notified of the product using the data. Suggested citation: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov.' The guide notes release numbers and years change with releases. The Foundation Foods doc suggests 'U.S. Department of Agriculture (USDA), Agricultural Research Service. FoodData Central: Foundation Foods. Version Current: April 2024. Internet: fdc.nal.usda.gov.'",
+   "source_url": "https://fdc.nal.usda.gov/api-guide/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "USDA FDC - data types",
+   "fact": "Data type names seen in the site navigation and API sample: Foundation, SR Legacy, Survey (FNDDS), Experimental, Branded. The API sample uses dataType value 'Branded'. Exact enum strings for the API should be confirmed against the spec, which was not readable.",
+   "source_url": "https://fdc.nal.usda.gov/api-guide/",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "USDA FDC - Foundation Foods data notes",
+   "fact": "Foundation Foods energy is kcal only (kJ dropped Oct 2020). Atwater general energy is nutrient ID 2047 and Atwater specific energy is ID 2048. Nutrient ID 1008 ('Energy') no longer displays for Foundation Foods but remains for other data types for legacy API clients; the doc tells developers to implement the new energy specifications. Vitamin E is reported as alpha-tocopherol, nutrient 323, in mg. Vitamin A is reported in RAE (and retinol); folate in DFE (mcg DFE = food folate + 1.7 x folic acid). Vitamin D is in mcg (sum of D2 and D3; 40 IU per mcg). Carbohydrate is by difference (includes fiber). Protein is calculated from nitrogen.",
+   "source_url": "https://fdc.nal.usda.gov/Foundation_Foods_Documentation/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "USDA FDC - nutrient IDs not found",
+   "fact": "The numeric IDs for protein, total fat, carbohydrate by difference, fiber, total sugars, saturated fat, sodium, vitamins A RAE, C, D, E, K, B1, B2, B3, B5, B6, folate DFE, B12, iron, magnesium, zinc, calcium, potassium, phosphorus, selenium, copper, EPA and DHA were not present in any page read. The only numbers seen are 1008, 2047, 2048 and 323. Do not fill these from memory; take them from the FDC API spec or the Data Type Documentation.",
+   "source_url": "https://fdc.nal.usda.gov/Foundation_Foods_Documentation/",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "USDA FDC - search vs details nutrient shape",
+   "fact": "Not confirmed. The OpenAPI spec page (https://fdc.nal.usda.gov/api-spec/fdc_api.html) returned only a title, and the JSON/YAML spec links were not fetched. The nutrientId vs nutrient.number, value vs amount, and unitName differences therefore remain unverified.",
+   "source_url": "https://fdc.nal.usda.gov/api-spec/fdc_api.html",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "OFF - current version and product endpoint",
+   "fact": "Current API is v3, latest sub-version v3.6; v2 is deprecated but still supported. Product-by-barcode is a GET to /api/{version}/product/{barcode}. Staging example: https://world.openfoodfacts.net/api/v3.6/product/3274080005003.json. The tutorial uses the v2 form https://world.openfoodfacts.net/api/v2/product/{barcode}. Production host is https://world.openfoodfacts.org.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - field filter parameter",
+   "fact": "Response fields are limited with a 'fields' query parameter, comma-separated, e.g. ?fields=product_name,nutriments,nutrition_grades. Responses are shaped as {code, product, status, status_verbose}. The tutorial prose says 'field' but its URL examples use 'fields'.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - found response shape",
+   "fact": "Found response example: {\"code\": \"3017624010701\", \"product\": {...}, \"status\": 1, \"status_verbose\": \"product found\"}.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - not-found response shape",
+   "fact": "Not confirmed. The v2 and v3 OpenAPI reference pages returned only navigation stubs. The tutorial does not show a not-found body. Verify on staging with an unknown barcode before coding the not-found branch.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/ref-v3/",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "OFF - User-Agent requirement",
+   "fact": "Use a custom User-Agent in the form AppName/Version (ContactEmail). Read operations need no auth beyond that. For a private app, use a generic app name plus a contact placeholder rather than a personal address.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - rate limits",
+   "fact": "Per IP: 15 requests/min for all read product queries (GET /api/v*/product or product page); 10 requests/min for search (GET /api/v*/search or /cgi/search.pl); do not use search for search-as-you-type. Per user when requests come from end users directly. Over the limit, the IP can be banned. Global limits return HTTP 503. For more than a few hundred products, use the bulk CSV/JSONL data downloads. Retry 429 and 5xx with exponential backoff plus jitter; do not retry other 4xx.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - staging",
+   "fact": "Staging host is https://world.openfoodfacts.net and requires HTTP basic auth with username 'off' and password 'off' (to avoid search indexing). Test against staging first. Production and staging have separate account databases.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - authentication for writes",
+   "fact": "Read is unauthenticated. Writes need auth: a session cookie from the login API (preferred, IP-bound, max 10 sessions per user) or user_id and password as parameters on POST/PUT/DELETE (never GET). Send app_name, app_version and app_uuid on writes. Keycloak/OIDC bearer tokens are planned but not yet available.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - nutriment naming",
+   "fact": "Per nutrient: <name>_value (entered value), <name>_unit (unit entered), <name>_100g (per 100 g in original unit), <name>_serving (per serving, normalised unit), and no suffix (entered value in normalised unit). Product fields: nutrition_data_per ('serving' or '100g'), serving_size (entered text), serving_quantity (computed grams). Examples in the tutorial: energy (kJ, e.g. 2255), energy-kcal (539), energy-kcal_100g, energy-kcal_unit 'kcal', carbohydrates_100g, carbohydrates_unit 'g', sugars_100g. Write fields use nutriment_<name> and nutriment_<name>_unit (e.g. nutriment_sodium=0.015, nutriment_sodium_unit=g).",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/dev/explain-nutrition-data/",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "OFF - salt vs sodium",
+   "fact": "Partially confirmed. The tutorial's misc tag 'en:nutriscore-missing-nutrition-data-sodium' and write field nutriment_sodium show sodium is the stored nutriment. A salt_100g field is not described on any page read, so the sodium-to-salt relation is unverified.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "OFF - product_quantity, countries, last-modified",
+   "fact": "serving_quantity is a computed value in grams (read). last_modified_t is a sort key on search (sort_by=last_modified_t), so it exists as a field. product_quantity and countries are not described on any page read. Verify field names on staging.",
+   "source_url": "https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "OFF - licence",
+   "fact": "Database: Open Database License (ODbL) 1.0. Individual contents: Database Contents License (DbCL) 1.0. Product images: CC BY-SA 3.0. Images may contain third-party rights. Data is user-contributed with no accuracy guarantee; the user assumes the risk. Terms of use and the ODbL wiki page were linked but not read, so attribution and share-alike details beyond these licence names are not confirmed.",
+   "source_url": "https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/tutorials/license-be-on-the-legal-side/",
+   "confidence": "read_on_page"
+  }
+ ],
+ "unreachable": [
+  "https://openfoodfacts.github.io/openfoodfacts-server/api/ref-v2/ returned HTTP 200 but only a 514-character navigation stub with no endpoint content (client-rendered OpenAPI). Not a fetch failure, but no reference data was extracted.",
+  "https://openfoodfacts.github.io/openfoodfacts-server/api/ref-v3/ returned HTTP 200 but only a 514-character navigation stub with no endpoint content. Not a fetch failure, but no reference data was extracted.",
+  "https://fdc.nal.usda.gov/api-spec/fdc_api.html returned HTTP 200 but only a 40-character title stub. The JSON/YAML spec links on the API guide were not fetched."
+ ],
+ "webFetchSavedFiles": {
+  "dirs": [
+   "downloaded copies, not part of the project"
+  ],
+  "paths": []
+ }
+}

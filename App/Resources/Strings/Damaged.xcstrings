@@ -1,0 +1,176 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "damaged.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так, почати з порожнього"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, start with an empty one"
+          }
+        }
+      }
+    },
+    "damaged.effect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошкоджені файли лишаться на цьому телефоні. Їх можна видалити в налаштуваннях."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The damaged files stay on this phone. You can delete them in the settings."
+          }
+        }
+      }
+    },
+    "damaged.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збережіть файли, якщо хочете показати їх комусь, хто вміє відновлювати дані. Якщо у вас є експорт, його можна буде імпортувати в новий щоденник."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save the files if you want to show them to somebody who can recover data. If you have an export, you can import it into the new diary."
+          }
+        }
+      }
+    },
+    "damaged.question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Почати з порожнього щоденника?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start with an empty diary?"
+          }
+        }
+      }
+    },
+    "damaged.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити старі файли"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the old files"
+          }
+        }
+      }
+    },
+    "damaged.removeConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так, видалити"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, delete them"
+          }
+        }
+      }
+    },
+    "damaged.removeQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити файли пошкодженого щоденника? Їх не можна буде повернути."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the files of the damaged diary? They cannot be brought back."
+          }
+        }
+      }
+    },
+    "damaged.share" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зберегти пошкоджені файли"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save the damaged files"
+          }
+        }
+      }
+    },
+    "damaged.startAgain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Почати новий щоденник"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a new diary"
+          }
+        }
+      }
+    },
+    "damaged.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошкоджений щоденник"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damaged diary"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

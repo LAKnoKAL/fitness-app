@@ -1,0 +1,218 @@
+{
+ "verdict": "Only the EU side of this table could be verified. All six NIH ODS fact sheets I tried (VitaminA, VitaminD, Calcium, Iron, Folate, Niacin, HealthProfessional) returned HTTP 403, which is a permanent refusal, so I did not retry or try other NIH pages on that host. Every US field (RDA/AI, UL, UL scope, US DV) and every unit-conversion fact is therefore not_found, and I did not fill them from memory. The EU Annex XIII Part A NRVs were read verbatim from the EUR-Lex page, but the footnotes on units and conversions (vitamin A as µg RAE, folate as µg DFE, niacin as mg NE, vitamin E as alpha-tocopherol) are not in the text I read, so those unit labels are as printed in the table. Omega-3 has no EU NRV in Annex XIII, and the NIH sheets for the remaining nutrients were not reachable.",
+ "facts": [
+  {
+   "topic": "Vitamin A",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=800; notes=EU Annex XIII lists 'Vitamin A (μg)' 800 with no RAE qualifier in the read text; NIH page returned 403",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Vitamin C",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=80; notes=EU Annex XIII value only; NIH not fetched (host returned 403 for other pages)",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Vitamin D",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=5; notes=EU Annex XIII value only; NIH VitaminD sheet returned 403",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Vitamin E",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=12; notes=EU Annex XIII lists 'Vitamin E (mg)' 12 with no alpha-tocopherol qualifier in the read text; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Vitamin K",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=75; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Thiamin",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=1.1; notes=EU Annex XIII prints '1,1' (comma decimal); NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Riboflavin",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=1.4; notes=EU Annex XIII prints '1,4'; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Niacin",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=16; notes=EU Annex XIII lists 'Niacin (mg)' 16 with no NE qualifier in the read text; NIH Niacin sheet returned 403",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Pantothenic acid",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=6; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Vitamin B6",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=1.4; notes=EU Annex XIII prints '1,4'; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Biotin",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=50; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Folate",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=200; notes=EU Annex XIII lists 'Folic acid (μg)' 200, so the EU row is folic acid, not DFE; NIH Folate sheet returned 403",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Vitamin B12",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=2.5; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Calcium",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=800; notes=EU Annex XIII value only; NIH Calcium sheet returned 403",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Iron",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=14; notes=EU Annex XIII value only; NIH Iron sheet returned 403",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Magnesium",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=375; notes=EU Annex XIII value only; NIH not fetched; elemental-vs-compound statement not verified",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Zinc",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=10; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Potassium",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=2000; notes=EU Annex XIII prints '2 000' (space thousands separator); NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Phosphorus",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=700; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Iodine",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=150; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Selenium",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=55; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Copper",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=1; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Manganese",
+   "fact": "unit=mg; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=2; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Chromium",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=40; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Molybdenum",
+   "fact": "unit=ug; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=50; notes=EU Annex XIII value only; NIH not fetched",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Omega-3",
+   "fact": "unit=g; RDA_or_AI=not_found; male_19_50=not_found; female_19_50=not_found; UL_adult=not_found; UL_scope=not_found; US_DV=not_found; EU_NRV=not_found; notes=Omega-3 is not a Part A vitamin/mineral in Annex XIII; NIH not reachable",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Vitamin D IU to ug conversion",
+   "fact": "not_found: the NIH VitaminD fact sheet returned 403; the EU text read does not state an IU factor",
+   "source_url": "https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Vitamin A IU by form to ug RAE",
+   "fact": "not_found: the NIH VitaminA fact sheet returned 403; the EU text read does not state RAE or IU factors",
+   "source_url": "https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Vitamin E IU natural vs synthetic to mg alpha-tocopherol",
+   "fact": "not_found: no source read states these factors",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Folate DFE vs folic acid",
+   "fact": "not_found: the NIH Folate fact sheet returned 403; the EU table gives folic acid 200 ug without a DFE conversion",
+   "source_url": "https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Niacin NE",
+   "fact": "not_found: the NIH Niacin fact sheet returned 403; the EU table gives niacin 16 mg with no NE definition in the text read",
+   "source_url": "https://ods.od.nih.gov/factsheets/Niacin-HealthProfessional/",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Elemental magnesium vs compound label statement",
+   "fact": "not_found: no source read covers elemental-vs-compound labelling; the EU Annex XIII magnesium value is 375 mg",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "EPA/DHA vs total fish oil",
+   "fact": "not_found: no source read gives EPA/DHA conversion or statements",
+   "source_url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02011R1169-20250401",
+   "confidence": "not_found"
+  }
+ ],
+ "unreachable": [
+  "https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/ - HTTP 403 (permanent; not retried)",
+  "https://ods.od.nih.gov/factsheets/Calcium-HealthProfessional/ - HTTP 403 (permanent; not retried)",
+  "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/ - HTTP 403 (permanent; not retried)",
+  "https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/ - HTTP 403 (permanent; not retried)",
+  "https://ods.od.nih.gov/factsheets/Niacin-HealthProfessional/ - HTTP 403 (permanent; not retried)",
+  "https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/ - HTTP 403 (permanent; not retried)",
+  "Remaining NIH ODS fact sheets (vitamins C, E, K, thiamin, riboflavin, pantothenic acid, B6, biotin, B12, and all minerals and omega-3) were not attempted because the ods.od.nih.gov host refused every request."
+ ],
+ "webFetchSavedFiles": {
+  "dirs": [
+   "downloaded copies, not part of the project"
+  ],
+  "paths": []
+ }
+}

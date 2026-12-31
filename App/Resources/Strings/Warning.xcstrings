@@ -1,0 +1,210 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "warning.duplicateValues" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ указано двічі з різними значеннями. Залишено перше."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is stated twice with different values. The first is kept."
+          }
+        }
+      }
+    },
+    "warning.energyDiffersFromMacros" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Указано %1$@, а за БЖВ виходить близько %2$@. Залишено значення з етикетки."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The label says %1$@, but the macros suggest about %2$@. The label value is kept."
+          }
+        }
+      }
+    },
+    "warning.energyUnitsDisagree" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Калорії й кілоджоулі не збігаються: %1$@ і %2$@. Залишено перше."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calories and kilojoules disagree: %1$@ and %2$@. The first is kept."
+          }
+        }
+      }
+    },
+    "warning.exceedsBasis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: більше, ніж вага самої порції. Перевірте число."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is more than the weight of the food itself. Check the number."
+          }
+        }
+      }
+    },
+    "warning.macrosExceedBasis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Білки, жири й вуглеводи разом важать більше за сам продукт."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protein, fat and carbs together weigh more than the food."
+          }
+        }
+      }
+    },
+    "warning.negativeValue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: від’ємне значення пропущено."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: a negative value was skipped."
+          }
+        }
+      }
+    },
+    "warning.partExceedsWhole" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ не може бути більше, ніж %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ can’t be more than %2$@."
+          }
+        }
+      }
+    },
+    "warning.saltAndSodiumDisagree" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сіль і натрій не збігаються. Залишено сіль."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salt and sodium disagree. Salt is kept."
+          }
+        }
+      }
+    },
+    "warning.unitNotConverted.compoundWeight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: указано вагу сполуки, а не самого елемента."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: this is the weight of the compound, not the element."
+          }
+        }
+      }
+    },
+    "warning.unitNotConverted.formRequired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: МО не можна перевести, поки не вказано форму речовини."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: IU can’t be converted until the form is known."
+          }
+        }
+      }
+    },
+    "warning.unitNotConverted.referenceRequired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: відсоток норми без таблиці не перевести в міліграми."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: a daily value percentage needs a reference table."
+          }
+        }
+      }
+    },
+    "warning.unitNotConverted.wrongDimension" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: одиниця не підходить, значення пропущено."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: the unit doesn’t fit, so the value was skipped."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

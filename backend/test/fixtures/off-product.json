@@ -1,0 +1,30 @@
+{
+  "code": "4006381333931",
+  "status": 1,
+  "status_verbose": "product found",
+  "product": {
+    "code": "4006381333931",
+    "product_name": "Synthetic fish in tomato sauce",
+    "product_name_uk": "Синтетична риба в томатному соусі",
+    "product_name_pl": "",
+    "brands": "Testowa",
+    "quantity": "500 g",
+    "serving_size": "125 g",
+    "serving_quantity": 125,
+    "nutrition_data_per": "100g",
+    "countries_tags": ["en:poland", "en:ukraine"],
+    "last_modified_t": 1790000000,
+    "nutriments": {
+      "energy": 544, "energy_100g": 544, "energy_serving": 680, "energy_unit": "kcal", "energy_value": 130,
+      "energy-kcal": 130, "energy-kcal_100g": 130, "energy-kcal_serving": 162.5, "energy-kcal_unit": "kcal", "energy-kcal_value": 130,
+      "energy-kj": 544, "energy-kj_100g": 544, "energy-kj_serving": 680, "energy-kj_unit": "kJ", "energy-kj_value": 544,
+      "fat": 8.1, "fat_100g": 8.1, "fat_serving": 10.1, "fat_unit": "g", "fat_value": 8.1,
+      "saturated-fat": 1.2, "saturated-fat_100g": 1.2, "saturated-fat_serving": 1.5, "saturated-fat_unit": "g", "saturated-fat_value": 1.2,
+      "carbohydrates": 8.3, "carbohydrates_100g": 8.3, "carbohydrates_serving": 10.4, "carbohydrates_unit": "g", "carbohydrates_value": 8.3,
+      "sugars": 0.5, "sugars_100g": 0.5, "sugars_serving": 0.6, "sugars_unit": "g", "sugars_value": 0.5, "sugars_modifier": "<",
+      "proteins": 5.2, "proteins_100g": 5.2, "proteins_serving": 6.5, "proteins_unit": "g", "proteins_value": 5.2,
+      "salt": 0.9, "salt_100g": 0.9, "salt_serving": 1.1, "salt_unit": "g", "salt_value": 0.9,
+      "sodium": 0.36, "sodium_100g": 0.36, "sodium_serving": 0.45, "sodium_unit": "g", "sodium_value": 0.36
+    }
+  }
+}

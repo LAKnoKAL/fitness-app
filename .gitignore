@@ -1,0 +1,30 @@
+.DS_Store
+# Personal signing details and private presets
+Config/Local.xcconfig
+App/Private/
+# Settings of Claude Code on this Mac
+.claude/settings.local.json
+# Secrets
+.env
+*.p8
+*.mobileprovision
+# Builds
+build/
+.build/
+DerivedData/
+xcuserdata/
+*.xcresult
+node_modules/
+# Local exports of the diary
+diary-*.json
+diary-*.csv
+diary-*.pdf
+Exports/
+# The kit and the two specification files contain example personal values. Remove these lines only if you mean to
+# publish them.
+Tracker-Claude-Kit.zip
+Tracker-Claude-Kit/
+Claude-Build-Prompt.md
+Research-and-Requirements.md
+# Unfinished patches and review notes, only for this Mac
+docs/pending/

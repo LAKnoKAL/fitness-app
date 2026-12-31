@@ -1,0 +1,54 @@
+{
+  "totalHits": 3,
+  "currentPage": 1,
+  "totalPages": 1,
+  "foods": [
+    {
+      "fdcId": 900001,
+      "description": "Synthetic chicken, breast, cooked, roasted",
+      "commonNames": "",
+      "additionalDescriptions": "",
+      "dataType": "SR Legacy",
+      "ndbNumber": 90001,
+      "publishedDate": "2019-04-01",
+      "foodCategory": "Poultry Products",
+      "score": 812.5,
+      "foodNutrients": [
+        { "nutrientId": 1003, "nutrientName": "Protein", "nutrientNumber": "203", "unitName": "G", "value": 31.02 },
+        { "nutrientId": 1004, "nutrientName": "Total lipid (fat)", "nutrientNumber": "204", "unitName": "G", "value": 3.57 },
+        { "nutrientId": 1005, "nutrientName": "Carbohydrate, by difference", "nutrientNumber": "205", "unitName": "G", "value": 0 },
+        { "nutrientId": 1062, "nutrientName": "Energy", "nutrientNumber": "268", "unitName": "kJ", "value": 690 },
+        { "nutrientId": 1008, "nutrientName": "Energy", "nutrientNumber": "208", "unitName": "KCAL", "value": 165 },
+        { "nutrientId": 1093, "nutrientName": "Sodium, Na", "nutrientNumber": "307", "unitName": "MG", "value": 74 },
+        { "nutrientId": 1104, "nutrientName": "Vitamin A, IU", "nutrientNumber": "318", "unitName": "IU", "value": 21 },
+        { "nutrientId": 1106, "nutrientName": "Vitamin A, RAE", "nutrientNumber": "320", "unitName": "UG", "value": 6 },
+        { "nutrientId": 1110, "nutrientName": "Vitamin D (D2 + D3), International Units", "nutrientNumber": "324", "unitName": "IU", "value": 5 },
+        { "nutrientId": 1114, "nutrientName": "Vitamin D (D2 + D3)", "nutrientNumber": "328", "unitName": "UG", "value": 0.1 },
+        { "nutrientId": 1186, "nutrientName": "Folic acid", "nutrientNumber": "431", "unitName": "UG", "value": 0 },
+        { "nutrientId": 1190, "nutrientName": "Folate, DFE", "nutrientNumber": "435", "unitName": "UG", "value": 4 },
+        { "nutrientId": 1272, "nutrientName": "PUFA 22:6 n-3 (DHA)", "nutrientNumber": "621", "unitName": "G", "value": 0.02 },
+        { "nutrientId": 1057, "nutrientName": "Caffeine", "nutrientNumber": "262", "unitName": "MG", "value": 0 }
+      ]
+    },
+    {
+      "fdcId": 900002,
+      "description": "Synthetic oats, whole grain",
+      "dataType": "Foundation",
+      "publishedDate": "2024-10-31",
+      "foodCategory": "Cereal Grains and Pasta",
+      "foodNutrients": [
+        { "nutrientId": 2047, "nutrientName": "Energy (Atwater General Factors)", "nutrientNumber": "957", "unitName": "KCAL", "value": 382 },
+        { "nutrientId": 2048, "nutrientName": "Energy (Atwater Specific Factors)", "nutrientNumber": "958", "unitName": "KCAL", "value": 371 }
+      ]
+    },
+    {
+      "fdcId": 900003,
+      "description": "SYNTHETIC BRANDED BAR",
+      "dataType": "Branded",
+      "publishedDate": "2023-01-01",
+      "foodNutrients": [
+        { "nutrientId": 1008, "nutrientName": "Energy", "nutrientNumber": "208", "unitName": "KCAL", "value": 400 }
+      ]
+    }
+  ]
+}

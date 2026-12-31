@@ -1,0 +1,40 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "camera.denied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає доступу до камери"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No access to the camera"
+          }
+        }
+      }
+    },
+    "camera.deniedHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозвольте камеру в Параметрах або виберіть готове фото."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow the camera in Settings, or choose an existing photo."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

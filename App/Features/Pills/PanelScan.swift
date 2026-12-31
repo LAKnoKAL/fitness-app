@@ -1,0 +1,140 @@
+import AVFoundation
+import PhotosUI
+import SwiftUI
+import TrackerAdapters
+import TrackerDomain
+
+/// Reads the ingredients of a supplement from a photo, on this phone. The photo is gone once it is read, and what it
+/// said goes into the form to be checked there.
+struct PanelScanButton: View {
+    let onRead: (SupplementLabel) -> Void
+    @State private var isChoosing = false
+    @State private var isTakingPhoto = false
+    @State private var isPicking = false
+    @State private var isCameraDenied = false
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var isReading = false
+    @State private var failure: String?
+
+    /// Sides of one bottle.
+    private static let limit = 4
+    private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+
+    var body: some View {
+        Button { if hasCamera { isChoosing = true } else { isPicking = true } } label: {
+            HStack(spacing: Space.m) {
+                if isReading { ProgressView() } else { Image(systemName: "camera").accessibilityHidden(true) }
+                Text(tr(isReading ? "panel.scan.reading" : "panel.scan"))
+            }
+        }
+        .rowActionStyle()
+        .disabled(isReading)
+        .accessibilityIdentifier("panel.scan")
+        .confirmationDialog(tr("panel.scan"), isPresented: $isChoosing) {
+            Button(tr("picture.take")) { Task { await openCamera() } }
+            Button(tr("picture.choose")) { isPicking = true }
+        }
+        .fullScreenCover(isPresented: $isTakingPhoto) {
+            LabelCamera { photo in Task { await read([photo]) } }.ignoresSafeArea()
+        }
+        .photosPicker(isPresented: $isPicking, selection: $picked, maxSelectionCount: Self.limit, selectionBehavior: .ordered, matching: .images)
+        .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
+            picked = []
+            Task { await load(items) }
+        }
+        .alert(tr("camera.denied"), isPresented: $isCameraDenied) {
+            Button(tr("common.openSettings")) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button(tr("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(tr("camera.deniedHint"))
+        }
+        if let failure { Notice(.caution, failure).accessibilityIdentifier("panel.scan.failure") }
+    }
+
+    /// Asked for only now, when the person wants to take a photo.
+    private func openCamera() async {
+        if await AVCaptureDevice.requestAccess(for: .video) { isTakingPhoto = true } else { isCameraDenied = true }
+    }
+
+    private func load(_ items: [PhotosPickerItem]) async {
+        isReading = true
+        var photos: [Data] = []
+        for item in items { if let photo = try? await item.loadTransferable(type: Data.self) { photos.append(photo) } }
+        await read(photos)
+    }
+
+    private func read(_ photos: [Data]) async {
+        isReading = true
+        failure = nil
+        defer { isReading = false }
+        var pages: [RecognizedImage] = []
+        for (index, photo) in photos.enumerated() {
+            guard let picture = await Picture.prepared(photo) else { continue }
+            if let page = try? await VisionRecognizer().recognize(picture, id: "img-\(index + 1)") { pages.append(page) }
+        }
+        guard let label = SupplementLabel(pages) else { return failure = tr("panel.scan.nothing") }
+        onRead(label)
+    }
+}
+
+/// The system camera. The photo comes straight here and is never saved to the photo library.
+private struct LabelCamera: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    let onPhoto: (Data) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraCaptureMode = .photo
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        private let parent: LabelCamera
+        init(_ parent: LabelCamera) { self.parent = parent }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let photo = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.95) { parent.onPhoto(photo) }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
+    }
+}
+
+/// Stands in the conversation in place of a food when its label counts in capsules or tablets. In Pills the vitamins
+/// count once, on the day they are taken.
+struct SupplementLabelBlock: View {
+    let draft: ProductDraft
+    /// Name of the product, once it is stored.
+    let onSaved: (String) -> Void
+    @State private var isAdding = false
+    @State private var saved: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // With several bottles in one message, this one is done and the others are not.
+            if let saved, !isAdding {
+                Notice(.info, tr("operation.saveProduct") + ": " + saved).accessibilityIdentifier("panel.supplement.added")
+            } else {
+                EmptyNote(tr("panel.supplement"), hint: tr("panel.supplement.hint")) {
+                    Button(tr("panel.supplement.add")) { isAdding = true }
+                        .secondaryActionStyle()
+                        .accessibilityIdentifier("panel.supplement.add")
+                }
+            }
+        }
+        .sheet(isPresented: $isAdding, onDismiss: { if let saved { onSaved(saved) } }) {
+            ProductEditorSheet(draft: draft) { saved = $0 }.labelStyles()
+        }
+    }
+}

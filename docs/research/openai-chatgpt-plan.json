@@ -1,0 +1,156 @@
+{
+ "verdict": "Not assumable eligible. The documented ChatGPT-plan inference path is for open-source and locally hosted apps, and the token-sharing docs say commercial or remotely hosted apps must complete an interest form. The quickstart says Sign in with ChatGPT is in a limited trial for selected commercial partners, and plan usage is open to open-source partners and selected private clients. A private, closed-source native iOS app by an individual is therefore not documented as eligible for inference. It is blocked unless OpenAI approves it as a selected private or commercial partner, or the app is reshaped to fit the open-source/locally hosted path. Identity-only sign-in on iOS is a separate, lower bar that still falls under the same limited trial. Caveat: the docs do not define \"locally hosted\", so whether an on-device client counts is not settled by these pages, and I did not fetch the request-client-id, registration, errors, or structured-output pages.",
+ "facts": [
+  {
+   "topic": "(1) Identity sign-in vs inference permission",
+   "fact": "Identity sign-in uses scopes openid profile email and returns an ID token; it yields a stable account identifier, name, email and profile picture. Plan inference needs separate Responses API scopes (offline_access resource.invoke chatgpt.tokens.use.direct). A valid ID token alone does not authorize plan usage; the token response's granted scopes must include chatgpt.tokens.use.direct.",
+   "source_url": "https://developers.openai.com/siwc/quickstart; https://developers.openai.com/siwc/token-sharing-open-source/sign-in",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(1) Identity vs inference help-center view",
+   "fact": "The help center says permission to sign in and permission to use the plan are separate. Plan use is granted per app at sign-in as an optional choice. Identity sharing does not give access to ChatGPT conversations or memories.",
+   "source_url": "https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(2) Eligibility and availability",
+   "fact": "Quickstart: Sign in with ChatGPT is 'currently available to selected commercial partners through a limited trial.' 'ChatGPT plan usage is available to all open-source partners and selected private clients.' Token-sharing overview: these docs cover open-source and locally hosted apps; for paid or remotely hosted apps, complete the OpenAI interest form (openai.com/form/sign-in-with-chatgpt-interest).",
+   "source_url": "https://developers.openai.com/siwc/quickstart; https://developers.openai.com/siwc/token-sharing-open-source",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(2) Eligibility by client type",
+   "fact": "Native mobile page covers identity sign-in via ASWebAuthenticationSession (iOS) and says the standard OAuth app review applies. It does not describe a plan-inference path for native mobile apps. Open-source/locally hosted path: the flow registers a user-defined agent host. Commercial/remotely hosted plan use: interest form only; no approval process is documented in the pages read.",
+   "source_url": "https://developers.openai.com/siwc/native-mobile; https://developers.openai.com/siwc/token-sharing-open-source",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(2) End-user eligibility",
+   "fact": "Help center: ChatGPT Go, Plus, Pro and Business subscribers may choose to use their plan in participating commercial apps. Free accounts cannot. Buying credits or signing in again does not make an account eligible. Business workspaces also need admin allowance (Tenant settings > External access > Use ChatGPT plan).",
+   "source_url": "https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(3) Registration steps (open-source/locally hosted path)",
+   "fact": "1) Choose and persist a stable opaque ext_agent_host_id before first sign-in (RFC 9278 JWK thumbprint URN preferred; urn:uuid: also accepted; did:key accepted; must not contain user identifiers). 2) First registration uses client_id=dynamic_agent_client plus ext_agent_host_id and agent_name_hint (the app's actual name, used consistently). 3) The callback returns an issued client_id, which is saved and reused for later sign-ins to that account. dynamic_agent_client is not the ID used for token exchange. No client secret or partner API key is needed. Public-client registration for native apps is described as 'register one public client per environment'; the request-client-id page was linked but not fetched.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/sign-in; https://developers.openai.com/siwc/native-mobile",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) OAuth issuer and endpoints",
+   "fact": "Issuer https://auth.openai.com. Authorization endpoint https://auth.openai.com/api/accounts/authorize (open in system browser). Token endpoint https://auth.openai.com/api/accounts/oauth/token (form-encoded authorization_code grant with issued client_id, code, code_verifier, same redirect_uri, and resource). Signature checks use OpenAI's published JWKS; the JWKS URL was not stated on the pages read. No separate registration endpoint is named; registration runs through the dynamic_agent_client authorize request.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/sign-in",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) Authorization request parameters",
+   "fact": "Parameters: client_id; agent_name_hint (first registration only); ext_agent_host_id (required); id_token_hint and login_hint (reauthorization only); response_type=code; redirect_uri; scope; resource=https://api.openai.com/v1; state (fresh per attempt); nonce (fresh per attempt); code_challenge_method=S256; code_challenge (base64url SHA-256 of verifier, no padding). Scope string: 'openid profile email' plus 'offline_access resource.invoke chatgpt.tokens.use.direct'.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/sign-in",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) Redirect rules",
+   "fact": "Open-source flow: HTTP loopback on 127.0.0.1 (example http://127.0.0.1:1455/auth/callback). Start the listener before opening the browser. Later sign-ins may change only the port. scheme, host and path must match exactly. 'localhost' must not be substituted. Native mobile flow: register the exact HTTPS Universal Link (iOS) or App Link URL as a redirect URL on the OAuth public client; the dashboard may require domain verification. On iOS 17.4+, ASWebAuthenticationSession can take an HTTPS callback via Associated Domains (applinks and webcredentials, with apple-app-site-association). OpenAI says it has no dedicated iOS SDK or sample.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/sign-in; https://developers.openai.com/siwc/native-mobile",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) PKCE, state, nonce",
+   "fact": "PKCE with S256 is required. state and nonce must be fresh per attempt and validated on return. The ID token nonce must match the saved nonce. ID token checks: signature against OpenAI JWKS, issuer, audience equal to the issued client_id, expiry, nonce. error=access_denied means stop and do not exchange the code. invalid_grant means discard the code and restart.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/sign-in; https://developers.openai.com/siwc/native-mobile",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) Client authentication",
+   "fact": "Public client; no client secret is used in the token exchange for the open-source or public-client flow. Website-backend client secrets exist only on the website route.",
+   "source_url": "https://developers.openai.com/siwc/native-mobile; https://developers.openai.com/siwc/token-sharing-open-source/sign-in",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) Token lifetimes",
+   "fact": "Access token expires_in 3600 (one hour). Refresh token lasts 30 days; each successful refresh returns a replacement refresh token with a new 30-day life, with no fixed cap on the number of refreshes. The token response includes access_token, refresh_token (only with offline_access), id_token, token_type, expires_in, scope, earliest_refresh_at.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/token-reference",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) Revocation and disconnect",
+   "fact": "A user disconnects the app in ChatGPT under Settings > Security and login > Login connections. Signing out in the app does not disconnect it or stop plan use. Disconnecting does not reverse usage already recorded. No developer-side token revocation endpoint was found on the pages read, so mark it not_found.",
+   "source_url": "https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites; https://developers.openai.com/siwc/token-sharing-open-source/sign-in",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(4) Credential storage requirements",
+   "fact": "Store credentials per issued client_id and verified account identity, with owner-only permissions (0600 on Unix), atomic writes, and no logging. Refresh replaces the access token, expiry, scopes and rotating refresh token together.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/sign-in",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(5) Inference endpoint and flags",
+   "fact": "POST https://api.openai.com/v1/responses with Authorization: Bearer <access token>. Must set store: false and stream: true on every HTTP request. Consume the SSE stream; treat it as successful only after response.completed. response.failed, response.incomplete, error events and streams that end early are failures. Do not use ChatGPT backend-api endpoints.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference; https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(5) Unsupported request fields and conversation state",
+   "fact": "Omit these fields: background, conversation, max_output_tokens, max_tool_calls, metadata, moderation, multi_agent, prompt, prompt_cache_retention, safety_identifier, temperature, top_logprobs, top_p, truncation, user. Omit previous_response_id over HTTP; resend history in input each time. Use instructions or developer messages; explicit system message items are rejected.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(5) Tools",
+   "fact": "Supported: function and custom tools (namespaces or additional_tools). Web search is subject to model and account policy. Unsupported: image generation, file search, Code Interpreter, native computer use, hosted MCP/connectors, tool_search, and programmatic_tool_calling in top-level tools.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(5) Image and file input",
+   "fact": "Text, images and files are supported when the selected model accepts them. Audio and video input, the Files upload API and the transcription API are not supported on this flow. Food photo input is therefore possible only if the chosen model accepts images.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(5) Model catalog",
+   "fact": "GET https://api.openai.com/v1/models with the same bearer token. Response has a models array. Filter to entries with visibility == \"list\" and use slug (pass as model) and display_name (show in UI). Refresh when the user switches accounts. Example slugs in the docs: gpt-6.1-sol and gpt-6.2-sol; the availability of these to any given account was not verified.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(5) Structured output support",
+   "fact": "Not stated on any page read (no text.format or JSON-schema section found). Mark as not_found; verify against the Responses API reference or a live test before relying on it.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "(5) Regional and plan limits",
+   "fact": "Plan usage is capped by the user's plan allowance and by a per-app weekly limit the user sets in Settings > Usage (Go, Plus, Pro). Apps that use credits must have their limit at 100% and the user must opt in. Errors arrive as response.failed with codes subscription_sharing_usage_limit_exceeded or subscription_sharing_usage_unavailable after streaming starts. No regional restriction was found on the pages read; mark that part not_found.",
+   "source_url": "https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites; https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(6) Data the app can see",
+   "fact": "With identity scopes: a stable subject identifier (sub), name, email and profile picture. Access-token claims include sub, aud (https://api.openai.com/v1), client_id, scope, iss, iat, exp, jti, nbf, plus opaque OpenAI auth metadata. Plan scopes allow Responses API calls on the user's plan.",
+   "source_url": "https://developers.openai.com/siwc/quickstart; https://developers.openai.com/siwc/token-sharing-open-source/token-reference",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "(6) Data the app cannot see",
+   "fact": "The app gets no access to ChatGPT conversations, memories, or OpenAI API resources or keys. Identity and plan scopes do not grant those. The app also cannot see usage detail beyond what the user's usage settings show; usage settings do not show per-action detail.",
+   "source_url": "https://developers.openai.com/siwc/quickstart; https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Unfetched links",
+   "fact": "Not fetched: request-client-id, errors-and-recovery, profiles-and-sessions (refresh details), codex-app-server, self-hosted-vms, website (token exchange and JWKS details), ui-ux-guidelines, and the OpenAI interest form. Facts from these are not included.",
+   "source_url": "https://developers.openai.com/siwc/token-sharing-open-source",
+   "confidence": "read_on_page"
+  }
+ ],
+ "unreachable": [],
+ "webFetchSavedFiles": {
+  "dirs": [
+   "downloaded copies, not part of the project"
+  ],
+  "paths": []
+ }
+}

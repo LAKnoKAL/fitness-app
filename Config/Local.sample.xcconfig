@@ -1,0 +1,3 @@
+// Copy to Local.xcconfig and fill in to run on a real iPhone. The simulator needs neither value.
+BUNDLE_ID_PREFIX = com.yourname
+DEVELOPMENT_TEAM = ABCDE12345

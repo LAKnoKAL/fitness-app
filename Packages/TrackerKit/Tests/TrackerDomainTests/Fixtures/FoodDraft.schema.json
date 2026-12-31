@@ -1,0 +1,320 @@
+{
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "menu",
+        "log",
+        "label",
+        "correction",
+        "out_of_scope"
+      ]
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidate_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "menu_option",
+              "meal_component",
+              "packaged_product",
+              "recipe_ingredient",
+              "beverage",
+              "unknown"
+            ]
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "sold_out",
+              "unknown"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "portion": {
+            "type": "object",
+            "properties": {
+              "low": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "high": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "g",
+                  "ml",
+                  "piece",
+                  "package",
+                  "serving",
+                  "tbsp",
+                  "tsp",
+                  "scoop",
+                  "fraction_of_batch",
+                  "unknown"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "label",
+                  "menu",
+                  "visual_estimate",
+                  "unknown"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "raw",
+                  "cooked",
+                  "as_sold",
+                  "as_prepared",
+                  "drained",
+                  "unknown"
+                ]
+              }
+            },
+            "required": [
+              "low",
+              "value",
+              "high",
+              "unit",
+              "source",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          "portion_meaning": {
+            "type": "string",
+            "enum": [
+              "served",
+              "consumed",
+              "planned",
+              "package_net",
+              "unknown"
+            ]
+          },
+          "consumed_fraction": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Only a stated fraction of the portion above. Leave null if the amount already refers to what was eaten."
+          },
+          "package_net_g": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pieces_per_package": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dairy": {
+            "type": "string",
+            "enum": [
+              "explicit",
+              "possible",
+              "not_listed",
+              "unknown"
+            ]
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "basis_value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "basis_unit": {
+                  "type": "string",
+                  "enum": [
+                    "g",
+                    "ml",
+                    "serving",
+                    "piece",
+                    "package",
+                    "unknown"
+                  ]
+                },
+                "serving_g": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nutrient": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "kcal",
+                          "kJ",
+                          "g",
+                          "mg",
+                          "ug",
+                          "IU",
+                          "percent_DV",
+                          "unknown"
+                        ]
+                      },
+                      "qualifier": {
+                        "type": "string",
+                        "enum": [
+                          "equals",
+                          "less_than",
+                          "approximate",
+                          "unknown"
+                        ]
+                      },
+                      "visible_text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "nutrient",
+                      "value",
+                      "unit",
+                      "qualifier",
+                      "visible_text"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "basis_value",
+                "basis_unit",
+                "serving_g",
+                "values"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "input_id": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "input_id",
+                "evidence"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "assumptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "candidate_id",
+          "name",
+          "role",
+          "availability",
+          "price",
+          "currency",
+          "portion",
+          "portion_meaning",
+          "consumed_fraction",
+          "package_net_g",
+          "pieces_per_package",
+          "dairy",
+          "facts",
+          "observations",
+          "assumptions"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "question": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "request_id",
+    "mode",
+    "candidates",
+    "question",
+    "warnings"
+  ],
+  "additionalProperties": false
+}

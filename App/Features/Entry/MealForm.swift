@@ -1,0 +1,304 @@
+import SwiftUI
+import TrackerDomain
+
+/// Editable review used for every way of adding food: manual, repeated, scanned, spoken about.
+/// Shows amounts, sources, open questions and the before and after of each day it touches.
+struct MealForm: View {
+    @Environment(AppModel.self) private var app
+    @Bindable var composer: MealComposer
+    /// Hands the edited entry back instead of storing it.
+    var onApply: ((MealEntry) -> Void)?
+    let onSaved: () -> Void
+    @State private var editing: MealComponent?
+    @State private var isPickingFood = false
+
+    var body: some View {
+        LabelList {
+            Section {
+                ForEach(composer.meal.components) { component in
+                    ComponentRow(component: component) { editing = component } onAnswer: { composer.update($0) }
+                }
+                .onDelete { offsets in
+                    for id in offsets.map({ composer.meal.components[$0].id }) { composer.remove(id) }
+                }
+                Button(tr("entry.addFood"), systemImage: "plus") { isPickingFood = true }
+                    .rowActionStyle()
+                    .accessibilityIdentifier("entry.addFood")
+            } header: {
+                ListTitle(tr("entry.foods"))
+            } footer: {
+                if composer.hasUnresolvedAmounts { FootNote(tr("entry.unresolvedHint")) }
+            }
+            when
+            if onApply == nil { ImpactSection(preview: composer.preview, problem: composer.problem) }
+        }
+        .bottomAction {
+            Button(saveTitle) { Task { await save() } }
+                .disabled(composer.meal.components.isEmpty || composer.isSaving)
+                .accessibilityIdentifier("entry.save")
+        }
+        .sheet(item: $editing) { component in
+            QuantitySheet(component: component) { composer.update($0) }
+        }
+        .sheet(isPresented: $isPickingFood) {
+            FoodPickerSheet { composer.meal.components.append($0) }
+        }
+        .task(id: composer.subject) { await composer.refreshPreview(in: app) }
+        // Nobody has eaten tomorrow's dinner yet.
+        .onAppear { if day > app.today { composer.savesAsPlan = true } }
+    }
+
+    private var when: some View {
+        // The day is the one on screen. It is named only when that is not today.
+        ListSection(tr("entry.meal"), value: day == app.today ? nil : app.display.dayTitle(day, today: app.today)) {
+            SlotPicker(slot: Binding(get: { composer.meal.slot }, set: { composer.setSlot($0, in: app) }))
+            if onApply == nil, day <= app.today {
+                Picker(tr("entry.status"), selection: Binding(get: { composer.savesAsPlan }, set: { composer.setPlan($0, in: app) })) {
+                    Text(tr("entry.eaten")).tag(false)
+                    Text(tr("entry.planned")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("entry.status")
+            }
+        }
+    }
+
+    private var day: LocalDate { app.calendar.localDate(of: composer.meal.instant) }
+
+    private func save() async {
+        if let onApply { return onApply(composer.meal) }
+        if await composer.save(in: app) { onSaved() }
+    }
+
+    private var saveTitle: String {
+        if onApply != nil { return tr("common.done") }
+        if !composer.isNew { return tr("entry.saveChanges") }
+        return composer.savesAsPlan ? tr("entry.savePlan") : tr("entry.log")
+    }
+}
+
+/// Food, amount and energy, with the single most useful question when the amount cannot be resolved.
+struct ComponentRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var size
+    let component: MealComponent
+    /// Why something was filled in, in the app's words.
+    var notes: [String] = []
+    let onEdit: () -> Void
+    let onAnswer: (MealComponent) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Button(action: onEdit) {
+                SplitRow {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(component.food.name).foregroundStyle(.ink)
+                        Text(SourceText.short(component.food)).font(.footnote).foregroundStyle(.inkSoft)
+                    }
+                    .multilineTextAlignment(.leading)
+                } trailing: {
+                    VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: Space.xs) {
+                        Text(app.display.portion(component))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.accent)
+                            .accessibilityIdentifier("component.amount")
+                        Text(app.display.energy(of: component))
+                            .font(.footnote).foregroundStyle(.inkSoft).monospacedDigit()
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(tr("entry.editAmountHint"))
+            if let range = component.contributionRange, let low = range.low[.energy], let high = range.high[.energy] {
+                Label(
+                    tr("entry.range", app.display.energy(low.value, unit: false), app.display.energy(high.value)),
+                    systemImage: "arrow.left.and.right"
+                )
+                .font(.footnote).foregroundStyle(.inkSoft)
+            }
+            if let dairy = app.display.dairyNote(component.food) {
+                Label(dairy, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.clay)
+            }
+            ForEach(notes + [app.display.assumptions(of: component)].compactMap(\.self), id: \.self) { note in
+                Label(note, systemImage: "questionmark.circle").font(.footnote).foregroundStyle(.inkSoft)
+            }
+            if case .missing(let fact) = component.portion.problem {
+                MissingFactQuestion(
+                    food: component.food, fact: fact, entered: component.portion.entered.unit, onShare: shareOfPack
+                ) { answer(fact, $0) }
+            }
+        }
+        .padding(.vertical, Space.m)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// "Half of it" is an answer too, when the pack says how much it holds.
+    private var shareOfPack: ((Rational) -> Void)? {
+        let whole = EnteredQuantity(1, .package)
+        guard Portion(whole, for: component.food).resolved != nil else { return nil }
+        return { share in
+            var changed = component, quantity = whole
+            quantity.fraction = share
+            changed.setPortion(quantity)
+            onAnswer(changed)
+        }
+    }
+
+    private func answer(_ fact: MissingFact, _ value: Rational) {
+        var changed = component
+        if fact == .amount {
+            changed.setPortion(EnteredQuantity(value, component.food.basis.unit))
+        } else if let food = component.food.answering(fact, with: value, entered: component.portion.entered.unit) {
+            changed.setFood(food)
+        }
+        onAnswer(changed)
+    }
+}
+
+/// One short question with a number to fill in.
+struct MissingFactQuestion: View {
+    @Environment(AppModel.self) private var app
+    let food: FoodSnapshot
+    let fact: MissingFact
+    /// Unit the person used, so the answer is asked for in the same one.
+    let entered: MeasureUnit
+    /// Offered next to the field when the whole pack is known.
+    var onShare: ((Rational) -> Void)?
+    let onAnswer: (Rational) -> Void
+    @State private var value: Rational?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.m) {
+            Rectangle().fill(Theme.clay).frame(width: Space.xs).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text(question).fontWeight(.semibold)
+                HStack(spacing: Space.s) {
+                    DecimalField(title: question, value: $value, placeholder: "0")
+                        .textFieldStyle(FilledFieldStyle())
+                        .frame(maxWidth: 120)
+                        .accessibilityIdentifier("question.field")
+                    Text(unit).foregroundStyle(.inkSoft)
+                    Spacer(minLength: Space.s)
+                    Button(tr("common.apply")) { if let value { onAnswer(value) } }
+                        .compactActionStyle()
+                        .disabled(value?.isPositive != true)
+                        .accessibilityIdentifier("question.apply")
+                }
+                if fact == .amount, let onShare {
+                    HStack(spacing: Space.s) {
+                        ForEach([Rational(1), Rational(1, 2), Rational(1, 3), Rational(1, 4)], id: \.self) { share in
+                            Button(share == 1 ? tr("entry.wholePack") : app.display.fraction(share)) { onShare(share) }
+                                .buttonStyle(ChoiceButtonStyle(isChosen: false))
+                                .accessibilityIdentifier("question.share.\(share.canonicalText)")
+                        }
+                    }
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var unit: String { tr("measure.short.\(food.answerUnit(for: fact, entered: entered).rawValue)") }
+
+    private var question: String {
+        switch fact {
+        case .amount: tr("entry.ask.amount")
+        case .packageNetContent: tr("entry.ask.packageNetContent")
+        case .piecesPerPackage: tr("entry.ask.piecesPerPackage")
+        case .pieceWeight: tr("entry.ask.pieceWeight")
+        case .servingSize: tr("entry.ask.servingSize")
+        case .density: tr("entry.ask.density")
+        case .cookedYield: tr("entry.ask.cookedYield")
+        case .batchYield: tr("entry.ask.batchYield")
+        case .spoonCalibration(let unit, let fill):
+            tr("entry.ask.spoon", tr("measure.fill.\(fill.rawValue)"), tr("measure.one.\(unit.rawValue)"))
+        }
+    }
+}
+
+/// Before and after for every day the change touches.
+struct ImpactSection: View {
+    @Environment(AppModel.self) private var app
+    let preview: ChangePreview?
+    let problem: String?
+
+    var body: some View {
+        if let problem {
+            Notice(.problem, problem)
+        }
+        if let preview {
+            if !preview.days.isEmpty {
+                ListSection(tr("entry.impact")) {
+                    ForEach(preview.days) { ImpactRow(impact: $0) }
+                }
+            }
+            if preview.overReserved.isPositive {
+                Notice(.caution, tr("entry.overReserved", app.display.percent(preview.overReserved)))
+            }
+        }
+    }
+}
+
+struct ImpactRow: View {
+    @Environment(AppModel.self) private var app
+    let impact: DayImpact
+
+    var body: some View {
+        LabelRow(
+            name: app.display.dayTitle(impact.date, today: app.today), value: app.display.total(.energy, impact.after[.energy]),
+            detail: macros, valueDetail: energyChange
+        )
+        .accessibilityIdentifier("impact.row")
+    }
+
+    /// An empty day before the change reads as nothing logged, not as zero eaten.
+    private var energyChange: String {
+        let change = app.display.energy(impact.change(in: .energy), signed: true)
+        guard impact.before.componentCount > 0 else { return change }
+        return tr("diff.was", app.display.total(.energy, impact.before[.energy], unit: false)) + ", " + change
+    }
+
+    /// "Білки +10,4 г, жири +16,2 г, вуглеводи +16,6 г"
+    private var macros: String {
+        NutrientID.macros.map { id in
+            app.display.name(id).lowercased() + " " + app.display.nutrient(id, impact.change(in: id), signed: true)
+        }.joined(separator: ", ").capitalizedFirst
+    }
+}
+
+/// Where the composition came from, in a few words.
+enum SourceText {
+    static func short(_ food: FoodSnapshot) -> String {
+        [food.brand, origin(food)].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// A food known by name only has no source for its values, because it has no values.
+    private static func origin(_ food: FoodSnapshot) -> String {
+        food.nutrients.isEmpty ? tr("food.noValues") : tr("source.\(food.source.kind.rawValue)")
+    }
+
+    static func full(_ food: FoodSnapshot, display: Display) -> [String] {
+        var lines = [origin(food)]
+        if food.energyOrigin == .estimatedFromMacros { lines.append(tr("source.energyFromMacros")) }
+        if let identifier = food.source.identifier, food.source.kind != .recipe { lines.append(identifier) }
+        if let version = food.source.version { lines.append(version) }
+        if let day = food.source.accessedOn { lines.append(tr("source.accessed", display.dayText(day, year: true))) }
+        if let attribution = food.source.attribution { lines.append(attribution) }
+        return lines
+    }
+}
+
+/// Breakfast, lunch, dinner or a snack. There is no hour to enter.
+struct SlotPicker: View {
+    @Binding var slot: MealSlot
+
+    var body: some View {
+        ChoiceRow(
+            options: [.breakfast, .lunch, .dinner, .snack], selection: $slot, title: { tr("meal.\($0.rawValue)") },
+            id: { "slot.\($0.rawValue)" }
+        )
+        .padding(.vertical, Space.s)
+    }
+}

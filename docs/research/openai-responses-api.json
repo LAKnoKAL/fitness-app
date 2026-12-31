@@ -1,0 +1,174 @@
+{
+ "verdict": "The OpenAI docs support the core design: POST /v1/responses with an input_image data URL and text.format json_schema (strict true), with refusal and incomplete states checked before parsing. Image limits are clear: PNG, JPEG, WEBP or non-animated GIF, up to 1,500 images and 512 MB per request, with detail auto as the default. Retry guidance is clear for 429, 500 and 503, and the retention table says store:false does not change the 30-day abuse-monitoring retention. Not verified in this run: the request-body definitions for instructions, max_output_tokens, store and safety_identifier, the response usage object, any Idempotency-Key header, and the gpt-6-luna image-token multiplier. The Responses API reference was too large to reach those sections, so they should be checked directly before coding against them. Pricing is current for gpt-6-luna at $0.10 input and $0.50 output per 1M tokens, with gpt-5.4-nano and gpt-5.6-luna as alternatives.",
+ "facts": [
+  {
+   "topic": "Image input formats and limits",
+   "fact": "Supported image types are PNG (.png), JPEG (.jpeg/.jpg), WEBP (.webp) and non-animated GIF (.gif). Request payload is up to 512 MB total per request, and up to 1,500 images per request.",
+   "source_url": "https://developers.openai.com/api/docs/guides/images-vision",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Image input limits",
+   "fact": "Patch-based images may have up to 30,000 patches per image after the model and detail-level resizing rules. Images over this are rejected, not auto-resized. Image tokens plus the prompt must fit the model context limits.",
+   "source_url": "https://developers.openai.com/api/docs/guides/images-vision",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Image input JSON shape",
+   "fact": "An image content part is {\"type\":\"input_image\",\"image_url\":\"data:image/jpeg;base64,<...>\",\"detail\":\"auto\"} inside a user message's content array, alongside {\"type\":\"input_text\",\"text\":\"...\"} parts. A fully qualified URL or a file_id can be used instead of image_url.",
+   "source_url": "https://developers.openai.com/api/docs/guides/images-vision",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Image detail levels",
+   "fact": "detail accepts low, high, original or auto and defaults to auto when omitted. For OCR and fine text, the docs recommend original where the model supports it. Sizing budgets differ by model: gpt-6-astra high is 2,500 patches with a 65,535 px max dimension; gpt-5.6-* high fits 2048x2048 with 2,500 patches; gpt-5.4-mini and gpt-5.4-nano low is 2048 px max with a 6,144-patch budget and high is 2,500 patches with a 2048 px max, and original allows 10,000 patches with a 6000 px max. gpt-5.2 and gpt-4.1-mini do not support original.",
+   "source_url": "https://developers.openai.com/api/docs/guides/images-vision",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Image token counting",
+   "fact": "Patch-based tokenization: patch_count = ceil(width/32) x ceil(height/32) after the detail-level pixel limit. If a patch budget applies, the image is scaled down to fit. billable tokens = ceil(patch_count x model multiplier). Multipliers listed: gpt-6-astra 1.2, gpt-5.6-sol/terra/luna 1.2, gpt-5.4, gpt-5.4-mini and gpt-5.4-nano 1.2, gpt-5.2 1.2, gpt-4.1-mini 1.62. Worked example: 1024x1024 at gpt-6-astra high is 1,229 tokens. gpt-6-luna does not appear in the multiplier or sizing tables.",
+   "source_url": "https://developers.openai.com/api/docs/guides/images-vision",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Structured outputs request shape",
+   "fact": "Set text.format to {\"type\":\"json_schema\",\"name\":\"<name>\",\"schema\":{...},\"strict\":true}. name is up to 64 characters of letters, digits, underscores and dashes. description is an optional string. Strict is optional and defaults to false, so set it true explicitly.",
+   "source_url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Strict schema rules",
+   "fact": "The root must be an object (root-level anyOf is rejected). additionalProperties must be false on every object. Every property must appear in required. Optional values use a type array such as [\"string\",\"null\"] with null in enum. Supported types are string, number, boolean, integer, object, array, enum and anyOf. $defs with $ref are supported. Summary-derived from the unread section of the page.",
+   "source_url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "Strict schema keywords",
+   "fact": "Supported: string minLength, maxLength, pattern, format (date-time, time, date, duration, email, hostname, ipv4, ipv6, uuid); number multipleOf, maximum, exclusiveMaximum, minimum, exclusiveMinimum; array minItems, maxItems. Unsupported with strict:true, which returns an error: allOf, not, dependentRequired, dependentSchemas, if, then, else. Summary-derived.",
+   "source_url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "Strict schema limits",
+   "fact": "Up to 5,000 object properties per root schema and per definition. Nesting up to 10 levels. Property names, definition names and enum/const strings total up to 120,000 Unicode code points. Up to 1,000 enum values per schema including null. Enums over 250 values have a 15,000-code-point cap on string values. Summary-derived.",
+   "source_url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "Refusal response shape",
+   "fact": "A refusal appears as an output message content part with type \"refusal\" and a refusal string, while the overall response can still show status \"completed\". Check for it before parsing. Example from the docs: output[0].content[0] = {\"type\":\"refusal\",\"refusal\":\"...\"}. Reference lists ResponseOutputRefusal as {refusal, type:\"refusal\"}.",
+   "source_url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Incomplete response handling",
+   "fact": "Check response.status. If it is \"incomplete\", read incomplete_details.reason. The documented reasons include max_output_tokens and content_filter. Treat incomplete output as a failure and do not parse partial JSON. Summary-derived for the reason values.",
+   "source_url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+   "confidence": "inferred"
+  },
+  {
+   "topic": "Response text location",
+   "fact": "Assistant text lives in output[] items of type \"message\", inside content[] parts of type \"output_text\" (field \"text\"). Message items also carry role \"assistant\" and status. The SDK helper output_text concatenates these. The refusal part is the other content type in the same array.",
+   "source_url": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Responses request fields not verified",
+   "fact": "Not verified in this run: the body-parameter definitions for instructions, max_output_tokens, store, safety_identifier, user, metadata, prompt_cache_key, and the response usage object (input_tokens, output_tokens, input_tokens_details.cached_tokens, output_tokens_details.reasoning_tokens) and incomplete_details values. The reference page is about 697k characters and the fetched chunks did not reach these sections.",
+   "source_url": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Idempotency header",
+   "fact": "An Idempotency-Key header is mentioned in the task but was not found in any fetched page. Not verified.",
+   "source_url": "https://developers.openai.com/api/reference/resources/responses/methods/create",
+   "confidence": "not_found"
+  },
+  {
+   "topic": "Training and retention default",
+   "fact": "Data sent to the API has not been used to train or improve OpenAI models since March 1, 2023, unless the customer explicitly opts in.",
+   "source_url": "https://developers.openai.com/api/docs/guides/your-data",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Abuse monitoring retention",
+   "fact": "By default, abuse-monitoring logs are generated for all API feature usage and retained up to 30 days, unless longer retention is required by law or needed to protect services from harm. Logs may include prompts and responses and classifier outputs.",
+   "source_url": "https://developers.openai.com/api/docs/guides/your-data",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Responses store and application state",
+   "fact": "For /v1/responses, application state is retained 30 days by default or when store is true. Abuse-monitoring retention is 30 days for /v1/responses. The docs state that store:false is not enforced for background mode: omitted or false means the response is deleted after a temporary period. With Zero Data Retention enabled, store is always treated as false even if set to true.",
+   "source_url": "https://developers.openai.com/api/docs/guides/your-data",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "What store:false does not change",
+   "fact": "Setting store:false limits saved application state. It does not change abuse-monitoring retention: the docs say store does not change abuse-monitoring retention (stated for chat completions; the Responses table still shows 30 days abuse-monitoring retention). Summary: store:false does not remove the 30-day abuse-monitoring log.",
+   "source_url": "https://developers.openai.com/api/docs/guides/your-data",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Image inputs and CSAM scanning",
+   "fact": "Images sent to /v1/responses are scanned for CSAM on submission. If the classifier flags potential CSAM, the image is retained for manual review even when Zero Data Retention, Modified Abuse Monitoring or Private Retention with PSP is enabled.",
+   "source_url": "https://developers.openai.com/api/docs/guides/your-data",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "ZDR and Modified Abuse Monitoring eligibility",
+   "fact": "Zero Data Retention and Modified Abuse Monitoring require prior approval by OpenAI and extra requirements. Contact sales to inquire. Neither is available by default.",
+   "source_url": "https://developers.openai.com/api/docs/guides/your-data",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Model: gpt-6-luna",
+   "fact": "Model ID gpt-6-luna, described as the most efficient model for focused, high-volume tasks. Input $0.10 and output $0.50 per 1M tokens (standard). Context window 1.05M, max output 128K, knowledge cutoff May 18, 2026. Tools include functions, web search, file search and computer use. The models page says all latest OpenAI models support text and image input.",
+   "source_url": "https://developers.openai.com/api/docs/models",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Pricing: gpt-6-luna",
+   "fact": "Standard: input $0.10, cached input $0.01, output $0.50 per 1M tokens. Batch and Flex: input $0.05, cached $0.005 (Batch) or $0.005 (Flex), output $0.25. Batch: long-context input $0.10 and output $0.375 per 1M. Background 2-hour and 8-hour windows are 30% and 40% below Standard for gpt-6-luna. Regional data residency adds 10% for models released on or after March 5, 2026.",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Alternative cheap vision models",
+   "fact": "Standard input/output per 1M tokens: gpt-5.6-luna $0.20 / $1.20 (cached $0.02); gpt-5.4-nano $0.20 / $1.25 (cached $0.02); gpt-5.4-mini $0.75 / $4.50 (cached $0.075); gpt-4.1-mini $0.40 / $1.60 (cached $0.10); gpt-4o-mini $0.15 / $0.60 (cached $0.075). Flagship reference: gpt-6.3-astra $8 / $40, the model used in the docs examples and recommended for new projects.",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Error statuses and retry rules",
+   "fact": "400 invalid_request_error: fix the input before retrying; for policy or moderation blocks (invalid_prompt), stop retrying. 401: invalid auth, do not retry. 403: region not supported. 404: not found or model_not_found. 500: retry after a short wait. 503 server_is_overloaded (service_unavailable_error): retry only when x-should-retry is not false, honoring Retry-After-Ms, then Retry-After, with a deadline and attempt limit, and not while the outcome of a prior attempt is unknown.",
+   "source_url": "https://developers.openai.com/api/docs/guides/error-codes",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "429 retryable vs not",
+   "fact": "429 rate_limit_exceeded or slow_down: retryable; honor Retry-After when present, else exponential backoff with jitter. Do not retry these 429s until the cause is fixed: credit_balance_exhausted, organization_spend_limit_exceeded, project_spend_limit_exceeded, api_key_spend_limit_exceeded, organization_usage_limit_exceeded.",
+   "source_url": "https://developers.openai.com/api/docs/guides/error-codes",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "Timeouts and connection errors",
+   "fact": "A timeout or lost connection does not prove the server failed to process the request. Check for a result before resending, and do not replay output already shown. Retry only if the user still wants the result and repeating is safe.",
+   "source_url": "https://developers.openai.com/api/docs/guides/error-codes",
+   "confidence": "read_on_page"
+  },
+  {
+   "topic": "API key handling",
+   "fact": "Keep the key server-side only, never in browsers or mobile apps; route requests through your own backend. Use environment variables and never commit keys. Use expiring project keys with rotation, and set spend limits with hard enforcement. IP allowlisting is available. Workload identity federation can replace long-lived keys for supported workloads.",
+   "source_url": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+   "confidence": "read_on_page"
+  }
+ ],
+ "unreachable": [],
+ "webFetchSavedFiles": {
+  "dirs": [
+   "downloaded copies, not part of the project"
+  ],
+  "paths": []
+ }
+}

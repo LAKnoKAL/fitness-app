@@ -1,0 +1,57 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tracker"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоденник"
+          }
+        }
+      }
+    },
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera is used to photograph food, labels, menus or barcodes. Pictures stay on this iPhone unless you allow otherwise."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Камера потрібна, щоб сфотографувати їжу, етикетку, меню або штрихкод. Фото лишаються на цьому iPhone, доки ви не дозволите інше."
+          }
+        }
+      }
+    },
+    "NSHealthShareUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The diary reads active and resting energy, steps, workouts, exercise minutes and weight to show what you burned in a day. If you choose so, it also reads the medications in Apple Health and their doses to compare them with its own entries. Apple Health data never leaves this iPhone."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоденник читає активну енергію та енергію спокою, кроки, тренування, хвилини вправ і вагу, щоб показати витрати за день. Якщо ви самі це виберете, він читає також ліки з Apple Health і їхні прийоми, щоб порівняти їх зі своїми записами. Дані Apple Health не залишають iPhone."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

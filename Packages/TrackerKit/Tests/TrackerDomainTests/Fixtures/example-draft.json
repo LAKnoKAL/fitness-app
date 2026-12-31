@@ -1,0 +1,77 @@
+{
+  "request_id": "test-pair",
+  "mode": "label",
+  "question": "Скільки грамів ти з’їв?",
+  "warnings": [],
+  "candidates": [
+    {
+      "candidate_id": "f1",
+      "name": "Риба в томатному соусі",
+      "role": "packaged_product",
+      "availability": "unknown",
+      "price": null,
+      "currency": null,
+      "portion": {
+        "low": null,
+        "value": 500,
+        "high": null,
+        "unit": "g",
+        "source": "label",
+        "state": "as_sold"
+      },
+      "portion_meaning": "package_net",
+      "consumed_fraction": null,
+      "package_net_g": 500,
+      "pieces_per_package": null,
+      "dairy": "unknown",
+      "facts": [
+        {
+          "basis_value": 100,
+          "basis_unit": "g",
+          "serving_g": null,
+          "values": [
+            {
+              "nutrient": "energy",
+              "value": 130,
+              "unit": "kcal",
+              "qualifier": "equals",
+              "visible_text": "130 kcal"
+            },
+            {
+              "nutrient": "protein",
+              "value": 5.2,
+              "unit": "g",
+              "qualifier": "equals",
+              "visible_text": "Białko 5,2 g"
+            },
+            {
+              "nutrient": "fat",
+              "value": 8.1,
+              "unit": "g",
+              "qualifier": "equals",
+              "visible_text": "Tłuszcz 8,1 g"
+            },
+            {
+              "nutrient": "carbohydrate",
+              "value": 8.3,
+              "unit": "g",
+              "qualifier": "equals",
+              "visible_text": "Węglowodany 8,3 g"
+            }
+          ]
+        }
+      ],
+      "observations": [
+        {
+          "input_id": "front",
+          "evidence": "Ryba po grecku"
+        },
+        {
+          "input_id": "back",
+          "evidence": "Masa netto 500 g, w 100 g"
+        }
+      ],
+      "assumptions": []
+    }
+  ]
+}

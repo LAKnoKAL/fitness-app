@@ -1,0 +1,176 @@
+{
+  "sourceLanguage" : "uk",
+  "strings" : {
+    "lookup.allow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозволити й шукати"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow and search"
+          }
+        }
+      }
+    },
+    "lookup.checkPack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дані ввели користувачі Open Food Facts. Звірте їх з упаковкою."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volunteers of Open Food Facts typed these values. Compare them with the pack."
+          }
+        }
+      }
+    },
+    "lookup.englishOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У базі USDA лише англійські назви, наприклад «cottage cheese»."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USDA lists foods by their English names, for example “cottage cheese”."
+          }
+        }
+      }
+    },
+    "lookup.explain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отримають: %@ через %@. Надсилаються лише ці слова або код. Чи зберігають їх журнали, не повідомляється. Дозвіл можна забрати в Параметрах."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goes to %@ through %@. Only these words or this code are sent. How long their logs keep them is not stated. You can withdraw this in Settings."
+          }
+        }
+      }
+    },
+    "lookup.marketUnknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для якої країни продукт, не вказано."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The record does not say for which country."
+          }
+        }
+      }
+    },
+    "lookup.otherMarket" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збережено для іншої країни: %@. Рецепт там може відрізнятися, звірте з упаковкою."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved for another country: %@. The recipe there can differ, so compare it with the pack."
+          }
+        }
+      }
+    },
+    "lookup.products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шукати в Open Food Facts"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Open Food Facts"
+          }
+        }
+      }
+    },
+    "lookup.question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надіслати «%@» на пошук?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send “%@” to be looked up?"
+          }
+        }
+      }
+    },
+    "lookup.search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шукати «%@» на сервері"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search the server for “%@”"
+          }
+        }
+      }
+    },
+    "lookup.searching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шукаю «%@»"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching for “%@”"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

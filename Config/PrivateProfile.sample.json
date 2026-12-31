@@ -1,0 +1,14 @@
+{
+  "age": 40,
+  "heightCentimeters": "175",
+  "weightKilograms": "80",
+  "goalWeightKilograms": "76",
+  "coefficient": 5,
+  "isLactoseIntolerant": false,
+  "targets": { "energy": "2000", "protein": "120", "fat": "70", "carbohydrate": "220" },
+  "maintenanceReference": "2300",
+  "stepsPerDay": "5000",
+  "trainingsPerWeek": "2",
+  "trainingMinutes": "60",
+  "activityFactor": "1.375"
+}
