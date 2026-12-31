@@ -76,7 +76,7 @@ public struct ResolvedPortion: Sendable, Hashable, Codable {
 public struct ConversionStep: Sendable, Hashable, Codable {
     public enum Basis: String, Sendable, Hashable, Codable {
         case packageWeight, packageVolume, piecesPerPackage, servingsPerPackage, servingSize, pieceWeight
-        case density, calibration, cookedYield
+        case density, calibration, labelCalibration, cookedYield
     }
 
     public var from: MeasureUnit
@@ -144,7 +144,7 @@ public enum QuantityResolver {
             return .failure(.missing(missingFact(from: entered.unit, fill: entered.fill ?? .level, food: food)))
         }
         // Raw composition with a cooked weight (or the reverse) needs a yield, otherwise water loss is miscounted.
-        if let ratio = yieldAdjustment(weighed: entered.state, composition: food.state, food: food) {
+        if entered.unit.changesInCooking, let ratio = yieldAdjustment(weighed: entered.state, food: food) {
             switch ratio {
             case .success(let factor):
                 found.factor *= factor
@@ -158,15 +158,14 @@ public enum QuantityResolver {
         return .success(found)
     }
 
-    private static func yieldAdjustment(
-        weighed: PreparationState, composition: PreparationState, food: FoodSnapshot
-    ) -> Result<Rational, PortionProblem>? {
-        guard food.basis.unit == .gram else { return nil }
-        switch (weighed, composition) {
-        case (.cooked, .raw):
+    private static func yieldAdjustment(weighed: PreparationState, food: FoodSnapshot) -> Result<Rational, PortionProblem>? {
+        // One gram from one gram: the person said that the values are for the cooked food already.
+        guard food.basis.unit == .gram, food.cookedYield != 1 else { return nil }
+        switch weighed {
+        case .cooked where food.isListedUncooked:
             guard let yield = food.cookedYield, yield.isPositive else { return .failure(.missing(.cookedYield)) }
             return .success(1 / yield)
-        case (.raw, .cooked):
+        case .raw where food.state == .cooked:
             guard let yield = food.cookedYield, yield.isPositive else { return .failure(.missing(.cookedYield)) }
             return .success(yield)
         default:
@@ -201,7 +200,8 @@ public enum QuantityResolver {
         // A slice is only a name for one of the equal pieces.
         connect(.slice, .piece, 1, .piecesPerPackage)
         for calibration in food.calibrations where calibration.fill == fill && calibration.unit != calibration.equals.unit {
-            connect(calibration.unit, calibration.equals.unit, calibration.equals.amount, .calibration, estimate: true)
+            connect(calibration.unit, calibration.equals.unit, calibration.equals.amount,
+                    calibration.origin == .label ? .labelCalibration : .calibration, estimate: true)
         }
         return edges
     }
@@ -256,5 +256,30 @@ public enum QuantityResolver {
             default: return needsContent
             }
         }
+    }
+}
+
+extension MeasureUnit {
+    /// Two eggs are two eggs after frying. What is weighed, or filled into a spoon, is another matter.
+    public var changesInCooking: Bool { self == .gram || self == .milliliter || needsCalibration }
+}
+
+extension FoodSnapshot {
+    /// Whether the values are those of the food before it is cooked. A pack states them for what is in it, and so does
+    /// whoever types them from there. Food that is sold ready often says so in its name: "Ковбаса варена".
+    ///
+    /// A table, a restaurant or a message gives the values of what is on the plate.
+    public var isListedUncooked: Bool {
+        switch (state, source.kind) {
+        case (.raw, _): true
+        case (.asSold, .label), (.asSold, .openFoodFacts), (.asSold, .manual), (.unknown, .label), (.unknown, .openFoodFacts):
+            !isCookedByName
+        default: false
+        }
+    }
+
+    private var isCookedByName: Bool {
+        let words = TokenizedText(name).tokens
+        return words.indices.contains { FoodWords.state(words, at: $0) == .cooked }
     }
 }

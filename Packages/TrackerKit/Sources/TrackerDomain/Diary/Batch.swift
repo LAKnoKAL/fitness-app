@@ -82,7 +82,7 @@ public struct Batch: DiaryRecord, Hashable {
             id: StableID.make("batch-snapshot", id.uuidString, contentFingerprint),
             name: name, basis: Measure(1, .batch), nutrients: totals.vector, packaging: packaging, state: .asPrepared,
             dairy: combinedDairy, energyOrigin: totals[.energy].coverage == .none ? .unknown : .stated,
-            source: FoodSource(kind: .recipe, identifier: id.uuidString)
+            source: FoodSource(kind: .recipe, identifier: id.uuidString), energyRange: energyRange
         )
     }
 
@@ -91,22 +91,20 @@ public struct Batch: DiaryRecord, Hashable {
         return SHA256Digest.hexString(encoded ?? Data()) + yield.measure.amount.canonicalText + yield.measure.unit.rawValue
     }
 
-    /// What the ingredients take for granted is taken for granted in every portion.
-    fileprivate var assumptions: [String] {
+    /// What the ingredients take for granted is taken for granted in every portion, and in the dish taken as one food.
+    public var assumptions: [String] {
         ingredients.flatMap(\.assumptions).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
-    /// Between which shares of the stated energy the real one lies, when an ingredient was estimated.
-    fileprivate var plausibleShare: (low: Rational, high: Rational)? {
-        guard ingredients.contains(where: { $0.portion.resolved?.isEstimate == true }) else { return nil }
-        guard let stated = totals[.energy].knownValue, stated.isPositive else { return (1, 1) }
+    /// Between which limits the energy of the whole lies, when that of an ingredient has limits.
+    private var energyRange: ClosedRange<Rational>? {
         var low: Rational = 0, high: Rational = 0
         for ingredient in ingredients {
             let known = ingredient.contribution?[.energy]?.value ?? 0, range = ingredient.contributionRange
             low += range?.low[.energy]?.value ?? known
             high += range?.high[.energy]?.value ?? known
         }
-        return (low / stated, high / stated)
+        return low < high ? low...high : nil
     }
 
     private var combinedDairy: DairyStatus {
@@ -187,8 +185,14 @@ public struct BatchLedger: Sendable, Equatable {
 }
 
 extension MealComponent {
-    /// The same share of the batch as the batch is now. The share is exact. What the whole holds may be an estimate, and
-    /// then its limits and assumptions are those of the portion as well. `old` is the batch before an edit.
+    /// The amount or the composition was judged and not measured. Nothing that is worked out from it may look measured.
+    private var isEstimate: Bool {
+        portion.resolved?.isEstimate == true || portion.evidence.source == .visualEstimate || food.source.kind == .estimate
+            || food.energyRange != nil
+    }
+
+    /// The same share of the batch as the batch is now. The share is exact, but what the whole holds may be an estimate
+    /// with assumptions, and then the portion is one as well. `old` is the batch before an edit.
     func following(_ batch: Batch, insteadOf old: Batch? = nil) -> MealComponent {
         var food = batch.snapshot
         if food.packaging == .none, self.food.packaging != .none, self.food.id != old?.snapshot.id {
@@ -200,9 +204,9 @@ extension MealComponent {
         var share = Portion.unknown(for: food, evidence: portion.evidence)
         if portion.problem != .missing(.amount) {
             var quantity = portion.entered
-            let limits = batch.plausibleShare
-            quantity.low = limits.map { quantity.value * $0.low }
-            quantity.high = limits.map { quantity.value * $0.high }
+            // Limits without a distance between them mark an estimate. The range itself belongs to the food.
+            let limit = batch.ingredients.contains(where: \.isEstimate) ? quantity.value : nil
+            (quantity.low, quantity.high) = (limit, limit)
             share = Portion(quantity, deductions: portion.deductions, evidence: portion.evidence, for: food)
         }
         return MealComponent(id: id, food: food, portion: share, link: .batch(batch.id), assumptions: batch.assumptions)

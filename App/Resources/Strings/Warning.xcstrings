@@ -137,6 +137,23 @@
         }
       }
     },
+    "warning.unitNotConverted.caroteneWeightRequired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: з етикетки не видно, чи це вага бета-каротину, чи вже вітаміну A. Упишіть кількість самі."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: the label doesn’t show whether this is the weight of beta-carotene or already vitamin A. Enter the amount yourself."
+          }
+        }
+      }
+    },
     "warning.unitNotConverted.compoundWeight" : {
       "extractionState" : "manual",
       "localizations" : {

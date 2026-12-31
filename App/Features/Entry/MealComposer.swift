@@ -50,6 +50,10 @@ final class MealComposer: Identifiable {
         return meal != original || savesAsPlan != (original.state == .planned)
     }
     var hasUnresolvedAmounts: Bool { meal.components.contains { $0.portion.resolved == nil } }
+    /// An answer in this entry, such as the weight of a spoon, is new to a saved product and will be kept there too.
+    var teachesProduct: Bool {
+        preview?.products.contains { change in meal.components.contains { $0.link == .food(change.id) } } ?? false
+    }
 
     /// Everything the preview depends on.
     struct Subject: Hashable { let meal: MealEntry, isPlan: Bool, kept: Set<UUID> }
@@ -107,7 +111,7 @@ final class MealComposer: Identifiable {
             return try editor.replace(
                 changed, expecting: original.revision, operationID: id,
                 action: original.value.state == .planned && state == .consumed ? .confirmPlan : .editMeal
-            )
+            ).remembering(reader: editor.reader)
         }
     }
 

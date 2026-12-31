@@ -160,6 +160,36 @@ import Testing
         #expect(try bench.energy(.day, "2026-12-21") == 240, "Two halves are the whole again")
     }
 
+    /// "Борщ 300 г" is estimated from what a borscht usually holds. Half of it, and the pot it is part of, are estimates too.
+    @Test func partsOfAnEstimatedDishKeepItsRange() throws {
+        let borscht = FoodSnapshot(
+            name: "Борщ", basis: Measure(300, .gram), nutrients: NutrientVector(energy: 224, protein: 9, fat: 11, carbohydrate: 21),
+            state: .asPrepared, source: FoodSource(kind: .estimate), energyRange: 150...320
+        )
+        let bread = MealComponent(food: Sample.food("Хліб", [250, 8, 2, 48]), quantity: EnteredQuantity(100, .gram))
+        let pot = Batch(name: "Обід", createdAt: at("2026-12-21", "12:00"), zoneID: "Europe/Kyiv", ingredients: [
+            MealComponent(food: borscht, quantity: EnteredQuantity(300, .gram), assumptions: ["hidden_oil"]), bread,
+        ])
+        let half = DiaryEditor.component(of: pot, EnteredQuantity(1, .batch, fraction: Rational(1, 2)))
+        #expect(half.contribution?[.energy]?.value == 237 && half.portion.resolved?.isEstimate == true)
+        #expect(half.contributionRange?.low[.energy]?.value == 200 && half.contributionRange?.high[.energy]?.value == 285)
+        #expect(half.assumptions == ["hidden_oil"])
+        // Taken from the weighed pot as a food of its own, without the batch, it still says so.
+        #expect(pot.snapshot.energyRange == 400...570 && pot.assumptions == ["hidden_oil"])
+        #expect(half.again().contributionRange?.high[.energy]?.value == 285)
+        let known = Batch(name: "Хліб", createdAt: at("2026-12-21", "12:00"), zoneID: "Europe/Kyiv", ingredients: [bread])
+        #expect(known.snapshot.energyRange == nil && DiaryEditor.component(of: known, EnteredQuantity(1, .batch)).portion.resolved?.isEstimate == false)
+    }
+
+    /// "≈ 200 г" from a photo, without limits. Neither the pot it goes into nor the next day turns it into a weighed amount.
+    @Test func anAmountJudgedFromAPictureStaysJudged() {
+        let seen = MealComponent(food: Sample.fish, quantity: EnteredQuantity(200, .gram), evidence: QuantityEvidence(.visualEstimate))
+        #expect(seen.again().portion.evidence.source == .visualEstimate)
+        let pot = Batch(name: "Риба", createdAt: at("2026-12-21", "12:00"), zoneID: "Europe/Kyiv", ingredients: [seen])
+        let half = DiaryEditor.component(of: pot, EnteredQuantity(1, .batch, fraction: Rational(1, 2)))
+        #expect(half.portion.resolved?.isEstimate == true && half.contributionRange == nil)
+    }
+
     /// The weight of the whole was stated for one portion. Correcting an ingredient does not forget it.
     @Test func aWeightStatedForOnePortionSurvivesACorrectionOfTheBatch() throws {
         let bench = Workbench()
@@ -439,6 +469,59 @@ import Testing
         let meal = Sample.meal([served], at: at("2026-12-20", "13:00"))
         let offered = try #require(MealSuggestions.repeatable(from: [meal], now: at("2026-12-21", "13:00")).first)
         #expect(offered.components.map(\.portion.resolved?.amount) == [250] && offered.components.map(\.id) == [served.id])
+    }
+
+    /// Half in the evening and half the next morning, every other day. It never appeared among frequent meals.
+    @Test func aShakeDrunkInTwoHalvesIsAMealToRepeat() throws {
+        var meals: [MealEntry] = [], batches: [Batch] = []
+        for day in ["2026-12-14", "2026-12-16", "2026-12-18"] {
+            let shake = Sample.shake(createdAt: at(day, "19:00"))
+            let half = EnteredQuantity(1, .batch, fraction: Rational(1, 2)), evening = at(day, "20:00")
+            batches.append(shake)
+            for (moment, slot) in [(evening, MealSlot.snack), (evening.addingTimeInterval(12 * 3600), .breakfast)] {
+                meals.append(Sample.meal([DiaryEditor.component(of: shake, half)], at: moment, slot: slot))
+            }
+        }
+        let made = MealSuggestions.asMade(meals.shuffled(), batches: batches, foods: [])
+        let offered = try #require(MealSuggestions.repeatable(from: made, now: at("2026-12-21", "12:00")).first)
+        #expect(offered.title == "Протеїновий коктейль" && offered.timesEaten == 3 && offered.slot == .snack)
+        #expect(offered.components.map(\.portion.resolved?.amount) == [40, 500])
+        #expect(offered.components.compactMap { $0.contribution?[.energy]?.value }.sum() == 330)
+        #expect(MealSuggestions.recentComponents(from: made).map(\.food.name) == [Sample.powder.name, Sample.milk.name])
+    }
+
+    /// A dish from a recipe is made from the recipe again, and a pot that was weighed is more than one meal.
+    @Test func onlyWhatWasMadeForOneMealIsRepeatedAsAWhole() {
+        var fromRecipe = Sample.shake(createdAt: at("2026-12-18", "19:00")), pot = Sample.shake(createdAt: at("2026-12-18", "19:00"))
+        fromRecipe.recipeID = UUID()
+        pot.yield = BatchYield(Measure(540, .gram), isMeasured: true)
+        let banana = MealComponent(food: Sample.food("Банан", [89, 1, 0, 23]), quantity: EnteredQuantity(100, .gram))
+        let meals = [fromRecipe, pot].map { batch in
+            Sample.meal([DiaryEditor.component(of: batch, EnteredQuantity(1, .batch)), banana], at: at("2026-12-18", "20:00"))
+        }
+        let made = MealSuggestions.asMade(meals, batches: [fromRecipe, pot], foods: [])
+        #expect(Set(made) == Set(meals))
+        #expect(MealSuggestions.repeatable(from: made, now: at("2026-12-21", "12:00")).isEmpty)
+        #expect(MealSuggestions.recentComponents(from: made).map(\.food.name) == ["Банан"])
+    }
+
+    /// The scoop was corrected and the label brought up to date. Doing the same once more uses that, and the diary keeps
+    /// what it has.
+    @Test func repeatingAMealUsesTheProductAsItIsNow() throws {
+        let old = try #require(Sample.powder.answering(.spoonCalibration(.scoop, .level), with: 30)), id = UUID()
+        var now = try #require(old.answering(.spoonCalibration(.scoop, .level), with: 32))
+        now.nutrients[.energy] = NutrientAmount(400)
+        let unstated = MealComponent(food: old, portion: .unknown(for: old), link: .food(id))
+        let meal = Sample.meal(
+            [MealComponent(food: old, quantity: EnteredQuantity(2, .scoop), link: .food(id)), unstated], at: at("2026-12-20", "09:00")
+        )
+        let library = [FoodItem(id: id, snapshot: now)]
+        for current in [MealSuggestions.asMade([meal], batches: [], foods: library)[0], meal.withProducts(from: library)] {
+            #expect(current.components[0].portion.resolved?.amount == 64)
+            #expect(current.components[0].contribution?[.energy]?.value == 256)
+            #expect(current.components[1].portion.problem == .missing(.amount))
+        }
+        #expect(meal.withProducts(from: []) == meal, "A product that was deleted since")
     }
 
     @Test func aPortionOfYesterdaysShakeIsNoPartOfItWhenRepeated() {

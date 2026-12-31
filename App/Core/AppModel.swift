@@ -60,8 +60,11 @@ final class AppModel {
         clock = configuration.clock
         #if DEBUG
         if configuration.damagesStore {
-            let file = configuration.storeDirectory.appending(path: "diary.store", directoryHint: .notDirectory)
-            try? Data(repeating: 0x21, count: 16_384).write(to: file)
+            // The newest changes stand in a second file, and a store that is broken alone is repaired from them.
+            for name in ["diary.store", "diary.store-wal"] {
+                let file = configuration.storeDirectory.appending(path: name, directoryHint: .notDirectory)
+                try? Data(repeating: 0x21, count: 16_384).write(to: file)
+            }
         }
         #endif
         let today = Preferences().calendar.localDate(of: configuration.clock.now)

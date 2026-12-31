@@ -71,8 +71,10 @@ struct AddSheet: View {
                     step = .review(app.composer(repeating: match))
                 }
             case .copyMeal(let id):
-                guard let meal = try await app.load({ try $0.find(MealEntry.self, id)?.value }) else { return }
-                step = .review(app.composer(copying: meal))
+                let meal = try await app.load { store in
+                    try store.find(MealEntry.self, id)?.value.withProducts(from: store.fetch(FoodItem.self).map(\.value))
+                }
+                if let meal { step = .review(app.composer(copying: meal)) }
             case .batchPortion(let id):
                 guard let content = try await app.load({ try BatchContent.load(id, from: $0) }) else { return }
                 step = .review(app.composer(from: content))
@@ -114,15 +116,11 @@ extension AppModel {
         return MealComposer(new: repeatable.makeEntry(at: blank.instant, slot: blank.slot, zoneID: blank.zoneID))
     }
 
-    /// Copy of one entry with new identities. A batch portion is not copied: that food is already gone.
+    /// Copy of one entry with new identities.
     func composer(copying meal: MealEntry) -> MealComposer {
         var copy = blankMeal(origin: EntryOrigin(.repeated))
         copy.title = meal.title
-        copy.components = meal.components.map {
-            MealComponent(
-                food: $0.food, portion: $0.portion, link: $0.link?.batchID == nil ? $0.link : nil, assumptions: $0.assumptions
-            )
-        }
+        copy.components = meal.components.map { $0.again() }
         return MealComposer(new: copy)
     }
 
@@ -141,8 +139,8 @@ extension AppModel {
         var meal = blankMeal(origin: EntryOrigin(.recipe))
         meal.title = recipe.name
         if recipe.yield.measure.unit != .batch {
-            let dish = recipe.makeBatch(at: clock.now, zoneID: calendar.zoneID).snapshot
-            meal.components = [MealComponent(food: dish, portion: .unknown(for: dish))]
+            let dish = recipe.makeBatch(at: clock.now, zoneID: zoneID), food = dish.snapshot
+            meal.components = [MealComponent(food: food, portion: .unknown(for: food), assumptions: dish.assumptions)]
             return MealComposer(new: meal)
         }
         meal.components = recipe.ingredients.map {
@@ -236,10 +234,13 @@ struct AddHome: View {
         .reloads(for: 0, in: app, load)
     }
 
-    /// Two months back is enough to know what is eaten often.
+    /// Two months back is enough to know what is eaten often. The meals are as they would be made today.
     nonisolated static func recentMeals(before now: Date, in store: StoreEngine) throws -> [MealEntry] {
         let window = now.addingTimeInterval(-60 * 86_400)..<now.addingTimeInterval(86_400)
-        return try store.fetch(MealEntry.self, RecordQuery(instants: window)).map(\.value)
+        return MealSuggestions.asMade(
+            try store.fetch(MealEntry.self, RecordQuery(instants: window)).map(\.value),
+            batches: try store.fetch(Batch.self).map(\.value), foods: try store.fetch(FoodItem.self).map(\.value)
+        )
     }
 
     private func load() async {

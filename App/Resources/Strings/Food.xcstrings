@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "uk",
   "strings" : {
+    "food.addMeasure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати мірку"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a measure"
+          }
+        }
+      }
+    },
     "food.addNutrient" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -120,6 +137,23 @@
         }
       }
     },
+    "food.cookedYield" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готового з 1 г сирого"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cooked from 1 g raw"
+          }
+        }
+      }
+    },
     "food.dairy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -167,6 +201,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove this food from the library?"
+          }
+        }
+      }
+    },
+    "food.density" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вага 1 мл"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weight of 1 ml"
           }
         }
       }
@@ -235,6 +286,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove the barcode"
+          }
+        }
+      }
+    },
+    "food.measures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мої мірки"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My measures"
+          }
+        }
+      }
+    },
+    "food.measuresHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи беруть ці числа й не питають знову. Порожнє поле прибирає мірку."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entries use these numbers and don’t ask again. An empty field removes the measure."
           }
         }
       }

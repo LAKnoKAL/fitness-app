@@ -188,4 +188,143 @@ import Testing
         try keep(label("Йогурт", 80, barcode: "4820000000017", packaging: Packaging(netWeight: 350)))
         #expect(try library().map(\.snapshot.source) == [FoodSource(kind: .label)])
     }
+
+    // MARK: What an entry finds out
+
+    /// The person's own powder, picked from the library, with what was answered or typed for this entry.
+    private func entry(_ food: FoodSnapshot, _ quantity: EnteredQuantity, of item: FoodItem) -> EntryConfirmation {
+        let part = MealComponent(food: food, quantity: quantity, link: .food(item.id))
+        return EntryConfirmation(meal: Sample.meal([part], at: bench.clock.now, state: .proposed), isPlan: false, operationID: UUID())
+    }
+
+    private func product(_ id: UUID) throws -> FoodItem? { try bench.engine.find(FoodItem.self, id)?.value }
+
+    /// "2 мірні ложки", and the question what one of them weighs. It came back with every pick of the same powder.
+    @Test func aMeasureAnsweredOnceIsKnownToTheProduct() throws {
+        let powder = FoodItem(snapshot: Sample.powder, isFavorite: true)
+        try bench.save(powder)
+        let answered = try #require(powder.snapshot.answering(.spoonCalibration(.scoop, .level), with: 32))
+        let preview = try entry(answered, EnteredQuantity(2, .scoop), of: powder).preview(with: bench.editor)
+        #expect(preview.products.map(\.before) == [powder], "The review can say so")
+        let receipt = try bench.commit(preview)
+        let saved = try #require(try product(powder.id))
+        #expect(Portion(EnteredQuantity(1, .scoop), for: saved.snapshot).resolved?.amount == 32)
+        #expect(saved.isFavorite && saved.snapshot.name == powder.snapshot.name && saved.snapshot.nutrients == powder.snapshot.nutrients)
+        #expect(saved.snapshot.id != powder.snapshot.id)
+        try bench.engine.undo(receipt.operation.id)
+        #expect(try product(powder.id) == powder)
+    }
+
+    @Test func densityAndYieldAreRememberedToo() throws {
+        let milk = FoodItem(snapshot: Sample.food("Молоко", [52, 3, "2.5", "4.7"])), rice = FoodItem(snapshot: label("Рис", 350))
+        try bench.save(milk)
+        try bench.save(rice)
+        let parts = [
+            MealComponent(
+                food: try #require(milk.snapshot.answering(.density, with: "1.03")), quantity: EnteredQuantity(200, .milliliter), link: .food(milk.id)
+            ),
+            MealComponent(
+                food: try #require(rice.snapshot.answering(.cookedYield, with: "2.8")),
+                quantity: EnteredQuantity(280, .gram, state: .cooked), link: .food(rice.id)
+            ),
+        ]
+        let meal = Sample.meal(parts, at: bench.clock.now, state: .proposed)
+        try bench.commit(try EntryConfirmation(meal: meal, isPlan: false, operationID: UUID()).preview(with: bench.editor))
+        #expect(try product(milk.id)?.snapshot.density == "1.03" && product(rice.id)?.snapshot.cookedYield == "2.8")
+        #expect(try bench.energy(.day, "2026-12-21") == Rational(206 * 52, 100) + 350)
+    }
+
+    /// Two amounts of one food in one meal, each with an answer. One transaction changes a record once.
+    @Test func twoAnswersAboutOneProductAreOneChange() throws {
+        let powder = FoodItem(snapshot: Sample.powder)
+        try bench.save(powder)
+        let parts = try [(MeasureUnit.scoop, Rational(32)), (.teaspoon, 5)].map { unit, grams in
+            MealComponent(
+                food: try #require(powder.snapshot.answering(.spoonCalibration(unit, .level), with: grams)), quantity: EnteredQuantity(1, unit),
+                link: .food(powder.id)
+            )
+        }
+        let meal = Sample.meal(parts, at: bench.clock.now, state: .proposed)
+        try bench.commit(try EntryConfirmation(meal: meal, isPlan: false, operationID: UUID()).preview(with: bench.editor))
+        #expect(try product(powder.id)?.snapshot.calibrations.map(\.equals.amount) == [32, 5])
+    }
+
+    /// "Дані продукту" in an entry change that entry only.
+    @Test func valuesCorrectedForOneEntryStayInIt() throws {
+        let powder = FoodItem(snapshot: Sample.powder)
+        try bench.save(powder)
+        var corrected = Sample.food("Протеїн, інша партія", [390, 75, 6, 5], packaging: Packaging(netWeight: 900, pieceWeight: 30))
+        corrected.state = .cooked
+        let preview = try entry(corrected, EnteredQuantity(40, .gram), of: powder).preview(with: bench.editor)
+        #expect(preview.products.isEmpty)
+        try bench.commit(preview)
+        #expect(try product(powder.id) == powder)
+    }
+
+    /// The scoop was corrected in the library. An entry from before still carries the old weight.
+    @Test func anOldMeasureNeverReplacesACorrectedOne() throws {
+        let old = try #require(Sample.powder.answering(.spoonCalibration(.scoop, .level), with: 30))
+        let powder = FoodItem(snapshot: try #require(Sample.powder.answering(.spoonCalibration(.scoop, .level), with: 32)))
+        try bench.save(powder)
+        let preview = try entry(old, EnteredQuantity(1, .scoop), of: powder).preview(with: bench.editor)
+        #expect(preview.products.isEmpty)
+        try bench.commit(preview)
+        #expect(try product(powder.id) == powder)
+    }
+
+    /// Logged in a hurry with "2 мірні ложки", and the weight of one was filled in on the next day.
+    @Test func aMeasureAnsweredInASavedEntryIsKnownToTheProduct() throws {
+        let powder = FoodItem(snapshot: Sample.powder)
+        try bench.save(powder)
+        let first = entry(powder.snapshot, EnteredQuantity(2, .scoop), of: powder)
+        try bench.commit(try first.preview(with: bench.editor))
+        #expect(try product(powder.id) == powder)
+        var meal = try #require(try bench.engine.find(MealEntry.self, first.meal.id)?.value)
+        meal.components[0].setFood(try #require(powder.snapshot.answering(.spoonCalibration(.scoop, .level), with: 32)))
+        let change = try bench.editor.replace(meal, expecting: 1).remembering(reader: bench.engine)
+        #expect(change.products.count == 1)
+        try bench.commit(change)
+        #expect(try product(powder.id)?.snapshot.calibrations.map(\.equals.amount) == [32])
+
+        // Somebody removed the measure from the product. Moving the entry does not bring it back.
+        try bench.engine.apply({
+            var transaction = DiaryTransaction(action: .saveFood)
+            try transaction.update(powder, expecting: 2)
+            return transaction
+        }())
+        var moved = try #require(try bench.engine.find(MealEntry.self, meal.id)?.value)
+        moved.slot = .snack
+        let move = try bench.editor.replace(moved, expecting: 2).remembering(reader: bench.engine)
+        #expect(move.products.isEmpty)
+    }
+
+    /// What was found out later about a product is no reason to keep an entry that was wrong.
+    @Test func anEntryCanBeTakenBackAfterItsProductLearnedMore() throws {
+        let scan = entry(label("Йогурт", 60))
+        let first = try bench.commit(try scan.preview(with: bench.editor))
+        let yogurt = try #require(try library().first)
+        let spoon = try #require(yogurt.snapshot.answering(.spoonCalibration(.tablespoon, .level), with: 20))
+        let second = try bench.commit(try entry(spoon, EnteredQuantity(3, .tablespoon), of: yogurt).preview(with: bench.editor))
+
+        try bench.engine.undo(first.operation.id)
+        #expect(try bench.engine.fetch(MealEntry.self).count == 1)
+        #expect(try product(yogurt.id)?.snapshot.calibrations.count == 1, "The second entry uses it")
+        try bench.engine.undo(second.operation.id)
+        #expect(try library().isEmpty && bench.engine.fetch(MealEntry.self).isEmpty)
+        try bench.engine.undo(try #require(try bench.engine.operation(second.operation.id)?.undoneBy))
+        #expect(try product(yogurt.id)?.snapshot.calibrations.count == 1)
+    }
+
+    /// "200 г вареної гречки", and then the person's own pack instead of the food from the table. It was counted with the
+    /// values of the dry grain, without a question.
+    @Test func aCookedWeightIsAskedAboutWhenTheOwnPackIsChosen() throws {
+        let pack = FoodItem(snapshot: label("Гречка", 346))
+        try bench.save(pack)
+        let proposed = try #require(try bench.reply(to: "200 г вареної гречки").entries().first?.meal.components.first)
+        #expect(proposed.portion.resolved?.amount == 200 && proposed.food.state == .cooked)
+        let chosen = MealComponent(food: pack.snapshot, quantity: proposed.portion.entered, link: .food(pack.id))
+        #expect(chosen.portion.problem == .missing(.cookedYield))
+        let answered = try #require(pack.snapshot.answering(.cookedYield, with: "3.5"))
+        #expect(MealComponent(food: answered, quantity: proposed.portion.entered).contribution?[.energy]?.value == Rational(200 * 346, 350))
+    }
 }

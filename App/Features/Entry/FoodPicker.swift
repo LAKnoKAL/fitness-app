@@ -88,7 +88,7 @@ struct FoodPickerList: View {
                 ListSection(tr("entry.recent")) {
                     ForEach(shownRecent) { component in
                         FoodRow(food: component.food, amount: app.display.portion(component)) {
-                            path.append(.amount(fresh(component)))
+                            path.append(.amount(component.again()))
                         }
                     }
                 }
@@ -188,14 +188,6 @@ struct FoodPickerList: View {
 
     private var shownReference: [ReferenceFood] { ReferenceFoods.search(query) }
 
-    /// Same food and usual amount under a new identity. An amount that nobody knew is asked for again.
-    private func fresh(_ component: MealComponent) -> MealComponent {
-        guard component.portion.problem != .missing(.amount) else {
-            return MealComponent(food: component.food, portion: .unknown(for: component.food), link: component.link)
-        }
-        return MealComponent(food: component.food, quantity: component.portion.entered, link: component.link)
-    }
-
     private func component(of item: FoodItem) -> MealComponent {
         let portion = item.defaultQuantity.map { Portion($0, for: item.snapshot) } ?? .unknown(for: item.snapshot)
         return MealComponent(food: item.snapshot, portion: portion, link: .food(item.id))
@@ -209,7 +201,10 @@ struct FoodPickerList: View {
                     ($0.isFavorite ? 0 : 1, $0.snapshot.name) < ($1.isFavorite ? 0 : 1, $1.snapshot.name)
                 }
                 let window = RecordQuery(instants: now.addingTimeInterval(-90 * 86_400)..<now.addingTimeInterval(86_400))
-                return (items, MealSuggestions.recentComponents(from: try store.fetch(MealEntry.self, window).map(\.value)))
+                let meals = MealSuggestions.asMade(
+                    try store.fetch(MealEntry.self, window).map(\.value), batches: try store.fetch(Batch.self).map(\.value), foods: items
+                )
+                return (items, MealSuggestions.recentComponents(from: meals))
             }
         } catch {
             failure = UserMessage.text(for: error)

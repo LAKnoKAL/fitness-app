@@ -9,8 +9,9 @@ public enum RecordKind: String, Sendable, Hashable, Codable, CaseIterable {
 }
 
 extension RecordKind {
-    /// Learned from entries on the side. What later entries taught never stands in the way of taking an earlier one back.
-    var isLearned: Bool { self == .habit }
+    /// Learned from entries on the side: what words mean, a product from its label, the weight of a spoon. What came later
+    /// never stands in the way of taking an earlier entry back.
+    var isLearned: Bool { self == .habit || self == .food }
 }
 
 public struct RecordKey: Sendable, Hashable, Codable, CustomStringConvertible {

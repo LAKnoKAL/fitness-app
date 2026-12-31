@@ -241,7 +241,10 @@ import TrackerStore
     /// The file was broken by a power loss. The person gets a new diary, and the old file stays for whoever can repair it.
     @Test func aDamagedDiaryCanBeSetAsideAndStartedAgain() async throws {
         let clock = Clock(at("2026-12-28", "12:00")), directory = await open(clock).diaryDirectory
-        try Data(repeating: 0x41, count: 5000).write(to: directory.appending(path: "diary.store"), options: .atomic)
+        // A store that is broken alone is repaired from the newest changes, which stand in the second file.
+        for name in ["diary.store", "diary.store-wal"] {
+            try Data(repeating: 0x41, count: 5000).write(to: directory.appending(path: name), options: .atomic)
+        }
         let app = await open(clock, in: directory)
         #expect(app.isDamaged && app.phase == .failed(tr("error.damaged")))
         await app.becameActive()

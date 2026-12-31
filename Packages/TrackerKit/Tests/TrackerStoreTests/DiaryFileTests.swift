@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import SwiftData
 import Testing
 import TrackerDomain
@@ -88,6 +89,9 @@ private enum LaterSchema: VersionedSchema {
     func aDamagedDiaryIsRecognisedAndSetAside(_ damage: Damage) async throws {
         defer { try? ProtectedDirectory.remove(directory) }
         do { try await log(400, in: try await open()) }
+        // On a busy machine the first database closes late. Until then its changes stand in the second file, where they
+        // are safe from what happens to the store.
+        DiaryFile(directory: directory).mergeChanges()
         #expect(await !DiaryDatabase.isDamaged(in: directory))
         var bytes = try Data(contentsOf: store)
         switch damage {
@@ -112,6 +116,38 @@ private enum LaterSchema: VersionedSchema {
         try DiaryDatabase.removeDamagedFiles(in: directory)
         #expect(DiaryDatabase.files(in: directory, isSetAside: true).isEmpty)
         #expect(try await weights(in: fresh) == 2)
+    }
+
+    /// iOS ended the app with its newest changes still in the second file, and the first page of the store broke. A good
+    /// copy of that page is among the changes. SwiftData does not look there and refuses the file.
+    @Test func aBrokenFirstPageIsReplacedFromTheNewestChanges() async throws {
+        let ended = directory.appending(path: "ended", directoryHint: .isDirectory)
+        defer { try? ProtectedDirectory.remove(directory) }
+        let running = try await open()
+        try await log(400, in: running)
+        try FileManager.default.createDirectory(at: ended, withIntermediateDirectories: true)
+        for name in ["diary.store", "diary.store-wal", "diary.store-shm"] {
+            try FileManager.default.copyItem(at: directory.appending(path: name), to: ended.appending(path: name))
+        }
+        #expect(try await weights(in: running) == 400)
+        var bytes = try Data(contentsOf: ended.appending(path: "diary.store"))
+        bytes.replaceSubrange(0..<100, with: Data(repeating: 0x41, count: 100))
+        try bytes.write(to: ended.appending(path: "diary.store"))
+        #expect(try await weights(in: try await DiaryDatabase.open(.directory(ended), clock: clock)) == 400)
+    }
+
+    /// Every page is in its place, and what SwiftData wrote about its own tables is gone. SQLite finds nothing wrong.
+    @Test func aFileThatOnlySwiftDataCannotReadIsDamagedToo() async throws {
+        defer { try? ProtectedDirectory.remove(directory) }
+        do { try await log(3, in: try await open()) }
+        DiaryFile(directory: directory).mergeChanges()
+        var connection: OpaquePointer?
+        #expect(sqlite3_open(store.path(percentEncoded: false), &connection) == SQLITE_OK)
+        #expect(sqlite3_exec(connection, "UPDATE Z_METADATA SET Z_PLIST = x'00'", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(connection)
+        #expect(await DiaryDatabase.isDamaged(in: directory))
+        try await DiaryDatabase.setAside(in: directory, at: clock.now)
+        #expect(try await weights(in: try await open()) == 0)
     }
 
     @Test func severalDamagedDiariesAreListedNewestFirst() async throws {

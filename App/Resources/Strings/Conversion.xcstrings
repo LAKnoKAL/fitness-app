@@ -52,6 +52,23 @@
         }
       }
     },
+    "conversion.labelCalibration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "за етикеткою, приблизно"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from the label, approximate"
+          }
+        }
+      }
+    },
     "conversion.packageVolume" : {
       "extractionState" : "manual",
       "localizations" : {

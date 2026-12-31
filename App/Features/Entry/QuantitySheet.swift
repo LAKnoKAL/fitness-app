@@ -99,9 +99,9 @@ struct QuantityForm: View {
     }
 
     private var result: MealComponent? {
-        portion.map {
-            MealComponent(id: original.id, food: food, portion: $0, link: original.link, assumptions: original.assumptions)
-        }
+        // Values that were typed here take nothing for granted any more.
+        let assumptions = food.source.kind == original.food.source.kind ? original.assumptions : []
+        return portion.map { MealComponent(id: original.id, food: food, portion: $0, link: original.link, assumptions: assumptions) }
     }
 
     var body: some View {
@@ -187,12 +187,8 @@ struct QuantityForm: View {
                     ForEach(SpoonCalibration.Fill.allCases, id: \.self) { Text(tr("measure.fill.\($0.rawValue)")).tag($0) }
                 }
             }
-            if food.state == .raw || food.state == .cooked, unit == .gram {
-                Picker(tr("entry.weighed"), selection: $weighedState) {
-                    Text(tr("entry.weighed.asListed", tr("state.\(food.state.rawValue)"))).tag(PreparationState.unknown)
-                    Text(tr("state.\(oppositeState.rawValue)")).tag(oppositeState)
-                }
-            }
+            if food.state == .cooked || food.isListedUncooked,
+               unit == .gram || (weighedState == otherState && unit.changesInCooking) { weighedRow }
         } footer: {
             FootNote(tr("entry.basis", basisText))
         }
@@ -204,7 +200,20 @@ struct QuantityForm: View {
         return Binding(get: { amount.wrappedValue.map { $0 / size } }, set: { amount.wrappedValue = $0.map { $0 * size } })
     }
 
-    private var oppositeState: PreparationState { food.state == .raw ? .cooked : .raw }
+    /// The same weight of rice means three times as much when it was dry. The choice is between how the values are given
+    /// and the other way.
+    private var weighedRow: some View {
+        let isOther = Binding(get: { weighedState == otherState }, set: { weighedState = $0 ? otherState : .unknown })
+        func name(_ isOther: Bool) -> String {
+            tr("state.\((isOther ? otherState : food.state == .unknown ? .asSold : food.state).rawValue)")
+        }
+        return MenuRow(title: tr("entry.weighed"), value: name(isOther.wrappedValue)) {
+            Picker(tr("entry.weighed"), selection: isOther) { ForEach([false, true], id: \.self) { Text(name($0)).tag($0) } }
+        }
+        .accessibilityIdentifier("quantity.weighed")
+    }
+
+    private var otherState: PreparationState { food.state == .cooked ? .raw : .cooked }
 
     /// Everything that converts, plus the units people reach for first even when a fact is still missing.
     private var units: [MeasureUnit] {

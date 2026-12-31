@@ -75,13 +75,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скільки грамів готового виходить з 1 г сирого?"
+            "value" : "Скільки грамів готового виходить з 1 г сирого?"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How many cooked grams come from 1 g raw?"
+            "value" : "How many cooked grams come from 1 g raw?"
           }
         }
       }
@@ -92,13 +92,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скільки грамів в 1 мл цього продукту?"
+            "value" : "Скільки грамів в 1 мл цього продукту?"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How many grams is 1 ml of this food?"
+            "value" : "How many grams is 1 ml of this food?"
           }
         }
       }
@@ -698,6 +698,23 @@
         }
       }
     },
+    "entry.remembered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запам’ятається для цього продукту."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is remembered for the product."
+          }
+        }
+      }
+    },
     "entry.result" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -915,23 +932,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weighed"
-          }
-        }
-      }
-    },
-    "entry.weighed.asListed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "як у складі (%@)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "as listed (%@)"
           }
         }
       }

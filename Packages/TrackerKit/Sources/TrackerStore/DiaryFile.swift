@@ -36,16 +36,23 @@ struct DiaryFile {
 
     // MARK: What only SQLite knows
 
-    /// A file that cannot be read now, because the phone is locked or full, is not damaged.
-    var isDamaged: Bool {
-        withConnection { connection in
+    /// `unreadable` passes: the phone is locked or full, or somebody else still holds the file.
+    enum Condition { case whole, damaged, unreadable }
+
+    var condition: Condition {
+        withConnection(patience: 10_000) { connection in
             var statement: OpaquePointer?
             defer { sqlite3_finalize(statement) }
             var code = sqlite3_prepare_v2(connection, "PRAGMA quick_check(1)", -1, &statement, nil)
             if code == SQLITE_OK { code = sqlite3_step(statement) }
-            if code == SQLITE_ROW { return sqlite3_column_text(statement, 0).map { String(cString: $0) } != "ok" }
-            return code & 0xFF == SQLITE_CORRUPT || code & 0xFF == SQLITE_NOTADB
-        } ?? false
+            if code == SQLITE_ROW { return sqlite3_column_text(statement, 0).map { String(cString: $0) } == "ok" ? .whole : .damaged }
+            return code & 0xFF == SQLITE_CORRUPT || code & 0xFF == SQLITE_NOTADB ? .damaged : .unreadable
+        } ?? .unreadable
+    }
+
+    /// Writes the newest changes, which stand in a second file, into the store.
+    func mergeChanges() {
+        withConnection { sqlite3_exec($0, "PRAGMA wal_checkpoint(TRUNCATE)", nil, nil, nil) }
     }
 
     /// Gives back the space of removed rows and empties the list of recent changes. Both hold copies of what was removed.
@@ -53,14 +60,22 @@ struct DiaryFile {
         withConnection { sqlite3_exec($0, "PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE)", nil, nil, nil) }
     }
 
+    /// `patience` is how many milliseconds to wait for somebody else who holds the file.
     @discardableResult
-    private func withConnection<Result>(_ body: (OpaquePointer?) -> Result) -> Result? {
+    private func withConnection<Result>(patience: Int32 = 1000, _ body: (OpaquePointer?) -> Result) -> Result? {
         var connection: OpaquePointer?
         defer { sqlite3_close_v2(connection) }
         let path = store.path(percentEncoded: false)
         guard sqlite3_open_v2(path, &connection, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else { return nil }
-        sqlite3_busy_timeout(connection, 1000)
+        sqlite3_busy_timeout(connection, patience)
         return body(connection)
+    }
+
+    /// Opening a diary needs a little room to write. Without it every file looks broken.
+    var hasRoom: Bool {
+        let probe = directory.appending(path: "room-" + UUID().uuidString, directoryHint: .notDirectory)
+        defer { try? FileManager.default.removeItem(at: probe) }
+        return (try? Data(count: 1 << 20).write(to: probe)) != nil
     }
 
     // MARK: Setting aside

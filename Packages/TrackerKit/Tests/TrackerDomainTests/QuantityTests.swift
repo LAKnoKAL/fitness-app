@@ -48,6 +48,19 @@ import Testing
         #expect(try QuantityResolver.resolve(EnteredQuantity(1, .tablespoon, fill: .largeHeap), for: cocoa).get().isEstimate)
     }
 
+    /// Nobody weighed the scoop that is printed on the pack, so it is not called the person's own measure.
+    @Test func aSpoonFromTheLabelIsAnEstimateToo() throws {
+        var powder = Sample.powder
+        powder.calibrations = [
+            SpoonCalibration(unit: .scoop, equals: Measure(30, .gram), origin: .label),
+            SpoonCalibration(unit: .teaspoon, equals: Measure(4, .gram), origin: .weighedByUser),
+        ]
+        let scoops = try QuantityResolver.resolve(EnteredQuantity(2, .scoop), for: powder).get()
+        #expect(scoops.amount == 60 && scoops.isEstimate && scoops.steps.map(\.basis) == [.labelCalibration])
+        let spoons = try QuantityResolver.resolve(EnteredQuantity(2, .teaspoon), for: powder).get()
+        #expect(spoons.amount == 8 && spoons.steps.map(\.basis) == [.calibration])
+    }
+
     @Test func volumeAndMassNeedADensity() throws {
         var milk = Sample.food("Молоко", [36, "3.4", "0.2", 5])
         #expect(problem(EnteredQuantity(500, .milliliter), milk) == .missing(.density))
@@ -75,6 +88,52 @@ import Testing
         #expect(try amount(EnteredQuantity(300, .gram, state: .cooked), rice) == 100)
         #expect(try amount(EnteredQuantity(100, .gram, state: .raw), rice) == 100)
         #expect(try amount(EnteredQuantity(100, .gram), rice) == 100)
+    }
+
+    /// 200 g of cooked buckwheat from the person's own pack once counted as 200 g of the dry grain, 692 kcal and not 184.
+    @Test(arguments: [
+        (FoodSource.Kind.label, PreparationState.unknown), (.label, .asSold), (.openFoodFacts, .unknown), (.manual, .asSold),
+    ])
+    func aPackStatesTheValuesOfWhatIsInIt(kind: FoodSource.Kind, state: PreparationState) throws {
+        var groats = Sample.food("Гречка", [346, "12.6", "3.3", 62])
+        (groats.source, groats.state) = (FoodSource(kind: kind), state)
+        let plate = EnteredQuantity(300, .gram, state: .cooked)
+        #expect(problem(plate, groats) == .missing(.cookedYield))
+        groats.cookedYield = 3
+        #expect(try amount(plate, groats) == 100)
+        #expect(try amount(EnteredQuantity(100, .gram, state: .raw), groats) == 100)
+        #expect(try amount(EnteredQuantity(100, .gram), groats) == 100, "Nobody said that it was weighed after cooking")
+        groats.cookedYield = 1
+        let ready = try QuantityResolver.resolve(plate, for: groats).get()
+        #expect(ready.amount == 300 && !ready.isEstimate, "The values are for the cooked food, says the person")
+    }
+
+    /// "2 смажених яйця" from a pack that says 60 g for one. Frying does not change how many there are.
+    @Test func aCountStaysTheSameInThePan() throws {
+        var eggs = Sample.food("Яйця", [143, 13, 10, 1], packaging: Packaging(netWeight: 600, servingSize: Measure(120, .gram), pieceWeight: 60))
+        eggs.source = FoodSource(kind: .label)
+        for (quantity, grams) in [(EnteredQuantity(2, .piece, state: .cooked), Rational(120)), (EnteredQuantity(1, .package, state: .cooked), 600),
+                                  (EnteredQuantity(1, .serving, state: .cooked), 120)] {
+            #expect(try amount(quantity, eggs) == grams)
+        }
+        eggs.calibrations = [SpoonCalibration(unit: .tablespoon, equals: Measure(15, .gram), origin: .weighedByUser)]
+        #expect(problem(EnteredQuantity(3, .tablespoon, state: .cooked), eggs) == .missing(.cookedYield))
+        eggs.state = .raw
+        #expect(try amount(EnteredQuantity(2, .piece, state: .cooked), eggs) == 120)
+        eggs.state = .cooked
+        #expect(try amount(EnteredQuantity(2, .piece, state: .raw), eggs) == 120)
+    }
+
+    /// A table, a restaurant or a message gives the values of what is on the plate, and some products are sold ready.
+    @Test(arguments: [
+        ("Рис", FoodSource.Kind.usda, PreparationState.unknown), ("Плов", .restaurant, .unknown), ("Каша", .manual, .unknown),
+        ("Ковбаса варена", .label, .unknown), ("BOILED HAM", .openFoodFacts, .unknown), ("Szynka gotowana", .label, .asSold),
+        ("Котлети", .label, .cooked), ("Локшина", .label, .asPrepared),
+    ])
+    func foodThatIsListedReadyIsNotConverted(name: String, kind: FoodSource.Kind, state: PreparationState) throws {
+        var food = Sample.food(name, [200, 10, 10, 15])
+        (food.source, food.state) = (FoodSource(kind: kind), state)
+        #expect(try amount(EnteredQuantity(300, .gram, state: .cooked), food) == 300)
     }
 
     /// Rice and chicken with the values of the raw food, weighed after cooking. The leftovers were on the same scale.

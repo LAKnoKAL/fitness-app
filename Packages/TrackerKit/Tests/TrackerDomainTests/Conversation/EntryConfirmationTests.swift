@@ -132,6 +132,32 @@ import Testing
         #expect(try habit(bench)?.timesConfirmed == 1)
     }
 
+    /// "Борщ 300 г" was estimated from what a borscht usually holds. That is no borscht this person knows.
+    @Test func anEstimatedDishIsNotLearnedAsTheOwnFood() throws {
+        let bench = Workbench()
+        var dish = fish()
+        (dish.barcode, dish.source, dish.energyRange) = (nil, FoodSource(kind: .estimate), 100...180)
+        try bench.commit(try confirmation(bench, dish).preview(with: bench.editor))
+        #expect(try bench.engine.fetch(MealEntry.self).count == 1 && habit(bench) == nil)
+    }
+
+    /// 200 g is the usual amount. A photo that looks like 250 g says nothing about it, and neither does an open amount.
+    @Test func anAmountJudgedFromAPictureIsNotTheUsualOne() throws {
+        let bench = Workbench()
+        func log(_ part: MealComponent) throws {
+            try bench.commit(try EntryConfirmation(
+                meal: Sample.meal([part], at: bench.clock.now, state: .proposed), isPlan: false, operationID: UUID(), phrases: [part.id: "рибка"]
+            ).preview(with: bench.editor))
+        }
+        let seen = QuantityEvidence(.visualEstimate)
+        for _ in 0..<2 { try log(MealComponent(food: fish(), quantity: EnteredQuantity(250, .gram), evidence: seen)) }
+        #expect(try habit(bench)?.isRecurring == true && habit(bench)?.usualQuantity == nil)
+        for _ in 0..<2 { try log(MealComponent(food: fish(), quantity: EnteredQuantity(200, .gram))) }
+        try log(MealComponent(food: fish(), quantity: EnteredQuantity(250, .gram), evidence: seen))
+        try log(MealComponent(food: fish(), portion: .unknown(for: fish())))
+        #expect(try habit(bench)?.usualQuantity?.value == 200)
+    }
+
     private func habit(_ bench: Workbench) throws -> FoodHabit? { try bench.engine.fetch(FoodHabit.self).first?.value }
 
     /// The same entry can be confirmed once more after it was taken back.

@@ -110,8 +110,9 @@ final class SplitShakeTests: XCTestCase {
         driver.expect("today.energy", shows: "2200")
         XCTAssertTrue(driver["plan.confirm"].waitForExistence(timeout: 5))
         capture("m1-planned-half")
+        // Eaten the evening before, it counts for the evening before.
         driver.tap("plan.confirm")
-        driver.expect("today.energy", shows: "З’їдено 165")
+        driver.expect("today.energy", shows: "З’їдено 330")
 
         driver.tap("meal.row")
         driver.tapText("Звідки ці числа")

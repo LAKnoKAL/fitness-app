@@ -1,7 +1,7 @@
 import Foundation
 
 /// A reviewed entry with everything that is saved together with it, and undone together with it: what the person's
-/// words meant, products read from a label, and the draft it came from.
+/// words meant, products read from a label, what was answered about a saved product, and the draft it came from.
 public struct EntryConfirmation: Sendable, Hashable {
     public var meal: MealEntry
     public var isPlan: Bool
@@ -35,7 +35,7 @@ public struct EntryConfirmation: Sendable, Hashable {
         let draft = try draftID.flatMap { try reader.find(AssistantDraft.self, $0) }.flatMap { $0.value.isOpen ? $0 : nil }
 
         var meal = meal
-        let library = try LibraryUpdate(products, reader: reader)
+        let library = try LibraryUpdate(products, eaten: meal.components.map { ($0, nil) }, reader: reader)
         for index in meal.components.indices {
             let foodID = meal.components[index].food.id
             guard let product = library.changes.first(where: { $0.foodIDs.contains(foodID) }) else { continue }
@@ -55,7 +55,7 @@ public struct EntryConfirmation: Sendable, Hashable {
     }
 }
 
-/// What keeping a label does to the library.
+/// What a label, or an answer such as the weight of a spoon, does to the library.
 public struct ProductChange: Sendable, Equatable, Identifiable {
     /// The saved product. `nil` when the label becomes a new one.
     public let before: FoodItem?
@@ -68,8 +68,8 @@ public struct ProductChange: Sendable, Equatable, Identifiable {
     public var changesLibrary: Bool { before != after }
 }
 
-/// Products from labels on their way into the library. Each label meets the library as the one before it left it: two
-/// photos of one pack make one change, and two flavours that share a name become two products.
+/// Products on their way into the library. Each label meets the library as the one before it left it: two photos of one
+/// pack make one change, and two flavours that share a name become two products.
 struct LibraryUpdate {
     private struct Product {
         let known: Versioned<FoodItem>?
@@ -79,13 +79,12 @@ struct LibraryUpdate {
 
     private let products: [Product]
 
-    init(_ labels: [FoodSnapshot], reader: RecordReading) throws {
-        guard !labels.isEmpty else {
-            products = []
-            return
-        }
+    /// `eaten` are the foods of an entry, with the composition each had before it was edited.
+    init(
+        _ labels: [FoodSnapshot], eaten: [(component: MealComponent, before: FoodSnapshot?)] = [], reader: RecordReading
+    ) throws {
         // Always in the same order, so that saving chooses the product the preview showed.
-        var library = try reader.fetch(FoodItem.self, .all)
+        var library = labels.isEmpty ? [] : try reader.fetch(FoodItem.self, .all)
             .sorted { ($0.updatedAt, $0.id.uuidString) > ($1.updatedAt, $1.id.uuidString) }
             .map { Product(known: $0, item: $0.value) }
         for label in labels {
@@ -98,6 +97,18 @@ struct LibraryUpdate {
                 library[index].foodIDs.insert(label.id)
             } else {
                 library.append(Product(known: nil, item: FoodItem(id: id, snapshot: label), foodIDs: [label.id]))
+            }
+        }
+        for (component, before) in eaten {
+            guard let id = component.link?.foodID else { continue }
+            if !library.contains(where: { $0.item.id == id }), let known = try reader.find(FoodItem.self, id) {
+                library.append(Product(known: known, item: known.value))
+            }
+            guard let index = library.firstIndex(where: { $0.item.id == id }) else { continue }
+            let taught = library[index].item.snapshot.learning(from: component.food, insteadOf: before)
+            if taught != library[index].item.snapshot {
+                library[index].item.snapshot = taught
+                library[index].foodIDs.insert(component.food.id)
             }
         }
         products = library.filter { !$0.foodIDs.isEmpty }
@@ -165,6 +176,19 @@ extension FoodSnapshot {
         return sameFacts == self ? self : food
     }
 
+    /// This product with what was answered about it in an entry: the weight of a spoon or a millilitre, or what one raw
+    /// gram becomes. Only what it does not know yet. An older entry can carry a measure that was corrected since, and
+    /// other values of an entry are for that entry alone.
+    fileprivate func learning(from food: FoodSnapshot, insteadOf old: FoodSnapshot?) -> FoodSnapshot {
+        var copy = self
+        let known = calibrations + (old?.calibrations ?? [])
+        copy.calibrations += food.calibrations.filter { new in !known.contains { $0.unit == new.unit && $0.fill == new.fill } }
+        if density == nil, old?.density == nil { copy.density = food.density }
+        if cookedYield == nil, old?.cookedYield == nil { copy.cookedYield = food.cookedYield }
+        if copy != self { copy.id = StableID.make("taught-product", id.uuidString, food.id.uuidString) }
+        return copy
+    }
+
     /// No nutrient that both state differs. Grams and millilitres cannot be compared.
     private func hasSameValues(as other: FoodSnapshot) -> Bool {
         guard let mine = nutrients(per: other.basis) else { return false }
@@ -195,6 +219,13 @@ extension Packaging {
 }
 
 extension ChangePreview {
+    /// The same edit plus what was answered in it about saved products, such as the weight of a spoon.
+    public func remembering(reader: RecordReading) throws -> ChangePreview {
+        try keeping(LibraryUpdate([], eaten: meals.flatMap { change in
+            (change.after?.components ?? []).map { part in (part, change.before?.components.first { $0.id == part.id }?.food) }
+        }, reader: reader))
+    }
+
     fileprivate func keeping(_ library: LibraryUpdate) throws -> ChangePreview {
         var copy = self
         try library.append(to: &copy.transaction)

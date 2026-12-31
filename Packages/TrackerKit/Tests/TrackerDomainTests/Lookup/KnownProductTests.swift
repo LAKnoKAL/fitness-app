@@ -47,6 +47,19 @@ import Testing
         #expect(try usual() == nil)
     }
 
+    /// Two photos that look like 250 g are no habit.
+    @Test func whatPicturesLookLikeIsNoUsualAmount() throws {
+        let bench = Workbench()
+        for iso in ["2026-12-18", "2026-12-19"] {
+            let seen = MealComponent(
+                food: product("Риба", 130), quantity: EnteredQuantity(250, .gram), evidence: QuantityEvidence(.visualEstimate)
+            )
+            try bench.commit(try bench.editor.add(Sample.meal([seen], at: at(iso, "13:00")), as: .consumed))
+        }
+        let known = try #require(try KnownProduct.find(code, before: bench.clock.now, in: bench.engine))
+        #expect(known.usualQuantity == nil)
+    }
+
     /// One code, two countries, two recipes.
     @Test func valuesFromAnotherCountryAreMarked() throws {
         let bench = Workbench()

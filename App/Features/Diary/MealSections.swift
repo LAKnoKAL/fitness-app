@@ -80,6 +80,8 @@ private struct PlannedMealRow: View {
         let id = meal.id
         do {
             try await app.perform { try $0.confirmPlan(mealID: id) }
+            // Eaten ahead of the plan means eaten today, so the screen goes where the entry went.
+            if app.selectedDay > app.today { app.selectedDay = app.today }
         } catch {
             failure = UserMessage.text(for: error)
         }

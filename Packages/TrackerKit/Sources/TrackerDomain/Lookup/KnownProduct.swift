@@ -44,9 +44,11 @@ public struct KnownProduct: Sendable, Hashable {
         }
     }
 
-    /// The same scoop every morning. Another amount once is enough to ask again.
+    /// The same scoop every morning. Another amount once is enough to ask again, and so is one judged from a picture.
     private static func usualQuantity(in eaten: [MealComponent]) -> EnteredQuantity? {
-        let latest = eaten.prefix(2).filter { $0.portion.resolved != nil && $0.portion.deductions.isEmpty }.map(\.portion.entered)
+        let latest = eaten.prefix(2).filter {
+            $0.portion.resolved != nil && $0.portion.deductions.isEmpty && $0.portion.evidence.source != .visualEstimate
+        }.map(\.portion.entered)
         guard latest.count == 2, latest[0].value * latest[0].fraction == latest[1].value * latest[1].fraction,
               latest[0].unit == latest[1].unit, latest[0].fill == latest[1].fill else { return nil }
         return latest[0]

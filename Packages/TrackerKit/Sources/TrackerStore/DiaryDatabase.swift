@@ -24,7 +24,17 @@ public actor DiaryDatabase: ModelActor {
         onCommit: @escaping @Sendable (TransactionReceipt) -> Void = { _ in }
     ) async throws -> DiaryDatabase {
         try await Task.detached(priority: .userInitiated) {
-            try DiaryDatabase(location: location, clock: clock, onCommit: onCommit)
+            do {
+                return try DiaryDatabase(location: location, clock: clock, onCommit: onCommit)
+            } catch {
+                // An app that iOS ends leaves its newest changes in a second file. When the first page of the store is
+                // broken, a good copy of it is often there. SQLite reads it, and SwiftData looks at the store alone.
+                guard case .directory(let directory) = location, !(error is DatabaseError) else { throw error }
+                let file = DiaryFile(directory: directory)
+                guard file.condition == .whole else { throw error }
+                file.mergeChanges()
+                return try DiaryDatabase(location: location, clock: clock, onCommit: onCommit)
+            }
         }.value
     }
 
@@ -106,7 +116,21 @@ public actor DiaryDatabase: ModelActor {
     /// Whether the file itself is broken, so that opening it again cannot help. A phone that is locked or full is no
     /// damage, and a file of a newer version is not either.
     public static func isDamaged(in directory: URL) async -> Bool {
-        await Task.detached { DiaryFile(directory: directory).isDamaged }.value
+        await Task.detached {
+            let file = DiaryFile(directory: directory)
+            switch file.condition {
+            case .damaged: return true
+            case .unreadable: return false
+            case .whole:
+                // SwiftData keeps notes about its tables in the file. SQLite cannot tell when they make no sense.
+                do {
+                    _ = try DiaryDatabase(location: .directory(directory), clock: SystemTimeSource(), onCommit: { _ in })
+                    return false
+                } catch {
+                    return !(error is DatabaseError) && file.hasRoom
+                }
+            }
+        }.value
     }
 
     /// Moves a damaged database into a folder of its own next to the diary. The next `open` starts an empty one. The files

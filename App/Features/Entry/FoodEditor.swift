@@ -22,6 +22,19 @@ struct FoodDraftForm: Equatable, Hashable {
     var servingSize: Rational?
     var servingUnit = MeasureUnit.gram
     var pieceWeight: Rational?
+    /// What one spoon holds. A spoon without an amount is not kept.
+    struct Spoon: Hashable, Identifiable {
+        let unit: MeasureUnit
+        let fill: SpoonCalibration.Fill
+        let contentUnit: MeasureUnit
+        var amount: Rational?
+        var id: String { unit.rawValue + "." + fill.rawValue }
+    }
+    var spoons: [Spoon] = []
+    /// Weight of one millilitre.
+    var density: Rational?
+    /// Weight of what becomes of one raw gram.
+    var cookedYield: Rational?
     var state = PreparationState.asSold
     var dairy = DairyStatus.unknown
     var source = FoodSource.manual
@@ -51,6 +64,11 @@ struct FoodDraftForm: Equatable, Hashable {
         servingSize = food.packaging.servingSize?.amount
         servingUnit = food.packaging.servingSize?.unit ?? contentUnit
         pieceWeight = food.packaging.pieceWeight
+        spoons = food.calibrations.map {
+            Spoon(unit: $0.unit, fill: $0.fill, contentUnit: $0.equals.unit, amount: $0.equals.amount)
+        }
+        density = food.density
+        cookedYield = food.cookedYield
         state = food.state
         dairy = food.dairy
         source = food.source
@@ -81,11 +99,26 @@ struct FoodDraftForm: Equatable, Hashable {
     /// Whose numbers these are now. Somebody who corrects a catalogue entry has typed them, and what is left of it still
     /// needs its attribution. Reading a label once more by eye stays the label.
     private var sourceOfValues: FoodSource {
-        guard let base, source.kind != .label, source.kind != .manual else { return source }
-        let before = FoodDraftForm(base)
-        let isUnchanged = energy == before.energy && energyUnit == before.energyUnit && values == before.values
-            && basis == before.basis && convention == before.convention
-        return isUnchanged ? source : FoodSource(kind: .manual, attribution: source.attribution)
+        guard source.kind != .label, source.kind != .manual, !hasOriginalValues else { return source }
+        return FoodSource(kind: .manual, attribution: source.attribution)
+    }
+
+    /// Nobody typed other values, so an estimate is as uncertain as before.
+    private var hasOriginalValues: Bool {
+        guard let before = base.map(FoodDraftForm.init) else { return true }
+        return energy == before.energy && energyUnit == before.energyUnit && values == before.values && basis == before.basis
+            && convention == before.convention
+    }
+
+    /// A weight that was changed here is no longer the one on the label.
+    private var calibrations: [SpoonCalibration] {
+        spoons.compactMap { spoon in
+            guard let amount = spoon.amount, amount.isPositive else { return nil }
+            let known = base?.calibrations.first { $0.unit == spoon.unit && $0.fill == spoon.fill && $0.equals.amount == amount }
+            return known ?? SpoonCalibration(
+                unit: spoon.unit, fill: spoon.fill, equals: Measure(amount, spoon.contentUnit), origin: .weighedByUser
+            )
+        }
     }
 
     var snapshot: FoodSnapshot? { snapshot(fallbackName: "") }
@@ -108,10 +141,10 @@ struct FoodDraftForm: Equatable, Hashable {
         let trimmedBrand = brand.trimmingCharacters(in: .whitespacesAndNewlines)
         return FoodSnapshot(
             name: trimmed, brand: trimmedBrand.isEmpty ? nil : trimmedBrand, barcode: barcode, basis: basis,
-            nutrients: label.nutrients, packaging: packaging, density: base?.density,
-            calibrations: base?.calibrations ?? [], cookedYield: base?.cookedYield, state: state,
-            carbohydrateConvention: label.convention, dairy: dairy, energyOrigin: label.energyOrigin, source: sourceOfValues,
-            originalFacts: base?.originalFacts ?? []
+            nutrients: label.nutrients, packaging: packaging, density: density, calibrations: calibrations,
+            cookedYield: cookedYield, state: state, carbohydrateConvention: label.convention, dairy: dairy,
+            energyOrigin: label.energyOrigin, source: sourceOfValues, originalFacts: base?.originalFacts ?? [],
+            energyRange: hasOriginalValues ? base?.energyRange : nil
         )
     }
 }
@@ -120,6 +153,8 @@ struct FoodDraftForm: Equatable, Hashable {
 struct FoodFormFields<Extra: View>: View {
     @Environment(AppModel.self) private var app
     @Binding var draft: FoodDraftForm
+    /// For a saved product. A correction for one entry has no use for them.
+    var hasMeasures = false
     @ViewBuilder let extra: Extra
     @State private var showsMore = false
 
@@ -135,6 +170,7 @@ struct FoodFormFields<Extra: View>: View {
             valuesSection
             warningsSection
             packageSection
+            if hasMeasures { MeasuresSection(draft: $draft) }
             Section {
                 DisclosureGroup(tr("food.more"), isExpanded: $showsMore) {
                     ForEach(extras, id: \.self) { valueRow($0) }
@@ -238,6 +274,47 @@ struct FoodFormFields<Extra: View>: View {
     }
 }
 
+/// What the person weighed: no pack prints it. An answer in an entry arrives here, and a wrong one is corrected here.
+private struct MeasuresSection: View {
+    @Binding var draft: FoodDraftForm
+
+    var body: some View {
+        Section {
+            ForEach($draft.spoons) { $spoon in
+                AmountRow(
+                    title: (tr("measure.one.\(spoon.unit.rawValue)") + ", " + tr("measure.fill.\(spoon.fill.rawValue)")).capitalizedFirst,
+                    unit: tr("measure.short.\(spoon.contentUnit.rawValue)"), value: $spoon.amount
+                )
+                .accessibilityIdentifier("food.spoon." + spoon.id)
+            }
+            if draft.basisUnit == .gram || draft.basisUnit == .milliliter {
+                AmountRow(title: tr("food.density"), unit: tr("measure.short.g"), value: $draft.density)
+                    .accessibilityIdentifier("food.density")
+            }
+            if draft.basisUnit == .gram {
+                AmountRow(title: tr("food.cookedYield"), unit: tr("measure.short.g"), value: $draft.cookedYield)
+                    .accessibilityIdentifier("food.cookedYield")
+            }
+            Menu(tr("food.addMeasure"), systemImage: "plus") {
+                ForEach([MeasureUnit.scoop, .tablespoon, .teaspoon], id: \.self) { unit in
+                    Menu(tr("measure.one.\(unit.rawValue)").capitalizedFirst) {
+                        ForEach(SpoonCalibration.Fill.allCases, id: \.self) { fill in
+                            let spoon = FoodDraftForm.Spoon(unit: unit, fill: fill, contentUnit: draft.contentUnit)
+                            Button(tr("measure.fill.\(fill.rawValue)").capitalizedFirst) { draft.spoons.append(spoon) }
+                                .disabled(draft.spoons.contains { $0.id == spoon.id })
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("food.addMeasure")
+        } header: {
+            ListTitle(tr("food.measures"))
+        } footer: {
+            FootNote(tr("food.measuresHint"))
+        }
+    }
+}
+
 /// Label on the left, amount and one of a few units on the right.
 private struct MeasureRow: View {
     let title: String
@@ -301,7 +378,7 @@ struct FoodEditorForm: View {
     @State private var newID = UUID()
 
     var body: some View {
-        FoodFormFields(draft: $draft) {
+        FoodFormFields(draft: $draft, hasMeasures: true) {
             Section {
                 Toggle(tr("library.favorite"), isOn: $isFavorite)
             } footer: {
