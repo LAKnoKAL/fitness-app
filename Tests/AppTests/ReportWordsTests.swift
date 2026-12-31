@@ -31,8 +31,10 @@ import TrackerDomain
         GoalRevision(metric: metric, period: period, target: GoalTarget(style, value), effectiveFrom: day(iso), createdAt: at("2020-01-01", "10:00"))
     }
 
-    /// A week that is eaten and marked complete, day by day, with 2400 kcal burned on each.
-    private func diary(_ eaten: Rational, days count: Int = 7, complete: Int? = nil, _ goals: GoalRevision...) -> ReportInput {
+    /// A week that is eaten and marked complete, day by day, with 2400 kcal burned on each. The watch can be off for a while.
+    private func diary(
+        _ eaten: Rational, days count: Int = 7, complete: Int? = nil, hoursOff: Double = 0, _ goals: GoalRevision...
+    ) -> ReportInput {
         let days = days(count)
         return ReportInput(
             meals: days.map { meal(eaten, on: $0) }, reviews: days.prefix(complete ?? count).map { DayReview(date: $0, intakeComplete: true) },
@@ -40,7 +42,10 @@ import TrackerDomain
                 let interval = kyiv.interval(of: date)
                 return ActivityDay(
                     date: date, totals: [
-                        HealthDayTotal(.restingEnergy, on: date, value: 2000, firstSample: interval.lowerBound, lastSample: interval.upperBound),
+                        HealthDayTotal(
+                            .restingEnergy, on: date, value: 2000, firstSample: interval.lowerBound, lastSample: interval.upperBound,
+                            covered: (24 - hoursOff) * 3600
+                        ),
                         HealthDayTotal(.activeEnergy, on: date, value: 400), HealthDayTotal(.steps, on: date, value: 6000),
                     ],
                     refreshedAt: interval.upperBound.addingTimeInterval(3600), calendar: kyiv
@@ -53,7 +58,7 @@ import TrackerDomain
     private func line(
         _ metric: ReportMetric, _ input: ReportInput, _ scope: ReportScope = .week, on iso: String = "2026-12-21",
         now: Date? = nil, language: AppLanguage = .ukrainian
-    ) throws -> (value: String, notes: [String], progress: Double?) {
+    ) throws -> (name: String, caption: String, number: String, value: String, notes: [String], progress: Double?) {
         Localizer.use(language)
         defer { Localizer.use(.ukrainian) }
         var preferences = Preferences()
@@ -64,10 +69,25 @@ import TrackerDomain
             try #require(report[metric]), in: report, MetricFormat(metric: metric, display: Display(preferences: preferences))
         )
         func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{00A0}", with: " ") }
-        return (plain(words.value), words.notes.map(plain), words.progress)
+        return (plain(words.name), words.caption, plain(words.number), plain(words.value), words.notes.map(plain), words.progress)
     }
 
     private var wednesday: Date { at("2026-12-23", "20:00") }
+
+    // MARK: Records
+
+    /// Too much vitamin D on a day in September has to lead to the doses of that day, not to the last seven days.
+    @Test func everyContributionOpensItsOriginal() throws {
+        let product = UUID(), lunch = meal(500, on: day("2026-09-10"))
+        var input = ReportInput(meals: [lunch], reviews: [])
+        input.supplements = [day("2026-09-10"): [.vitaminD: NutrientTotal(known: 200, knownCount: 1, unknownCount: 0)]]
+        input.adherence = [product: [day("2026-09-11"): AdherenceCounts(taken: 1)]]
+        let engine = ReportEngine(calendar: kyiv, clock: FixedTimeSource(at("2026-12-21", "12:00")))
+        let report = engine.report(.month, containing: day("2026-09-10"), from: input)
+        #expect(report.contributors(to: .nutrient(.vitaminD)).map(\.route) == [.meal(lunch.id), .doseHistory(nil, on: day("2026-09-10"))])
+        #expect(report.contributors(to: .adherence(nil)).map(\.route) == [.doseHistory(product, on: day("2026-09-11"))])
+        #expect(report.contributors(to: .energyIntake).map(\.route) == [.meal(lunch.id)])
+    }
 
     // MARK: Goals
 
@@ -146,6 +166,57 @@ import TrackerDomain
         #expect(surplus.notes[1] == "Разом +630 ккал")
         #expect(deficit.value == "\u{2212}600 kcal per day" && deficit.notes[0] == "Deficit: more burned than eaten")
         #expect(try line(.balance, diary(2400)).notes[0] == "З’їдено стільки ж, скільки витрачено")
+    }
+
+    /// Charging the watch for an hour and a half a day still makes whole days. The real burn is higher every day.
+    @Test func missingHoursShowInEveryPeriod() throws {
+        let charged = diary(1800, hoursOff: 1.5)
+        let burn = try line(.totalBurn, charged), balance = try line(.balance, charged)
+        #expect(burn.value == "≥ 2400 ккал на день" && burn.caption == "У середньому за день із записами")
+        #expect(burn.notes == ["Оцінка Apple Health", "Разом ≥ 16 800 ккал", "Дані за 7 днів з 7", "Без даних близько 10,5 год"])
+        #expect(balance.value == "≤ \u{2212}600 ккал на день")
+        #expect(balance.notes[0] == "Дефіцит: витрачено більше, ніж з’їдено" && balance.notes[1] == "Разом ≤ \u{2212}4200 ккал")
+        #expect(balance.notes.last == "Без даних близько 10,5 год")
+        #expect(try line(.balance, diary(2500, hoursOff: 1.5), language: .english).notes[0] == "More eaten than the recorded burn")
+        #expect(try line(.balance, diary(2400, hoursOff: 1.5)).notes[0] == "Дефіцит: витрачено більше, ніж з’їдено")
+        #expect(try line(.totalBurn, charged, .day).value == "≥ 2400 ккал")
+        #expect(try line(.balance, charged, .day).value == "≤ \u{2212}600 ккал")
+        #expect(try line(.activeEnergy, charged).value == "400 ккал на день", "Resting energy alone shows the gap")
+    }
+
+    /// In the evening the report about the day says what Today says: how far the numbers reach.
+    @Test func aRunningDayHasItsBurnAndBalanceSoFar() throws {
+        let date = day("2026-12-21"), evening = at("2026-12-21", "19:05")
+        var input = diary(900, days: 1, complete: 0)
+        input.activity = [ActivityDay(
+            date: date, totals: [
+                HealthDayTotal(
+                    .restingEnergy, on: date, value: 1400, firstSample: at("2026-12-21", "00:00"), lastSample: at("2026-12-21", "19:00"),
+                    covered: 19 * 3600
+                ),
+                HealthDayTotal(.activeEnergy, on: date, value: 300),
+            ], refreshedAt: evening, calendar: kyiv
+        )]
+        let burn = try line(.totalBurn, input, .day, now: evening), balance = try line(.balance, input, .day, now: evening)
+        #expect(burn.name == "Витрачено до 19:00" && burn.value == "1700 ккал")
+        #expect(balance.name == "Баланс до 19:00" && balance.value == "\u{2212}800 ккал")
+        #expect(balance.notes == ["Дефіцит: витрачено більше, ніж з’їдено"])
+        #expect(try line(.totalBurn, input, now: evening).value == "—", "One running day makes no week")
+        // Without anything from Health there is a reason instead of a number.
+        input.activity = []
+        let unknown = try line(.totalBurn, input, .day, now: evening)
+        #expect(unknown.value == "невідомо" && unknown.notes == ["Немає даних, які можна прочитати"])
+        #expect(try line(.balance, input, .day, now: evening).value == "невідомо")
+    }
+
+    /// Six hours without the watch: the day counts in no mean, and what was recorded is still shown.
+    @Test func aPatchyDayShowsWhatWasRecorded() throws {
+        let patchy = diary(1800, hoursOff: 6)
+        let burn = try line(.totalBurn, patchy, .day), balance = try line(.balance, patchy, .day)
+        #expect(burn.name == "Записана частина витрат" && burn.value == "≥ 2400 ккал")
+        #expect(burn.notes == ["Оцінка Apple Health", "Без даних близько 6 год"])
+        #expect(balance.value == "невідомо" && balance.number == "—" && balance.notes == ["Витрати записано з перервами"])
+        #expect(try line(.totalBurn, patchy).value == "—")
     }
 
     // MARK: Supplements and weight

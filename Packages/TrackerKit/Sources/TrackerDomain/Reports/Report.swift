@@ -24,6 +24,10 @@ public struct MetricReport: Sendable, Hashable, Identifiable {
     public let target: TargetReport?
     /// Set for nutrients only.
     public let sources: NutrientSources?
+    /// Hours of burn that `figure` and `prior` lack, for burn and balance only. The real burn is higher then, and the real
+    /// balance lower.
+    public let gap: TimeInterval
+    public let priorGap: TimeInterval
 
     public var id: ReportMetric { metric }
 }

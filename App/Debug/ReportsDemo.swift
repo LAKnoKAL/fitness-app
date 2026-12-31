@@ -150,6 +150,22 @@ enum ReportsDemo {
             try? await app.health.disconnectActivity(in: app)
             try? await app.changePreferences { $0.expenditure = .manual(kilocalories: 2450) }
             showReports(ReportPage(scope: .week, day: yesterday), in: app)
+        case "reportsCharging", "metricCharging":
+            // A watch that spends an hour and a half of every evening on its charger.
+            let reader = FakeHealthReader()
+            for offset in -14 ... -1 {
+                let day = app.calendar.interval(of: app.today.adding(days: offset)), off = day.lowerBound.addingTimeInterval(20 * 3600)
+                reader.add(.init(.restingEnergy, 1650, over: day.lowerBound...off))
+                reader.add(.init(.restingEnergy, 200, over: off.addingTimeInterval(5400)...day.upperBound))
+                reader.add(.init(.activeEnergy, Rational(420 - offset * 10), over: off.addingTimeInterval(-7200)...off))
+            }
+            ActivityDemo.reader = reader
+            try? await app.health.disconnectActivity(in: app)
+            try? await app.health.connectActivity(in: app)
+            let page = ReportPage(scope: .week, day: yesterday)
+            if name.hasPrefix("reports") { showReports(page, in: app) } else { present(MetricView(metric: .totalBurn, page: page), in: app) }
+        case "reportsToday": showReports(ReportPage(scope: .day, day: app.today), in: app)
+        case "reportsPatchy": showReports(ReportPage(scope: .day, day: app.today.adding(days: -4)), in: app)
         case "reportsMonth": showReports(ReportPage(scope: .month, day: app.today), in: app)
         case "reportsDay": showReports(ReportPage(scope: .day, day: yesterday), in: app)
         case "reports7": showReports(ReportPage(scope: .last7Days, day: app.today), in: app)

@@ -93,19 +93,35 @@ struct MetricFormat {
 
 extension MetricFormat {
     /// What kind of number this is, where the name alone does not say it.
-    func kindNote(_ value: Rational?) -> String? {
+    func kindNote(_ value: Rational?, gap: TimeInterval = 0) -> String? {
         guard let value else { return nil }
+        let isEven = isNegligible(value)
         return switch metric {
         case .totalBurn: tr("report.healthEstimate")
-        case .balance: tr(isNegligible(value) ? "energy.even" : value.isNegative ? "energy.deficit" : "energy.surplus")
+        // More was burned than is known. Zero is a deficit then, and a surplus may be none.
+        case .balance where gap > 0: tr(isEven || value.isNegative ? "energy.deficit" : "energy.surplusRecorded")
+        case .balance: tr(isEven ? "energy.even" : value.isNegative ? "energy.deficit" : "energy.surplus")
         default: nil
         }
+    }
+
+    /// "≥ 2 250 ккал" for a burn that lacks hours, and "≤ −300 ккал" for a balance.
+    func bound(_ text: String, gap: TimeInterval?) -> String {
+        guard let gap, gap > 0 else { return text }
+        return (metric == .balance ? "≤" : "≥") + "\u{00A0}" + text
+    }
+
+    /// Hours of burn that a day lacks, for the two metrics that are made of it.
+    func gap(on date: LocalDate, in report: Report) -> TimeInterval? {
+        guard [.totalBurn, .balance].contains(metric) else { return nil }
+        return report.energy.days.first { $0.date == date }?.gap
     }
 
     /// "з’їдено 1 800 ккал, витрачено 2 400 ккал": the two sides of the balance of a day.
     func inAndOut(on date: LocalDate, in report: Report) -> String {
         let energy = report.energy.days.first { $0.date == date }
-        return tr("report.inAndOut", display.energy(energy?.intake), display.energy(energy?.burn))
+        let burn = display.energy(energy?.burn)
+        return tr("report.inAndOut", display.energy(energy?.intake), energy?.gap == nil ? burn : "≥\u{00A0}" + burn)
     }
 
     /// Known amount of the period.
@@ -114,7 +130,8 @@ extension MetricFormat {
     /// "≥" when something eaten has no known value, as on Today.
     private func known(_ amount: Rational?, of line: MetricReport, unit: Bool = true) -> String {
         let text = unit ? value(amount) : number(amount)
-        return hasUnknown(line) && amount != nil ? "≥\u{00A0}" + text : text
+        guard amount != nil else { return text }
+        return hasUnknown(line) ? "≥\u{00A0}" + text : bound(text, gap: line.gap)
     }
 
     private func hasUnknown(_ line: MetricReport) -> Bool {
@@ -189,7 +206,8 @@ extension MetricFormat {
         if metric == .balance {
             return tr("report.balanceDays", tr("report.outOf", tr("report.days", figure.completeDays), figure.days))
         }
-        let known = figure.completeDays > 0
+        // A day that lacks hours of burn counts, but nobody recorded it in full.
+        let known = figure.completeDays > 0 && line.gap == 0
             ? tr("report.fullDays", figure.completeDays) : tr("report.daysWithData", figure.observedDays)
         return tr("report.outOf", known, figure.days)
     }

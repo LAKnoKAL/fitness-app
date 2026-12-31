@@ -109,7 +109,8 @@ public struct ReportEngine: Sendable {
             target: target(
                 metric, scope: scope, range: range, elapsed: elapsed, series: series, figure: figure, facts: facts
             ),
-            sources: facts.sources(of: metric, in: range, elapsed: elapsed)
+            sources: facts.sources(of: metric, in: range, elapsed: elapsed),
+            gap: facts.gap(metric, over: elapsed), priorGap: prior.map { facts.gap(metric, over: $0) } ?? 0
         )
     }
 

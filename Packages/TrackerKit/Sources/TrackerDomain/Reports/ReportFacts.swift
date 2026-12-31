@@ -197,6 +197,14 @@ struct ReportFacts: Sendable {
         )
     }
 
+    func gap(_ metric: ReportMetric, over range: DayRange) -> TimeInterval {
+        switch metric {
+        case .totalBurn: energy(over: range).gap
+        case .balance: energy(over: range).balanceGap
+        default: 0
+        }
+    }
+
     func energy(over range: DayRange) -> EnergyStatement {
         EnergyStatement(days: range.days.compactMap { dayEnergy[$0] })
     }

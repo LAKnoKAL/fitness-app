@@ -20,18 +20,21 @@ struct MetricLine {
         case .adherence: self.init(doses: line, in: report, format)
         case .trainingSessions, .trainingMinutes: self.init(total: line, in: report, format)
         default:
-            if report.scope == .day {
-                self.init(total: line, in: report, format)
-            } else {
+            if report.scope != .day {
                 self.init(mean: line, in: report, format)
+            } else if [.totalBurn, .balance].contains(line.metric), let day = report.energy.days.first {
+                self.init(day, line, in: report, format)
+            } else {
+                self.init(total: line, in: report, format)
             }
         }
     }
 
     private init(
-        _ format: MetricFormat, caption: String, number: String, unit: String, value: String, notes: [String?], progress: Double?
+        _ format: MetricFormat, name: String? = nil, caption: String, number: String, unit: String, value: String, notes: [String?],
+        progress: Double?
     ) {
-        name = format.name
+        self.name = name ?? format.name
         self.caption = caption
         self.number = number
         self.unit = unit
@@ -43,19 +46,20 @@ struct MetricLine {
     /// Daily amounts are compared as an average day, because that is what a daily target is about.
     private init(mean line: MetricReport, in report: Report, _ format: MetricFormat) {
         let figure = line.figure
-        let notes = [
-            format.kindNote(figure.completeDayMean ?? figure.observedDayMean),
+        let notes: [String?] = [
+            format.kindNote(figure.completeDayMean ?? figure.observedDayMean, gap: line.gap),
             MetricFormat.joined(format.progressNote(line, in: report), format.leftNote(line, in: report)),
             format.referenceNote(line, in: report),
-        ] + format.dayNotes(line, in: report)
+        ] + format.dayNotes(line, in: report) + [line.gap > 0 ? EnergyWords.gap(line.gap, format.display) : nil]
         // Complete days against their own targets, or everything so far while none is complete. A target for the whole
         // period has no days of its own, so it fills up with the period.
         let compared = line.target.map { $0.explicit == nil ? $0.completeDays ?? $0.elapsed ?? $0.full : $0.full }
         let progress = format.isReference ? nil : Self.share(compared)
         if let mean = figure.completeDayMean {
             self.init(
-                format, caption: tr("report.mean"), number: format.number(mean), unit: format.unit(for: mean),
-                value: tr("report.perDay", format.value(mean)), notes: notes, progress: progress
+                format, caption: tr(line.gap > 0 ? "report.meanRecorded" : "report.mean"),
+                number: format.bound(format.number(mean), gap: line.gap), unit: format.unit(for: mean),
+                value: format.bound(tr("report.perDay", format.value(mean)), gap: line.gap), notes: notes, progress: progress
             )
         } else if let mean = figure.observedDayMean {
             // Partly recorded days can only be short of the truth, so their mean is a lower bound.
@@ -69,6 +73,24 @@ struct MetricLine {
                 notes: notes, progress: progress
             )
         }
+    }
+
+    /// Burn and balance of one day in the words of Today: the whole day, or the part of it that has been recorded.
+    private init(_ day: DayEnergy, _ line: MetricReport, in report: Report, _ format: MetricFormat) {
+        let words = EnergyWords(energy: day, display: format.display), isBurn = line.metric == .totalBurn
+        let known = isBurn ? words.burn : words.balance
+        let title = isBurn ? words.burnTitle : words.balanceTitle, unit = format.unit(for: known)
+        // Hours can be missing from a day whose balance is not known at all.
+        let number = isBurn ? words.burnValue : known.map { format.bound(format.number($0), gap: day.gap) } ?? Display.unknown
+        self.init(
+            format, name: title, caption: title, number: number, unit: unit,
+            value: known == nil ? tr("energy.unknown") : number + "\u{00A0}" + unit,
+            notes: [
+                isBurn ? format.kindNote(known) : words.balanceMeaning, known == nil ? words.shortReason : words.gap,
+                format.referenceNote(line, in: report), format.changeNote(line, in: report)?.capitalizedFirst,
+            ],
+            progress: nil
+        )
     }
 
     private init(total line: MetricReport, in report: Report, _ format: MetricFormat) {

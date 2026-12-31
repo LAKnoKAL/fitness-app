@@ -91,7 +91,7 @@ private struct MetricChart: View {
                 default:
                     DayChart(
                         title: format.name + ", " + app.display.period(report.range), unit: unit, days: report.range,
-                        series: [DayChart.Series(name: format.name, tint: tint, points: line.series)], targets: line.series,
+                        series: [DayChart.Series(name: format.name, tint: tint, points: points)], targets: line.series,
                         targetName: tr(format.isReference ? "chart.reference" : "chart.target"), places: format.places, scale: scale,
                         label: { format.value($0) }
                     )
@@ -99,6 +99,18 @@ private struct MetricChart: View {
             }
             .padding(.bottom, Space.s)
             .listRowSeparator(.hidden)
+        }
+    }
+
+    /// A day that lacks hours of burn is not drawn as a whole one.
+    private var points: [DayPoint] {
+        switch line.metric {
+        case .totalBurn: report.burnPoints
+        case .balance:
+            line.series.map { point in
+                format.gap(on: point.date, in: report) == nil ? point : DayPoint(date: point.date, value: point.value, coverage: .partial)
+            }
+        default: line.series
         }
     }
 
@@ -252,7 +264,7 @@ private struct MetricComparison: View {
         switch line.metric {
         case .weight, .trainingSessions, .trainingMinutes: format.value(prior.actual)
         case .adherence: MetricFormat.taken(prior.doses ?? AdherenceCounts())
-        default: prior.completeDayMean.map { tr("report.perDay", format.value($0)) } ?? Display.unknown
+        default: prior.completeDayMean.map { format.bound(tr("report.perDay", format.value($0)), gap: line.priorGap) } ?? Display.unknown
         }
     }
 
@@ -260,7 +272,7 @@ private struct MetricComparison: View {
         switch line.metric {
         case .weight: tr("report.weighings", prior.observedDays)
         case .adherence: prior.doses.flatMap(MetricFormat.others)
-        default: tr("report.outOf", tr("report.fullDays", prior.completeDays), prior.days)
+        default: tr("report.outOf", tr(line.priorGap > 0 ? "report.daysWithData" : "report.fullDays", prior.completeDays), prior.days).capitalizedFirst
         }
     }
 
@@ -333,7 +345,14 @@ private struct MetricDays: View {
         let items = report.contributors(to: line.metric)
         if report.scope == .day {
             ListSection(tr("contributors.items")) {
-                if items.isEmpty { Text(tr("contributors.none")).foregroundStyle(.inkSoft).padding(.vertical, Space.m) }
+                if items.isEmpty {
+                    // The day may have been read, only not in full.
+                    if [.totalBurn, .balance].contains(line.metric), let open = opening(report.range.start) {
+                        Button(tr("report.openActivity"), action: open).rowActionStyle().accessibilityIdentifier("metric.openDay")
+                    } else {
+                        Text(tr("contributors.none")).foregroundStyle(.inkSoft).padding(.vertical, Space.m)
+                    }
+                }
                 ForEach(items) { ContributionRow(contribution: $0, report: report, format: format) }
             }
         } else {
@@ -402,7 +421,8 @@ private struct MetricDays: View {
     private func value(_ point: DayPoint) -> String {
         if case .adherence(let product) = line.metric { return MetricFormat.taken(counts(product, on: point.date)) }
         if point.value == nil { return emptyWord(point.date) }
-        return target(of: point) == nil ? format.value(point.value) : format.number(point.value)
+        return target(of: point) == nil
+            ? format.bound(format.value(point.value), gap: format.gap(on: point.date, in: report)) : format.number(point.value)
     }
 
     private func emptyWord(_ date: LocalDate) -> String {
@@ -419,7 +439,9 @@ private struct MetricDays: View {
     private func note(_ point: DayPoint) -> String? {
         if case .adherence(let product) = line.metric { return MetricFormat.others(counts(product, on: point.date)) }
         if point.value == nil { return isAwaited(point.date) ? nil : reason(point.date) }
-        if line.metric == .balance { return format.inAndOut(on: point.date, in: report) }
+        let gap = format.gap(on: point.date, in: report).map { EnergyWords.gap($0, app.display) }
+        if line.metric == .balance { return MetricFormat.joined(format.inAndOut(on: point.date, in: report), gap?.lowercasedFirst) }
+        if let gap { return gap }
         guard point.coverage == .partial else { return nil }
         guard case .nutrient = line.metric else { return tr("report.partialData") }
         if !point.describesDay { return tr("report.noFood") }
@@ -450,7 +472,7 @@ private struct ContributionRow: View {
 
     var body: some View {
         let words = words
-        Button { app.router.push(words.route) } label: {
+        Button { app.router.push(contribution.route) } label: {
             LabelRow(name: words.name, value: value, detail: words.detail, opens: true)
         }
         .buttonStyle(.plain)
@@ -462,29 +484,39 @@ private struct ContributionRow: View {
             return MetricFormat.taken(report.days.first { $0.date == date }?.doses[product] ?? AdherenceCounts())
         }
         let text = format.value(contribution.value)
-        return contribution.coverage == .partial && contribution.value != nil ? "≥\u{00A0}" + text : text
+        guard contribution.value != nil else { return text }
+        return contribution.coverage == .partial ? "≥\u{00A0}" + text : format.bound(text, gap: format.gap(on: contribution.date, in: report))
     }
 
-    private var words: (name: String, detail: String?, route: Route) {
+    private var words: (name: String, detail: String?) {
         switch contribution.source {
         case .record(let key) where key.kind == .meal:
             let meal = report.days.first { $0.date == contribution.date }?.intake.consumed.first { $0.id == key.id }
-            return (meal?.displayName ?? tr("meal.title"), meal.map { tr("meal.\($0.slot.rawValue)") }, .meal(key.id))
-        case .record:
-            return (app.display.dayText(contribution.date, weekday: true), nil, .weight)
-        case .supplements:
-            return (tr("report.fromSupplements"), nil, .doseHistory(nil, on: contribution.date))
-        case .healthDay(let date):
-            return ("Apple Health", nil, .activity(date))
+            return (meal?.displayName ?? tr("meal.title"), meal.map { tr("meal.\($0.slot.rawValue)") })
+        case .record: return (app.display.dayText(contribution.date, weekday: true), nil)
+        case .supplements: return (tr("report.fromSupplements"), nil)
+        case .healthDay: return ("Apple Health", nil)
         case .workout(let id):
             let workout = report.workouts.first { $0.id == id }
             let name = workout.map { MovementText.name(of: $0) } ?? tr("activity.workout.other")
-            return (name, workout.map { MovementText.detail(of: $0, minutes: nil, app.display) }, .activity(contribution.date))
+            return (name, workout.map { MovementText.detail(of: $0, minutes: nil, app.display) })
         case .doses(let product, _):
-            let name = MetricFormat(metric: .adherence(product), display: app.display, productNames: format.productNames).name
-            return (name, nil, .doseHistory(product, on: contribution.date))
-        case .day(let date):
-            return (tr("report.dayBalance"), format.inAndOut(on: date, in: report), .activity(date))
+            return (MetricFormat(metric: .adherence(product), display: app.display, productNames: format.productNames).name, nil)
+        case .day(let date): return (tr("report.dayBalance"), format.inAndOut(on: date, in: report))
+        }
+    }
+}
+
+extension Report.Contribution {
+    /// Where the original can be looked at and corrected. A list of doses opens at the day this one belongs to, however
+    /// long ago that was.
+    var route: Route {
+        switch source {
+        case .record(let key): key.kind == .meal ? .meal(key.id) : .weight
+        case .supplements(let day): .doseHistory(nil, on: day)
+        case .doses(let product, let day): .doseHistory(product, on: day)
+        case .healthDay(let day), .day(let day): .activity(day)
+        case .workout: .activity(date)
         }
     }
 }

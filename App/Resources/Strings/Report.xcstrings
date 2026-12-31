@@ -961,6 +961,23 @@
         }
       }
     },
+    "report.meanRecorded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У середньому за день із записами"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Average per day with records"
+          }
+        }
+      }
+    },
     "report.metric.active_energy" : {
       "extractionState" : "manual",
       "localizations" : {

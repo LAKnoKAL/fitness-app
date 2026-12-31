@@ -6,7 +6,7 @@ import Testing
 /// unless a test says otherwise.
 func importedDay(
     _ iso: String, resting: Rational? = nil, active: Rational? = nil, steps: Rational? = nil,
-    exercise: Rational? = nil, from: String = "00:05", to: String = "23:50", readAt: Date? = nil,
+    exercise: Rational? = nil, from: String = "00:05", to: String = "23:50", hoursOff: Double = 0, readAt: Date? = nil,
     in calendar: ReportingCalendar = kyiv
 ) -> ActivityDay {
     let date = day(iso)
@@ -17,7 +17,12 @@ func importedDay(
     return ActivityDay(
         date: date,
         totals: values.compactMap { metric, value in
-            value.map { HealthDayTotal(metric, on: date, value: $0, firstSample: first, lastSample: last) }
+            value.map {
+                HealthDayTotal(
+                    metric, on: date, value: $0, firstSample: first, lastSample: last,
+                    covered: last.timeIntervalSince(first) - hoursOff * 3600
+                )
+            }
         },
         refreshedAt: readAt ?? calendar.interval(of: date).upperBound.addingTimeInterval(8 * 3600), calendar: calendar
     )

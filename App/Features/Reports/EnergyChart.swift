@@ -19,12 +19,19 @@ struct EnergyChart: View {
         }
     }
 
-    /// A day whose burn is known only in part keeps an outline of what was recorded.
     private var burned: [DayChart.Series] {
-        let points = report.energy.days.map { day in
-            DayPoint(date: day.date, value: day.burn ?? day.burnSoFar, coverage: day.burn == nil ? .partial : .usable)
-        }
+        let points = report.burnPoints
         guard showsBurn, points.contains(where: { $0.value != nil }) else { return [] }
         return [DayChart.Series(name: tr("report.metric.total_burn"), tint: Theme.clay, points: points)]
+    }
+}
+
+extension Report {
+    /// What was burned on each day, to be drawn. A day that is known only in part keeps an outline of what was recorded, also
+    /// when it lacks so few hours that it counts in the mean.
+    var burnPoints: [DayPoint] {
+        energy.days.map { day in
+            DayPoint(date: day.date, value: day.burn ?? day.burnSoFar, coverage: day.burn == nil || day.gap != nil ? .partial : .usable)
+        }
     }
 }

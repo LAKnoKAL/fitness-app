@@ -219,10 +219,10 @@ private func range(_ from: String, _ to: String) -> DayRange { DayRange(start: d
     @Test func aTargetCanBeReadPerDay() throws {
         var diary = ReportDiary(now: at("2026-12-28", "09:00"))
         diary.input.goals = GoalBook(revisions: [
-            ReportDiary.goal(.totalBurnReference, .about, 2500), ReportDiary.goal(.totalBurnReference, .about, 2150, from: "2026-12-26"),
+            ReportDiary.goal(.totalBurnReference, .about, 2700), ReportDiary.goal(.totalBurnReference, .about, 2350, from: "2026-12-26"),
         ], overrides: [])
         let target = try #require(diary.report(.week, "2026-12-21")[.totalBurn]?.target)
-        #expect(target.full.perDay == GoalTarget(.about, 2400))
+        #expect(target.full.perDay == GoalTarget(.about, 2600))
         let range = TargetComparison(target: GoalTarget(.range, 12_600, upper: 16_800), days: 7, actual: nil)
         #expect(range.perDay == GoalTarget(.range, 1800, upper: 2400))
     }
@@ -317,8 +317,8 @@ private func range(_ from: String, _ to: String) -> DayRange { DayRange(start: d
 
     @Test func aBurnReferenceIsShownAndNotJudged() throws {
         var diary = ReportDiary(now: at("2026-12-21", "09:00"))
-        diary.input.goals = GoalBook(revisions: [ReportDiary.goal(.totalBurnReference, .about, 2500)], overrides: [])
-        diary.input.activity = [importedDay("2026-12-20", resting: 1800, active: 600)]
+        diary.input.goals = GoalBook(revisions: [ReportDiary.goal(.totalBurnReference, .about, 2700)], overrides: [])
+        diary.input.activity = [importedDay("2026-12-20", resting: 2000, active: 600)]
         let target = try #require(diary.report(.day, "2026-12-20")[.totalBurn]?.target)
         #expect(target.full.difference == -100)
         #expect(target.status == nil && target.remaining == nil)
@@ -371,6 +371,33 @@ private func range(_ from: String, _ to: String) -> DayRange { DayRange(start: d
         #expect(diary.report(.day, "2026-12-20").modeled.total == nil)
         #expect(diary.report(.day, "2026-12-20").modeled.reasons.contains(.weightMissing))
         #expect(diary.report(.day, "2026-12-20").energy == measured.energy)
+    }
+
+    /// Somebody who charges the watch every day has whole days, and still hours are missing from every sum of them.
+    @Test func missingHoursAreAddedUpForThePeriodAndTheOneBefore() throws {
+        var diary = ReportDiary(now: at("2026-12-28", "09:00"))
+        for offset in 0..<7 {
+            let date = day("2026-12-21").adding(days: offset)
+            diary.input.activity.append(importedDay(date.iso, resting: 1900, active: 400, hoursOff: 1.5))
+            // The week before had one long charge, and one day that cannot count.
+            let before = date.adding(days: -7)
+            diary.input.activity.append(importedDay(before.iso, resting: 1900, active: 400, hoursOff: offset == 0 ? 1 : offset == 1 ? 6 : 0))
+        }
+        // Only two of the seven days have a balance.
+        for iso in ["2026-12-22", "2026-12-23"] {
+            diary.eat(2000, on: iso)
+            diary.markComplete(iso)
+        }
+        let report = diary.report(.week, "2026-12-21")
+        let burn = try #require(report[.totalBurn]), balance = try #require(report[.balance])
+        // Ten minutes at the end of every day and five at its start are not recorded either.
+        #expect(burn.figure.completeDays == 7 && burn.gap == 7 * (1.5 * 3600 + 15 * 60))
+        #expect(balance.figure.completeDays == 2 && balance.gap == 2 * (1.5 * 3600 + 15 * 60))
+        #expect(burn.prior?.completeDays == 6 && burn.priorGap == 3600 + 15 * 60, "A day without a burn lacks nothing in the sum")
+        #expect(balance.priorGap == 0)
+        for metric in [ReportMetric.activeEnergy, .restingEnergy, .steps, .energyIntake] {
+            #expect(report[metric]?.gap == 0 && report[metric]?.priorGap == 0, "\(metric)")
+        }
     }
 
     /// A period that begins before the person is of age has an estimate for the later days only.

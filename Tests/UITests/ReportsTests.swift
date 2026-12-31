@@ -18,6 +18,11 @@ final class ReportsTests: XCTestCase {
         driver.expect("metric.nutrient:energy", shows: "869 ккал")
         driver.expect("metric.nutrient:energy", shows: "лишилось 1331 ккал")
         XCTAssertFalse(driver["report.next"].isEnabled, "Tomorrow has not started")
+        // The day so far, as on Today.
+        driver.expect("metric.total_burn", shows: "Витрачено до 19:00")
+        driver.scroll(to: "metric.balance")
+        capture("reports-today")
+        driver.scrollToTop()
 
         driver.tap("report.scope.week")
         driver.tap("report.previous")
