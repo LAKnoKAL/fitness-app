@@ -5,6 +5,8 @@ import TrackerDomain
 struct MealReviewBlock: View {
     @Environment(AppModel.self) private var app
     let review: MealReview
+    /// The pictures of this answer, in the order they are shown above it.
+    var pictureIDs: [String] = []
     let onSaved: () -> Void
     @State private var editing: MealComponent?
     @State private var replacing: MealComponent?
@@ -20,6 +22,17 @@ struct MealReviewBlock: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 heading
+                if let market = review.otherMarket {
+                    Notice(.caution, tr("lookup.otherMarket", Localizer.locale.localizedString(forRegionCode: market) ?? market))
+                        .padding(.bottom, Space.m)
+                        .accessibilityIdentifier("assistant.otherMarket")
+                }
+                if seenAmounts.count > 1 {
+                    Button(tr("assistant.ateAllSeen")) { seenAmounts.compactMap { $0.eatingOffered(1) }.forEach(composer.update) }
+                        .compactActionStyle()
+                        .padding(.bottom, Space.m)
+                        .accessibilityIdentifier("assistant.ateAllSeen")
+                }
                 Rule(weight: .heavy)
                 ForEach(composer.meal.components) { component in
                     if component.id != composer.meal.components.first?.id { Rule() }
@@ -99,7 +112,9 @@ struct MealReviewBlock: View {
 
     private func row(_ component: MealComponent) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ComponentRow(component: component, notes: notes(component)) { editing = component } onAnswer: { composer.update($0) }
+            ComponentRow(
+                component: component, notes: notes(component), evidence: evidence(component), asks: component.id == composer.meal.askedFirst
+            ) { editing = component } onAnswer: { composer.update($0) }
             if isUnknown(component) {
                 Button(tr("assistant.setFood")) { replacing = component }
                     .compactActionStyle()
@@ -115,6 +130,22 @@ struct MealReviewBlock: View {
     private func notes(_ component: MealComponent) -> [String] {
         review.repeats.contains { $0.componentID == component.id } ? [tr("assistant.possibleRepeat")] : []
     }
+
+    /// Where it was seen, so that an answer can be checked against the right picture.
+    private func evidence(_ component: MealComponent) -> [String] {
+        let quotes = (review.items[component.id]?.evidence ?? []).prefix(2).compactMap { seen -> String? in
+            if seen.inputID == FoodAnalysisRequest.noteInputID { return tr("assistant.seenInNote", seen.text) }
+            guard let index = pictureIDs.firstIndex(of: seen.inputID) else { return nil }
+            return pictureIDs.count == 1 ? tr("assistant.seenInPhoto", seen.text) : tr("assistant.seenInPicture", index + 1, seen.text)
+        }
+        let source = component.portion.evidence.source
+        let isRead = component.portion.problem == nil && [.visualEstimate, .label, .menu].contains(source)
+        // A quote says already that the amount is from the picture.
+        return quotes.isEmpty && isRead ? [tr("evidence.\(source.rawValue)")] : quotes
+    }
+
+    /// Foods of a plate photo that still wait for an answer. A plate that was emptied needs one tap, not one for each of them.
+    private var seenAmounts: [MealComponent] { composer.meal.components.filter { $0.portion.offer != nil } }
 
     private var when: String {
         let meal = composer.meal
@@ -174,15 +205,16 @@ private struct ReplacementSheet: View {
         }
     }
 
-    /// The stated amount stays; only the food changes.
+    /// The stated amount stays, with what was left of it. Only the food changes.
     private func replace(with match: FoodMatch) {
-        let isAmountKnown = component.portion.problem != .missing(.amount)
-        let portion = isAmountKnown
-            ? Portion(component.portion.entered, for: match.food)
-            : match.usualQuantity.map { Portion($0, for: match.food) } ?? .unknown(for: match.food)
-        var link: ComponentLink?
-        if case .saved(let id) = match.origin { link = .food(id) }
-        finish(MealComponent(id: component.id, food: match.food, portion: portion, link: link))
+        var changed = component
+        changed.setFood(match.food)
+        (changed.link, changed.assumptions) = (nil, [])
+        if case .saved(let id) = match.origin { changed.link = .food(id) }
+        if component.portion.problem == .missing(.amount), component.portion.offer == nil, let usual = match.usualQuantity {
+            changed.setPortion(usual)
+        }
+        finish(changed)
     }
 
     private func finish(_ changed: MealComponent) {

@@ -16,7 +16,11 @@ struct MealForm: View {
         LabelList {
             Section {
                 ForEach(composer.meal.components) { component in
-                    ComponentRow(component: component) { editing = component } onAnswer: { composer.update($0) }
+                    ComponentRow(component: component, asks: component.id == composer.meal.askedFirst) {
+                        editing = component
+                    } onAnswer: {
+                        composer.update($0)
+                    }
                 }
                 .onDelete { offsets in
                     for id in offsets.map({ composer.meal.components[$0].id }) { composer.remove(id) }
@@ -84,6 +88,10 @@ struct ComponentRow: View {
     let component: MealComponent
     /// Why something was filled in, in the app's words.
     var notes: [String] = []
+    /// Where it was seen, in the words of the picture.
+    var evidence: [String] = []
+    /// With several open amounts one is asked about at a time. The others are marked as unknown and open with a tap.
+    var asks = true
     let onEdit: () -> Void
     let onAnswer: (MealComponent) -> Void
 
@@ -124,9 +132,12 @@ struct ComponentRow: View {
             ForEach(notes + [app.display.assumptions(of: component)].compactMap(\.self), id: \.self) { note in
                 Label(note, systemImage: "questionmark.circle").font(.footnote).foregroundStyle(.inkSoft)
             }
-            if case .missing(let fact) = component.portion.problem {
+            ForEach(evidence, id: \.self) { quote in
+                Label(quote, systemImage: "text.quote").font(.footnote).foregroundStyle(.inkSoft)
+            }
+            if asks, case .missing(let fact) = component.portion.problem {
                 MissingFactQuestion(
-                    food: component.food, fact: fact, entered: component.portion.entered.unit, onShare: shareOfPack
+                    food: component.food, fact: fact, entered: component.portion.entered.unit, seen: seen, onShare: onShare
                 ) { answer(fact, $0) }
             }
         }
@@ -134,11 +145,21 @@ struct ComponentRow: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// "Half of it" is an answer too, when the pack says how much it holds.
-    private var shareOfPack: ((Rational) -> Void)? {
-        let whole = EnteredQuantity(1, .package)
+    /// "На фото приблизно 250 г, від 200 г до 320 г", while nobody said how much of it was eaten.
+    private var seen: String? {
+        guard let offer = component.portion.offer else { return nil }
+        let amount = app.display.quantity(offer), source = component.portion.evidence.source
+        guard source == .visualEstimate else { return tr("evidence.\(source.rawValue)") + ": " + amount }
+        guard let low = offer.low, let high = offer.high, low < high else { return tr("entry.seenAmountOnly", amount) }
+        return tr("entry.seenAmount", amount, app.display.measure(low, offer.unit), app.display.measure(high, offer.unit))
+    }
+
+    /// "Half of it" is an answer too, when the picture shows the amount or the pack says how much it holds.
+    private var onShare: ((Rational) -> Void)? {
+        let whole = component.portion.offer ?? EnteredQuantity(1, .package)
         guard Portion(whole, for: component.food).resolved != nil else { return nil }
         return { share in
+            if let changed = component.eatingOffered(share) { return onAnswer(changed) }
             var changed = component, quantity = whole
             quantity.fraction = share
             changed.setPortion(quantity)
@@ -164,7 +185,9 @@ struct MissingFactQuestion: View {
     let fact: MissingFact
     /// Unit the person used, so the answer is asked for in the same one.
     let entered: MeasureUnit
-    /// Offered next to the field when the whole pack is known.
+    /// What the picture shows. "All of it" is then all of that, and not the whole pack.
+    var seen: String?
+    /// Offered below the field when it is known how much the whole is.
     var onShare: ((Rational) -> Void)?
     let onAnswer: (Rational) -> Void
     @State private var value: Rational?
@@ -186,10 +209,11 @@ struct MissingFactQuestion: View {
                         .disabled(value?.isPositive != true)
                         .accessibilityIdentifier("question.apply")
                 }
+                if let seen { Text(seen).font(.footnote).foregroundStyle(.inkSoft).accessibilityIdentifier("question.seen") }
                 if fact == .amount, let onShare {
                     HStack(spacing: Space.s) {
                         ForEach([Rational(1), Rational(1, 2), Rational(1, 3), Rational(1, 4)], id: \.self) { share in
-                            Button(share == 1 ? tr("entry.wholePack") : app.display.fraction(share)) { onShare(share) }
+                            Button(share == 1 ? tr(seen == nil ? "entry.wholePack" : "entry.whole") : app.display.fraction(share)) { onShare(share) }
                                 .buttonStyle(ChoiceButtonStyle(isChosen: false))
                                 .accessibilityIdentifier("question.share.\(share.canonicalText)")
                         }

@@ -175,7 +175,7 @@ private struct TurnView: View {
         case .plate, .nothing, .needsMenu, .failed: true
         case .label(let label): !label.isReadable
         case .order(let order): order.advice?.recommendation == nil
-        case .entries(let reviews): turn.remarks.isEmpty && reviews.contains { $0.composer.meal.totals[.energy].knownValue == nil }
+        case .entries(let reviews): turn.notes == nil && reviews.contains { $0.composer.meal.totals[.energy].knownValue == nil }
         default: false
         }
     }

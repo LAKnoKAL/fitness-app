@@ -107,6 +107,66 @@ import Testing
         #expect(try revised(bench, "прибери рибу", open) == .dropped)
     }
 
+    // MARK: What the words do
+
+    private func answer(_ bench: Workbench, _ text: String, about reviews: [PendingReview]) throws -> ReviewReply {
+        try ConversationContext.load(
+            from: bench.engine, now: bench.clock.now, calendar: bench.calendar, language: .ukrainian,
+            selectedDay: bench.calendar.localDate(of: bench.clock.now)
+        ).reply(to: ConversationMessage(text: text), about: reviews)
+    }
+
+    /// "Ці дві грінки вже входили в обід?" "Так" is the answer to that, and must not save the entry.
+    @Test(arguments: [
+        ("так", ReviewReply.unchanged), ("ні", .unchanged), ("yes", .unchanged), ("так, записуй", .confirm), ("запиши", .confirm), ("ні, не треба", .dismiss),
+        ("скасуй", .dismiss),
+    ])
+    func theQuestionOfTheAssistantIsAnsweredFirst(_ text: String, _ expected: ReviewReply) throws {
+        let bench = Workbench()
+        var open = review(bench, [MealComponent(food: fish, quantity: EnteredQuantity(200, .gram))])
+        open.isAsked = true
+        #expect(try answer(bench, text, about: [open]) == expected)
+    }
+
+    @Test func agreementWaitsForTheAmount() throws {
+        let bench = Workbench()
+        let open = review(bench, [MealComponent(food: fish, portion: .unknown(for: fish))])
+        #expect(try answer(bench, "так", about: [open]) == .unchanged)
+        #expect(try answer(bench, "записуй", about: [open]) == .unchanged)
+    }
+
+    @Test func wordsWithoutAPlaceAreNamed() throws {
+        let bench = Workbench()
+        let open = review(bench, [MealComponent(food: fish, portion: .unknown(for: fish))])
+        guard case .changed(let changed, let unused) = try answer(bench, "200 г, решту завтра", about: [open]) else {
+            Issue.record("Expected a changed review")
+            return
+        }
+        #expect(changed.meal.components[0].portion.resolved?.amount == 200 && unused == ["решту завтра"])
+    }
+
+    /// "На сніданок вівсянка, на вечерю риба" are two reviews, and each finds its own words.
+    @Test func withTwoReviewsEachFindsItsOwnWords() throws {
+        let bench = Workbench(), rice = Sample.food("Рис", [130, 3, 0, 28])
+        let first = review(bench, [MealComponent(food: fish, quantity: EnteredQuantity(200, .gram))])
+        let second = review(bench, [MealComponent(food: rice, quantity: EnteredQuantity(200, .gram))])
+        guard case .changed(let changed, _) = try answer(bench, "рису було 150 г", about: [first, second]) else {
+            Issue.record("Expected a changed review")
+            return
+        }
+        #expect(changed.meal.id == second.meal.id && changed.meal.components[0].portion.resolved?.amount == 150)
+    }
+
+    @Test func anotherMealStandsOnItsOwn() throws {
+        let bench = Workbench()
+        let open = review(bench, [MealComponent(food: fish, quantity: EnteredQuantity(200, .gram))])
+        guard case .other(.entries(let entries)) = try answer(bench, "вчора на сніданок була гречка 200 г", about: [open]) else {
+            Issue.record("Expected another entry")
+            return
+        }
+        #expect(entries[0].meal.slot == .breakfast)
+    }
+
     @Test(arguments: ["так", "Так, записуй", "ок", "все вірно", "yes, save it", "Tak, zapisz"])
     func plainAgreementConfirms(_ text: String) { #expect(ReviewAnswer(text) == .confirm) }
 

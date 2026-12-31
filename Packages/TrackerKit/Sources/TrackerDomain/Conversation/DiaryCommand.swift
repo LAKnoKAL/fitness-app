@@ -24,8 +24,9 @@ public enum DiaryCommand: Sendable, Hashable {
     case edit(meal: RecordVersion, MealEntry)
     case move(meal: RecordVersion, to: Date, slot: MealSlot, precision: TimePrecision)
     case takeAway(Set<UUID>, meal: RecordVersion, to: Date, slot: MealSlot, precision: TimePrecision)
-    /// Part of an entry becomes a plan of its own, such as half of the fish. `kept` is what stays where it was.
-    case divide(meal: RecordVersion, kept: [MealComponent], later: MealEntry)
+    /// Part of an entry becomes a plan of its own, such as half of the fish. `kept` is what stays where it was. When the entry
+    /// was a plan itself, `isEaten` says that this part came true.
+    case divide(meal: RecordVersion, kept: [MealComponent], later: MealEntry, isEaten: Bool)
     case split(meal: RecordVersion, PortionSplit)
     /// `slot` is the meal it was eaten at when that is another one than planned.
     case confirmPlan(meal: RecordVersion, components: [MealComponent], at: Date?, slot: MealSlot?)
@@ -66,11 +67,15 @@ public enum DiaryCommand: Sendable, Hashable {
                 componentIDs, from: meal.id, to: instant, slot: slot, precision: precision, expecting: meal.revision,
                 operationID: operationID
             )
-        case .divide(let meal, let kept, let later):
+        case .divide(let meal, let kept, let later, let isEaten):
             guard var edited = try editor.reader.find(MealEntry.self, meal.id)?.value else {
                 throw StoreError.notFound(RecordKey(.meal, meal.id))
             }
             edited.components = kept
+            if isEaten, edited.state == .planned {
+                try edited.transition(to: .consumed, at: editor.clock.now)
+                edited.instant = min(edited.instant, editor.clock.now)
+            }
             let change = try editor.replace(edited, expecting: meal.revision, operationID: operationID, action: .planMeal)
             // Checked on its own, so more of a shared dish than is left cannot be planned here either.
             let plan = try editor.add(later, as: .planned, operationID: operationID)
@@ -121,7 +126,7 @@ public enum DiaryCommand: Sendable, Hashable {
         switch self {
         case .setQuantity(let meal, _, _), .replaceComponent(let meal, _), .removeComponent(let meal, _),
              .addComponents(let meal, _), .edit(let meal, _), .move(let meal, _, _, _), .takeAway(_, let meal, _, _, _),
-             .divide(let meal, _, _), .split(let meal, _), .confirmPlan(let meal, _, _, _), .setState(let meal, _): meal.id
+             .divide(let meal, _, _, _), .split(let meal, _), .confirmPlan(let meal, _, _, _), .setState(let meal, _): meal.id
         case .discard(_, _, _, let plan): plan?.id
         case .editBatch, .addSkipped: nil
         }

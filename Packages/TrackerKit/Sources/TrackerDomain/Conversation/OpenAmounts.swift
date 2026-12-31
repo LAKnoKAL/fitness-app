@@ -1,0 +1,47 @@
+import Foundation
+
+extension Portion {
+    /// What a picture shows, while nobody said how much of it was eaten. It counts nothing, and "усе" or "половину" is enough
+    /// as an answer.
+    static func offering(_ quantity: EnteredQuantity, evidence: QuantityEvidence, for food: FoodSnapshot) -> Portion {
+        var portion = unknown(for: food, evidence: evidence)
+        portion.entered = quantity
+        return portion
+    }
+
+    /// The amount in the picture. An amount nobody knows anything about is written as one gram, and that is no offer.
+    public var offer: EnteredQuantity? {
+        problem == .missing(.amount) && !(entered.isMeasured && entered.value == 1) ? entered : nil
+    }
+}
+
+extension MealComponent {
+    func offering(_ quantity: EnteredQuantity, evidence: QuantityEvidence) -> MealComponent {
+        MealComponent(
+            id: id, food: food, portion: .offering(quantity, evidence: evidence, for: food), link: link, assumptions: assumptions
+        )
+    }
+
+    /// The person ate this much of what the picture shows. It stays an estimate with its range.
+    public func eatingOffered(_ share: Rational) -> MealComponent? {
+        guard let offer = portion.offer else { return nil }
+        var copy = self
+        copy.setPortion(offer.eating(share), evidence: portion.evidence)
+        return copy
+    }
+}
+
+extension MealEntry {
+    /// The one missing fact to ask about now: the one with the most energy at stake, and the first of equal ones.
+    public var askedFirst: UUID? {
+        var best: (id: UUID, stake: Rational)?
+        for component in components {
+            guard case .missing = component.portion.problem else { continue }
+            let basis = component.food.basis
+            let amount = component.portion.offer ?? EnteredQuantity(basis.amount, basis.unit)
+            let stake = MealComponent(food: component.food, quantity: amount).contribution?[.energy]?.value ?? 0
+            if best.map({ stake > $0.stake }) ?? true { best = (component.id, stake) }
+        }
+        return best?.id
+    }
+}

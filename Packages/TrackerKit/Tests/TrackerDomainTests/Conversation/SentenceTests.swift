@@ -471,6 +471,23 @@ import Testing
         #expect(resolve(text, in: context()).map(\.component.food.name) == [name], "\(text)")
     }
 
+    /// An estimated dish knows an ordinary portion. It stands for a portion and for a part of one, never for pieces, for a plate of
+    /// unknown size or for a weight that was said and is unclear.
+    @Test func anOrdinaryPortionStandsOnlyForAPortion() throws {
+        for text in ["порція пельменів", "2 порції борщу", "половина піци", "пів піци", "half a pizza", "третину піци"] {
+            let component = try #require(resolve(text, in: context()).first).component
+            #expect(component.portion.resolved != nil && component.assumptions.contains("typical_portion"), "\(text)")
+        }
+        let questions: [(String, MissingFact)] = [
+            ("10 пельменів", .pieceWeight), ("2 вареники", .pieceWeight), ("2 бургери", .pieceWeight), ("2 шматки піци", .pieceWeight),
+            ("пачка пельменів", .packageNetContent), ("третину піци 600 г", .servingSize), ("тарілка борщу", .amount), ("борщ", .amount),
+        ]
+        for (text, fact) in questions {
+            let component = try #require(resolve(text, in: context()).first).component
+            #expect(component.portion.problem == .missing(fact) && !component.assumptions.contains("typical_portion"), "\(text)")
+        }
+    }
+
     private static let headings: [Sentence] = [
         ("бутерброд: хліб 30 г, сир 20 г", ["хліб: 30 g, 80 kcal", "сир: 20 g, 71 kcal"]),
         ("sandwich: bread 30 g, cheese 20 g", ["bread: 30 g, 80 kcal", "cheese: 20 g, 81 kcal"]),
@@ -501,6 +518,7 @@ import Testing
         let component = try #require(resolve(text, in: context()).first).component
         #expect(component.assumptions == assumptions, "\(text)")
         #expect((component.portion.evidence.note != nil) == (assumptions != ["genericFood"]), "\(text)")
+        #expect(component.portion.resolved?.isEstimate == assumptions.contains("approximate") && component.contributionRange == nil, "\(text)")
     }
 
     @Test func theUsualAmountIsMarkedAsAHabit() throws {

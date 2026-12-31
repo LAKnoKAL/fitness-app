@@ -35,7 +35,14 @@ final class CloudTests: XCTestCase {
         capture("m2-outbound")
         driver.tap("outbound.send")
         XCTAssertTrue(driver["question.apply"].waitForExistence(timeout: 20))
+        // What the picture shows is offered, and counts only when the person says how much of it was eaten.
+        driver.expect("question.seen", shows: "250 г, від 200 г до 320 г")
         capture("m2-cloud-answer")
+        driver.tap("question.share.1")
+        let answered = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Вівсянка", "250")
+        XCTAssertTrue(driver.app.descendants(matching: .any).matching(answered).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(driver["question.seen"].exists)
+        capture("m2-cloud-amount")
         driver.tap("add.close")
         // An answer is only a proposal.
         driver.expect("today.energy", shows: "З’їдено —")

@@ -55,19 +55,27 @@ struct ChangeReader {
         return onScreen.filter(fits).map { [$0] } + saved + onScreen.filter { !fits($0) }.map { [$0] }
     }
 
+    /// What was left, kept or half eaten belongs to a meal of that day or of the last hours. Only a correction can be about the
+    /// same dish of the day before.
+    private func isRecent(_ meal: MealEntry) -> Bool {
+        let age = context.now.timeIntervalSince(meal.instant)
+        return meal.state == .planned || context.day(of: meal) == (note.entryDay ?? context.selectedDay) || (age >= 0 && age <= 12 * 3600)
+    }
+
     /// Foods that fit the name in the nearest circle that has one. Ingredients of shared dishes count too.
-    private func places(named name: String, slot: MealSlot?, day: LocalDate?) -> [Place] {
+    private func places(named name: String, slot: MealSlot?, day: LocalDate?, onlyRecent: Bool = false) -> [Place] {
         for closeness in FoodRelation.Closeness.allCases {
-            let relation = FoodRelation(name, closeness), found = places(slot: slot, day: day, fit: relation.fit)
+            let relation = FoodRelation(name, closeness)
+            let found = places(slot: slot, day: day, onlyRecent: onlyRecent, fit: relation.fit)
             if !found.isEmpty { return found }
         }
         return []
     }
 
-    private func places(slot: MealSlot?, day: LocalDate?, fit: (MealComponent) -> Double) -> [Place] {
+    private func places(slot: MealSlot?, day: LocalDate?, onlyRecent: Bool, fit: (MealComponent) -> Double) -> [Place] {
         for meals in circles(slot: slot, day: day) {
             var found: [(place: Place, score: Double)] = []
-            for meal in meals {
+            for meal in meals where !onlyRecent || isRecent(meal.value) {
                 for component in meal.value.components {
                     if let chosen = note.message.answers.componentID, chosen != component.id { continue }
                     let score = fit(component)
@@ -123,12 +131,19 @@ struct ChangeReader {
         }))
     }
 
-    /// The entry a message without a name is about.
+    /// The entry a message without a name is about. What was eaten comes before what is only planned.
     private func current(where fits: (MealEntry) -> Bool = { _ in true }) -> Versioned<MealEntry>? {
-        for circle in circles(slot: nil, day: nil) {
-            if let meal = circle.first(where: { !$0.value.components.isEmpty && fits($0.value) }) { return meal }
+        // In a review "обід" says when it was, and in the diary "половину обіду" which one is meant.
+        let slot = context.isReviewing ? nil : note.namedMeal
+        for circle in circles(slot: slot, day: nil) {
+            let found = circle.filter { !$0.value.components.isEmpty && fits($0.value) && (slot == nil || $0.value.slot == slot) }
+            if let meal = found.first(where: { $0.value.state == .consumed }) ?? found.first { return meal }
         }
         return nil
+    }
+
+    private static func isPoured(_ meal: MealEntry) -> Bool {
+        meal.components.contains { $0.portion.entered.unit == .milliliter || $0.food.basis.unit == .milliliter }
     }
 
     private func change(_ command: DiaryCommand, unused: [String] = []) -> ConversationReply {
@@ -144,8 +159,10 @@ struct ChangeReader {
     // MARK: "Не снідав"
 
     private func skipped() -> ConversationReply? {
-        guard let slot = note.slots.first, note.names.isEmpty, note.denied.isEmpty, note.reading.mentions.isEmpty,
-              !note.has(IntentWords.remove) else { return nil }
+        // "Не буду вечеряти" names the meal with a verb.
+        let refused = note.has(IntentWords.negation) ? note.words.lazy.compactMap { IntentWords.toEat[$0] }.first : nil
+        guard let slot = refused ?? note.slots.first, refused != nil || (note.names.isEmpty && note.denied.isEmpty),
+              note.reading.mentions.isEmpty, !note.has(IntentWords.remove) else { return nil }
         let isNegated = zip(note.words, note.words.dropFirst()).contains { first, next in
             // "Обід не доїв" is a lunch that was eaten in part.
             (IntentWords.negation.contains(first) && !IntentWords.finish.contains(next)
@@ -155,7 +172,7 @@ struct ChangeReader {
         let day = context.day(of: engine.moment(of: note.moments.first, in: note))
         let sameMeal = context.meals.filter { $0.value.slot == slot && context.day(of: $0.value) == day }
         let mark = sameMeal.first { $0.value.state == .skipped }
-        guard isNegated || note.has(IntentWords.skip) else {
+        guard isNegated || refused != nil || note.has(IntentWords.skip) else {
             // "Сніданок був о 9": it was not skipped after all.
             guard let mark, note.tense(of: note.moments.first) == .past, !sameMeal.contains(where: { $0.value.state == .consumed })
             else { return nil }
@@ -210,24 +227,25 @@ struct ChangeReader {
         guard let share = note.share, share < 1, !note.has(IntentWords.thrownAway) else { return nil }
         let later = note.moments.last { engine.moment(of: $0, in: note).isPlan }
         let isDrink = note.has(IntentWords.drinkVerbs)
-        func isPoured(_ meal: MealEntry) -> Bool {
-            meal.components.contains { $0.portion.entered.unit == .milliliter || $0.food.basis.unit == .milliliter }
-        }
         // Half of a shake is drunk, and the other half can still be. Of other food only the amount changes.
         let isOneHalf = !note.saysRest && later == nil
         guard !isOneHalf || (isDrink && !context.isReviewing) else { return nil }
+        // New food that was divided at once has amounts of its own.
+        if note.foods.contains(where: { !$0.name.isEmpty && $0.quantity.map { !$0.isShare } ?? false }) { return nil }
         let isNamed = note.names.first.map(isMeant)
         func fits(_ meal: MealEntry) -> Bool {
-            guard !meal.components.contains(where: { $0.link?.batchID != nil }), !isOneHalf || (meal.components.count > 1 && isPoured(meal)) else {
-                return false
-            }
-            guard let isNamed else { return !isDrink || isPoured(meal) }
+            guard isRecent(meal), !meal.components.contains(where: { $0.link?.batchID != nil }),
+                  !isOneHalf || (meal.components.count > 1 && Self.isPoured(meal)) else { return false }
+            guard let isNamed else { return !isDrink || Self.isPoured(meal) }
             return meal.components.contains(where: isNamed) || NameMatcher.score(note.names[0], against: meal.title ?? "") >= FoodFinder.threshold
         }
         guard let meal = current(where: fits) else {
-            // New food that was divided at once has amounts of its own.
-            let isNew = note.foods.contains { !$0.name.isEmpty && $0.quantity.map { !$0.isShare } ?? false }
-            return isOneHalf || isNew ? nil : note.names.first.map { .nothing(.notFound($0)) }
+            if isOneHalf { return nil }
+            // "Половину коктейлю залишив на завтра", and that half is planned already.
+            if let later, let name = note.names.first, let plan = engine.openBatch(named: name)?.plans.first {
+                return engine.moved(plan, later, engine.moment(of: later, in: note))
+            }
+            return engine.divided(note) ?? note.names.first.map { .nothing(.notFound($0)) }
         }
         // "Половину залишив на завтра" names the part that is left.
         let shareClause = note.clauses.first { clause in
@@ -237,15 +255,16 @@ struct ChangeReader {
             shareClause.map { clause in later.ranges.contains(where: clause.range.overlaps) } ?? false
         } ?? false
         let eaten = isRestNamed ? 1 - share : share
-        if let isNamed, meal.value.components.count > 1, !(isDrink && isPoured(meal.value)),
+        if let isNamed, meal.value.components.count > 1, !(isDrink && Self.isPoured(meal.value)),
            let part = meal.value.components.first(where: isNamed) {
             // Half of the soup is not half of the lunch.
             return later.flatMap { divide(meal, [part.id: 1 - eaten], to: destination(of: $0, keeping: meal.value.slot)) }
         }
         // A drink stays one thing that is finished later. Of other food each part keeps an amount of its own.
-        if let later, !isPoured(meal.value), let divided = divide(
-            meal, Dictionary(uniqueKeysWithValues: meal.value.components.map { ($0.id, 1 - eaten) }), to: destination(of: later, keeping: meal.value.slot)
-        ) { return divided }
+        if let later, !Self.isPoured(meal.value) {
+            let shares = Dictionary(uniqueKeysWithValues: meal.value.components.map { ($0.id, 1 - eaten) })
+            if let divided = divide(meal, shares, to: destination(of: later, keeping: meal.value.slot)) { return divided }
+        }
         let rest = later.map { later in
             let place = destination(of: later, keeping: meal.value.slot)
             return PortionSplit.Rest(instant: place.instant, slot: place.slot)
@@ -262,7 +281,14 @@ struct ChangeReader {
     private func destination(of reading: MomentReading, keeping slot: MealSlot) -> ConversationEngine.Moment {
         var when = engine.moment(of: reading, in: note)
         guard reading.time == nil else { return when }
-        if reading.slot == nil, reading.dayPart == nil { when.slot = slot }
+        var named: [MealSlot] = []
+        for case .slot(let slots) in reading.ambiguities { named += slots }
+        if let goal = named.last(where: { $0 != note.namedMeal }) {
+            // "Половину обіду забрав на вечерю" names both meals, and the food goes to the second.
+            when.slot = goal
+        } else if reading.slot == nil, reading.dayPart == nil {
+            when.slot = slot
+        }
         when.instant = when.slot.instant(on: context.day(of: when), isPlan: when.isPlan, now: context.now, in: context.calendar)
         when.precision = .mealSlot
         return when
@@ -292,7 +318,7 @@ struct ChangeReader {
         return change(.divide(meal: RecordVersion(meal), kept: kept, later: MealEntry(
             id: StableID.make("conversation-entry", note.message.id.uuidString, "0"), slot: when.slot, state: .planned,
             instant: when.instant, zoneID: context.calendar.zoneID, timePrecision: when.precision, components: taken, origin: meal.value.origin
-        )), unused: unused)
+        ), isEaten: note.saysEaten), unused: unused)
     }
 
     // MARK: "Чайні, не столові"
@@ -321,9 +347,13 @@ struct ChangeReader {
         guard !found.isEmpty else { return note.has(IntentWords.replace) ? .nothing(.notFound(oldName)) : nil }
         return resolve(found) { place in
             guard let named = FoodListReader.read(newText).first(where: { !$0.name.isEmpty }) else { return nil }
-            var resolved = ItemResolver(context: context).resolve(named, id: place.component.id).component
-            if named.quantity == nil { resolved.setPortion(place.component.portion.entered, evidence: place.component.portion.evidence) }
-            return put(resolved, at: place)
+            let resolved = ItemResolver(context: context).resolve(named, id: place.component.id).component
+            guard named.quantity == nil else { return put(resolved, at: place) }
+            // The amount stays as it is, also what was left of it and that it is still unknown.
+            var swapped = place.component
+            swapped.setFood(resolved.food)
+            (swapped.link, swapped.assumptions) = (resolved.link, resolved.assumptions)
+            return put(swapped, at: place)
         }
     }
 
@@ -479,7 +509,8 @@ struct ChangeReader {
         let isKept = clause.has(IntentWords.leave) && note.moments.contains { moment in moment.ranges.contains(where: clause.range.overlaps) }
         // "Половину з'їв, решту викинув": the half says it all.
         guard !isKept, !clause.has(IntentWords.rest) || note.reading.mentions.isEmpty else { return nil }
-        let name = (note.foods + note.denied).first { !$0.name.isEmpty && $0.range.overlaps(clause.range) }?.name
+        // "З'їв сібаса, 50 г залишив" names the food a clause earlier.
+        let name = (note.foods + note.denied).first { !$0.name.isEmpty && $0.range.overlaps(clause.range) }?.name ?? note.names.last
         // "Курка 300 г, залишив 100 г" is new food, and what was left belongs to it.
         guard !note.foods.contains(where: {
             !$0.name.isEmpty && $0.quantity != nil && (!$0.deductions.isEmpty || !$0.range.overlaps(clause.range))
@@ -506,11 +537,19 @@ struct ChangeReader {
             return reduced(component).map { served(meal, with: [$0]) }
         }
         if let name {
-            let found = places(named: name, slot: note.slots.first, day: note.entryDay)
-            return found.isEmpty ? .nothing(.notFound(name)) : resolve(found, less)
+            let found = places(named: name, slot: note.slots.first, day: note.entryDay, onlyRecent: true)
+            // What still lies ahead has not been left on a plate.
+            let served = found.filter { place in
+                guard case .meal(let meal, _) = place else { return false }
+                return meal.value.state == .consumed
+            }
+            return found.isEmpty ? .nothing(.notFound(name)) : resolve(served.isEmpty ? found : served, less)
         }
-        let named = note.slots.first.flatMap { slot in circles(slot: slot, day: note.entryDay).joined().first { $0.value.slot == slot } }
-        guard let meal = named ?? current() else { return nil }
+        let named = note.slots.first.flatMap { slot -> Versioned<MealEntry>? in
+            let found = circles(slot: slot, day: note.entryDay).joined().filter { $0.value.slot == slot && isRecent($0.value) }
+            return found.first { $0.value.state == .consumed } ?? found.first
+        }
+        guard let meal = named ?? current(where: isRecent) else { return nil }
         if meal.value.components.count == 1 { return less(.meal(meal, meal.value.components[0])) }
         // A share holds for the whole plate, a weight only for one food.
         guard let left else { return askHowMuch(of: meal.value.displayName) }
@@ -579,6 +618,7 @@ struct ChangeReader {
         // lunch lies ahead.
         let isAlong = destination != nil || clause.has(IntentWords.along)
         let isKept = isOrder || (isAlong && (clause.has(IntentWords.carry) || clause.has(IntentWords.leave)))
+            || (clause.has(IntentWords.take) && clause.has(IntentWords.along))
         guard isKept || (destination.map { engine.moment(of: $0, in: note).isPlan } ?? false) else { return nil }
         func when(for meal: MealEntry?) -> ConversationEngine.Moment {
             guard let destination else { return engine.nextMeal(after: meal) }
@@ -602,9 +642,16 @@ struct ChangeReader {
                 part == nil && note.saysRest ? askHowMuch(of: meal.value.displayName) : takenAlong(meal, part, when(for: meal.value))
             }
         }
+        // "Курка 300 г, половину залишив на вечерю" has an amount of its own, so it is new food.
+        if !isCorrection, foods.contains(where: { $0.quantity != nil && !$0.range.overlaps(clause.range) }), let divided = engine.divided(note) {
+            return divided
+        }
         // The meal that is named says where the food goes, not where it is.
-        let found = foods.map { places(named: $0.name, slot: nil, day: nil) }
-        guard let first = found.first(where: { !$0.isEmpty }) else { return isKept ? planned(foods, when(for: nil)) : nil }
+        let found = foods.map { places(named: $0.name, slot: nil, day: nil, onlyRecent: true) }
+        guard let first = found.first(where: { !$0.isEmpty }) else {
+            // "Суп з'їв, сібас забрав на вечерю", and neither is in the diary: two entries.
+            return isKept && foods.count == note.names.count ? planned(foods, when(for: nil)) : nil
+        }
         if first.count > 1 { return resolve(first) { _ in nil } }
         // Food that is planned already is eaten now, or is new.
         guard case .meal(let meal, _) = first[0], isKept || meal.value.state == .consumed else { return nil }
@@ -616,7 +663,9 @@ struct ChangeReader {
                 unused.append(food.name)
             }
         }
-        if shares.values.allSatisfy({ $0 == 1 }) {
+        // "З'їв лосось, картоплю залишив на завтра": of a planned dinner the salmon came true.
+        let isPartEaten = meal.value.state == .planned && note.saysEaten && shares.count < meal.value.components.count
+        if shares.values.allSatisfy({ $0 == 1 }), !isPartEaten {
             return takeAway(meal, meal.value.components.filter { shares[$0.id] != nil }, when(for: meal.value), unused: unused)
         }
         return divide(meal, shares, to: when(for: meal.value), unused: unused)
@@ -661,7 +710,10 @@ struct ChangeReader {
         guard !isCorrection else { return nil }
         let resolver = ItemResolver(context: context)
         let resolved = foods.enumerated().map { position, food in
-            resolver.resolve(food, id: StableID.make("conversation-item", note.message.id.uuidString, "0-\(position)"))
+            var whole = food
+            // "Залишив на вечерю" says when, and not that something was left on the plate.
+            (whole.deductions, whole.isPartOpen) = ([], false)
+            return resolver.resolve(whole, id: StableID.make("conversation-item", note.message.id.uuidString, "0-\(position)"))
         }
         let meal = MealEntry(
             id: StableID.make("conversation-entry", note.message.id.uuidString, "0"), slot: when.slot, state: .proposed,
@@ -761,7 +813,8 @@ struct ChangeReader {
 
     private func move(_ meal: Versioned<MealEntry>, to target: Target, isFuture: Bool) -> ConversationReply? {
         let current = context.calendar.localTime(of: meal.value.instant)
-        let time = target.times.min { abs($0.minutesFromMidnight - current.minutesFromMidnight) < abs($1.minutesFromMidnight - current.minutesFromMidnight) }
+        func distance(_ time: LocalTime) -> Int { abs(time.minutesFromMidnight - current.minutesFromMidnight) }
+        let time = target.times.min { distance($0) < distance($1) }
         let slot = target.slot ?? time.map { .suggested(for: $0) } ?? target.part.map { .suggested(for: $0.typicalTime) } ?? meal.value.slot
         let day = target.day ?? context.day(of: meal.value)
         let kept = slot == meal.value.slot && target.part == nil ? current : nil
@@ -777,7 +830,10 @@ struct ChangeReader {
             }
             instant = min(instant, context.now)
         }
-        guard instant != meal.value.instant || slot != meal.value.slot else { return nil }
+        guard day != context.day(of: meal.value) || slot != meal.value.slot else {
+            // "Сніданок був о 9": meals have a day and a name, and nobody sees the hour.
+            return time != nil && meal.value.state == .consumed ? .nothing(.unchanged(meal.value.displayName)) : nil
+        }
         return change(.move(meal: RecordVersion(meal), to: instant, slot: slot, precision: precision))
     }
 
@@ -914,8 +970,13 @@ struct ChangeReader {
     private func amountOnly() -> ConversationReply? {
         let stated = SpokenAmount(note), wrong = rejected
         if stated.isEmpty, saysNotYet || note.has(IntentWords.plan) { return current().flatMap { finish($0.value, of: $0) } }
+        // "Половину випив" is a drink, and it was drunk today.
+        let isDrink = note.has(IntentWords.drinkVerbs), isEvent = note.saysEaten && !isCorrection && !note.has(IntentWords.correct)
+        func fits(_ meal: MealEntry) -> Bool {
+            context.isReviewing || ((!isDrink || Self.isPoured(meal)) && (!isEvent || isRecent(meal)))
+        }
         guard !stated.isEmpty, let meal = wrong.flatMap({ wrong in current { $0.components.contains { $0.portion.entered.value == wrong } } })
-                ?? current() else { return nil }
+                ?? current(where: fits) else { return nil }
         let own = meal.value.components.filter { $0.link?.batchID == nil || meal.value.components.count == 1 }
             .filter { (note.message.answers.componentID ?? $0.id) == $0.id }
         let replacesShare = context.isReviewing || takesBack
@@ -923,8 +984,9 @@ struct ChangeReader {
         // "500 мл" is the milk and not the powder, although both wait for an amount.
         let settled = open.filter { stated.applied(to: $0, replacesShare: replacesShare)?.portion.problem == nil }
         let waiting = settled.isEmpty ? open : settled
-        let isForAll = waiting.isEmpty
-            ? stated.isShareOfAll || own.count == 1 : stated.isForEach && waiting.allSatisfy { $0.portion.problem == .missing(.amount) }
+        // "Усе" is the whole plate, and "по 150 г" is each food on it.
+        let isForAll = waiting.isEmpty ? stated.isShareOfAll || own.count == 1
+            : (stated.isForEach || stated.isShareOfAll) && waiting.allSatisfy { $0.portion.problem == .missing(.amount) }
         func applied(to components: [MealComponent]) -> MealEntry {
             var edited = meal.value
             for index in edited.components.indices where components.contains(where: { $0.id == edited.components[index].id }) {
@@ -963,8 +1025,7 @@ struct ChangeReader {
                 && !note.moments.contains { $0.ranges.contains(where: clause.range.overlaps) }
             return !isUsed(clause) && !isTime && !isGone && (
                 clause.has(IntentWords.rest) || note.reading.mentions.contains { $0.role != .context && $0.range.overlaps(clause.range) }
-                    || note.foods.contains { !$0.name.isEmpty && $0.range.overlaps(clause.range) }
-                    || note.moments.contains { $0.ranges.contains(where: clause.range.overlaps) }
+                    || note.namesFood(clause) || note.moments.contains { $0.ranges.contains(where: clause.range.overlaps) }
             )
         }.map { String(note.message.text[$0.range]) }
         return change(command(edited, of: meal), unused: unused)
@@ -1073,7 +1134,11 @@ struct ChangeReader {
 
     private func put(_ component: MealComponent, at place: Place) -> ConversationReply? {
         switch place {
-        case .meal(let meal, _): return change(.replaceComponent(meal: RecordVersion(meal), component))
+        case .meal(let meal, _):
+            // "Замість лосося був рис" at dinner time: the plan came true with rice.
+            let isDue = meal.value.state == .planned && meal.value.instant.timeIntervalSince(context.now) <= 3 * 3600
+            if isDue, !context.isReviewing, note.words.contains(where: { EatingVerbs.tense($0) == .past }) { return served(meal, with: [component]) }
+            return change(.replaceComponent(meal: RecordVersion(meal), component))
         case .batch(let batch, _):
             var edited = batch.value
             guard let index = edited.ingredients.firstIndex(where: { $0.id == component.id }) else { return nil }

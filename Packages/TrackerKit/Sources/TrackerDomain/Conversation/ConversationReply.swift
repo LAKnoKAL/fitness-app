@@ -67,6 +67,8 @@ public struct ProposedItem: Sendable, Hashable, Identifiable {
     public let origin: FoodMatch.Origin?
     public let alternatives: [FoodMatch]
     public let assumptions: Set<Assumption>
+    /// What an analysis quoted from the pictures or the note, so that it can be checked there.
+    public var evidence: [DraftProposal.Evidence] = []
 }
 
 public struct EntryProposal: Sendable, Hashable, Identifiable {
@@ -123,7 +125,10 @@ public struct ChangeProposal: Sendable, Hashable {
         let words = TextNormalizer.words(text).filter { !IntentWords.politeness.contains($0) }
         let isSame = words.contains { IntentWords.yes.contains($0) || IntentWords.same.contains($0) || IntentWords.sameOnes.contains($0) }
         let isMore = words.contains { IntentWords.no.contains($0) || IntentWords.more.contains($0) || IntentWords.other.contains($0) }
-        let known = [IntentWords.yes, IntentWords.no, IntentWords.same, IntentWords.sameOnes, IntentWords.more, IntentWords.other, IntentWords.that, IntentWords.this]
+        let known = [
+            IntentWords.yes, IntentWords.no, IntentWords.same, IntentWords.sameOnes, IntentWords.more, IntentWords.other, IntentWords.that,
+            IntentWords.this,
+        ]
         guard isSame != isMore, words.allSatisfy({ word in known.contains { $0.contains(word) } }) else { return nil }
         return answeringRepeat(asked.id, isMore: isMore)
     }

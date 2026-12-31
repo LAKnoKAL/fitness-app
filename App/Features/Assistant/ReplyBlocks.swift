@@ -20,9 +20,9 @@ struct ReplyBlock: View {
         case .entries(let reviews):
             // With several meals in one sentence each is confirmed on its own.
             ForEach(reviews) { review in
-                if review.composer.original?.value.state == .planned { Notice(.info, tr("assistant.fromPlan")) }
+                if review.composer.original?.value.state == .planned, !review.composer.savesAsPlan { Notice(.info, tr("assistant.fromPlan")) }
                 if !review.leftOut.isEmpty { LeftOutNotice(foods: review.leftOut) }
-                MealReviewBlock(review: review) { Task { await model.settle(turn, in: app) } }
+                MealReviewBlock(review: review, pictureIDs: turn.pictures.map(\.id)) { Task { await model.settle(turn, in: app) } }
             }
         case .label(let label):
             LabelBlock(review: label) {
@@ -318,7 +318,7 @@ private struct WeightBlock: View {
     private func save() async {
         let entry = WeightEntry(
             id: StableID.make("conversation-weight", operationID.uuidString), kilograms: kilograms, instant: instant,
-            zoneID: app.calendar.zoneID
+            zoneID: app.zoneID
         )
         let subject = app.display.bodyWeight(kilograms), operationID = operationID
         do {

@@ -9,6 +9,8 @@ struct ConversationNote {
 
         func has(_ set: Set<String>) -> Bool { !set.isDisjoint(with: words) }
         var hasNegation: Bool { has(IntentWords.negation) }
+        /// "З'їв 200 г", but not "було 200 г".
+        var saysEaten: Bool { words.contains(where: EatingVerbs.isEaten) }
         /// Eating, drinking or being, in any tense.
         var hasVerb: Bool { words.contains { EatingVerbs.tense($0) != nil || ConversationNote.eating.contains($0) } }
     }
@@ -22,8 +24,12 @@ struct ConversationNote {
     let foods: [NamedFood]
     /// "Банан не їв", "курку відмовили"
     let denied: [NamedFood]
+    /// Where foods are named, also when the same one is named again.
+    private let namings: [Range<String.Index>]
     /// Day of the entry that a correction is about.
     let entryDay: LocalDate?
+    /// "Половину обіду" and "обід не доїв" name the meal itself. "На обід" says when, and "пообідав" is a verb.
+    let namedMeal: MealSlot?
 
     init(_ message: ConversationMessage, in context: ConversationContext) {
         self.message = message
@@ -38,11 +44,35 @@ struct ConversationNote {
         let named = FoodListReader.read(message.text)
         let denials = Self.denials(in: clauses, message.text)
         denied = named.filter { food in !food.name.isEmpty && denials.contains { $0.overlaps(food.range) } }
+        namings = named.filter { !$0.name.isEmpty }.map(\.range)
         // "Все" and "all of it" are an amount, and no food of that name.
         let isNameless = Self.saysEverything(words)
-        foods = named.filter { food in !denials.contains { $0.overlaps(food.range) } && !(isNameless && !food.name.isEmpty) }
+        foods = Self.joined(named.filter { food in !denials.contains { $0.overlaps(food.range) } && !(isNameless && !food.name.isEmpty) })
         // "Вчорашня курка" may be yesterday's entry, but as food it is a leftover eaten today.
+        namedMeal = moments.isEmpty ? nil : zip([""] + words, words).lazy.compactMap { before, word -> MealSlot? in
+            guard !IntentWords.toward.contains(before), !EatingVerbs.contains(word) else { return nil }
+            return MomentParser.parse(word, now: context.now, calendar: context.calendar).slot
+        }.first
         entryDay = moments.compactMap(\.day).first ?? (words.contains(where: Self.isYesterdays) ? context.today.adding(days: -1) : nil)
+    }
+
+    /// "Курка 300 г і рис 200 г, залишив 50 г рису" names the rice twice, and there is one portion of it. An amount of its own
+    /// makes it another portion.
+    private static func joined(_ foods: [NamedFood]) -> [NamedFood] {
+        var found: [NamedFood] = []
+        for food in foods {
+            guard !food.name.isEmpty, food.facts.isEmpty, food.quantity?.isShare ?? true, let index = found.firstIndex(where: {
+                $0.quantity != nil && !$0.name.isEmpty && NameMatcher.score(food.name, against: $0.name) >= FoodFinder.threshold
+            }) else {
+                found.append(food)
+                continue
+            }
+            if let share = food.quantity?.fraction { found[index].quantity = found[index].quantity?.scaled(by: share) }
+            found[index].deductions += food.deductions
+            found[index].isPartOpen = found[index].isPartOpen || food.isPartOpen
+            found[index].settle()
+        }
+        return found
     }
 
     /// "Вчорашній", "yesterday's", "wczorajszy"
@@ -135,8 +165,7 @@ struct ConversationNote {
     }
 
     /// "З'їв", "had", but not "було": somebody ate this amount.
-    var saysEaten: Bool { words.contains { EatingVerbs.tense($0) == .past && !Self.being.contains($0) } }
-    private static let being: Set<String> = ["був", "була", "було", "були", "was", "were", "był", "była", "było", "były", "byla", "bylo", "byly"]
+    var saysEaten: Bool { words.contains(where: EatingVerbs.isEaten) }
 
     /// The clause that names a food, and what follows until another one is named: "риба, 200 г", "яйця, по 60 г".
     func clauses(about food: NamedFood) -> [Clause] {
@@ -152,13 +181,14 @@ struct ConversationNote {
     var shareOfEverything: (clause: Clause, share: Rational)? {
         for clause in clauses where !clause.has(IntentWords.rest) {
             let inside = reading.mentions.filter { clause.range.overlaps($0.range) }
-            if inside.count == 1, inside[0].quantity.isShare, inside[0].quantity.unit == .serving,
-               !foods.contains(where: { !$0.name.isEmpty && $0.range.overlaps(clause.range) }) {
+            if inside.count == 1, inside[0].quantity.isShare, inside[0].quantity.unit == .serving, !namesFood(clause) {
                 return (clause, inside[0].quantity.fraction)
             }
         }
         return nil
     }
+
+    func namesFood(_ clause: Clause) -> Bool { namings.contains { $0.overlaps(clause.range) } }
 
     /// The message as if these parts had not been said.
     func without(_ clauses: [Clause]) -> ConversationMessage {
@@ -215,12 +245,19 @@ struct ConversationNote {
     }
 
     var asksForSuggestion: Bool {
-        has(IntentWords.suggest) || (has(IntentWords.question) && has(IntentWords.ordering))
+        has(IntentWords.suggest) || (has(IntentWords.question) && has(IntentWords.ordering)) || (asksWhat && !isAboutPast)
     }
+
+    /// "Що на вечерю?"
+    private var asksWhat: Bool { has(IntentWords.question) && message.text.contains("?") && !slots.isEmpty && names.isEmpty }
+    private var isAboutPast: Bool { words.contains { EatingVerbs.tense($0) == .past } }
 
     /// "Скільки калорій залишилось?", "що я сьогодні їв?"
     var asksAboutTheDay: Bool {
         if has(IntentWords.budgetQuestion), has(IntentWords.budget) { return true }
+        // "Скільки я сьогодні з'їв?", "що було на вечерю?"
+        let asked = names.allSatisfy { TextNormalizer.words($0).allSatisfy(IntentWords.budgetQuestion.contains) }
+        if asksWhat || (has(IntentWords.budgetQuestion) && message.text.contains("?") && asked), isAboutPast { return true }
         return has(IntentWords.question) && (words.contains("did") || (has(IntentWords.mealVerbs) && !has(IntentWords.ordering)))
     }
 

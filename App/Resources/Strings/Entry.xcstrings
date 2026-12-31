@@ -783,6 +783,40 @@
         }
       }
     },
+    "entry.seenAmount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На фото приблизно %1$@, від %2$@ до %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About %1$@ in the photo, between %2$@ and %3$@"
+          }
+        }
+      }
+    },
+    "entry.seenAmountOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На фото приблизно %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About %@ in the photo"
+          }
+        }
+      }
+    },
     "entry.status" : {
       "extractionState" : "manual",
       "localizations" : {

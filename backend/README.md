@@ -81,24 +81,24 @@ They come from `.env` or from the environment, and the environment wins. The ser
 
 An estimate with the default model, at $0.10 per million input tokens and $0.50 per million output tokens (OpenAI's pricing page, read on 2026-12-27).
 
-OpenAI counts one patch per 32 x 32 pixels, at most 2,500 patches per picture at detail `high`, times 1.2. Instructions and schema add about 3,000 tokens to every request, or 3,400 with seven pictures. The answer lengths are assumed.
+OpenAI counts one patch per 32 x 32 pixels, at most 2,500 patches per picture at detail `high`, times 1.2. Instructions and schema add about 3,100 tokens to every request, or 3,450 with seven pictures. The answer lengths are assumed.
 
 One label photo, 1536 x 2048 pixels:
 
 ```
 picture   48 x 64 = 3,072 patches, capped at 2,500, x 1.2 = 3,000 tokens
-input     3,000 + 3,032 = 6,032 tokens x $0.10 / 1,000,000 = $0.000603
+input     3,000 + 3,129 = 6,129 tokens x $0.10 / 1,000,000 = $0.000613
 answer    800 tokens x $0.50 / 1,000,000                   = $0.000400
-total     $0.001003, a tenth of a cent
+total     $0.001013, a tenth of a cent
 ```
 
 One menu with seven phone screenshots, 1290 x 2796 pixels each:
 
 ```
 pictures  41 x 88 = 3,608 patches, capped at 2,500, x 1.2 = 3,000 tokens, x 7 = 21,000 tokens
-input     21,000 + 3,352 = 24,352 tokens x $0.10 / 1,000,000 = $0.002435
+input     21,000 + 3,449 = 24,449 tokens x $0.10 / 1,000,000 = $0.002445
 answer    40 dishes x 200 = 8,000 tokens x $0.50 / 1,000,000 = $0.004000
-total     $0.006435, about two thirds of a cent
+total     $0.006445, about two thirds of a cent
 ```
 
 Two things can move these numbers. OpenAI's picture table does not list `gpt-6-luna`, so the 2,500 and the 1.2 come from its other current models. And if the model reasons before it answers, that is billed as output on top. The app gets the real token counts and cost with every draft.

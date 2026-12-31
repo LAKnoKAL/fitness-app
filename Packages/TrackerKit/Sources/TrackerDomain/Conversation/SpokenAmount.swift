@@ -130,6 +130,9 @@ struct SpokenAmount {
             if let difference {
                 guard let changed = Self.changing(component, by: quantity, difference) else { return nil }
                 edited.setPortion(changed)
+            } else if quantity.unit == .serving, quantity.isShare || isEverything, let seen = edited.eatingOffered(quantity.fraction) {
+                // "Усе" and "половину" of what the picture shows.
+                edited = seen
             } else if isAmountKnown, quantity.unit == .serving, isShareOfAll || quantity.isShare {
                 let share = quantity.fraction
                 edited.setPortion(replacesShare || entered.unit == .batch || share == 1 ? entered.eating(share) : entered.scaled(by: share))

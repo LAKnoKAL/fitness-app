@@ -23,6 +23,7 @@ const FIELD_CONVENTIONS = `Field conventions
 - candidates: at most ${DRAFT_BOUNDS.candidates}. candidate_id is c1, c2, c3 and so on.
 - name: a short name in the user's language. The printed wording goes into the evidence.
 - observations: input_id is one of the input IDs below, or "${NOTE_ID}" for the user note. Quote a number together with its printed unit, for example "250 г" or "245 ₴". Each candidate needs at least one observation or one assumption.
+- observations of a menu dish: if the menu prints its ingredients or a description, quote up to 300 characters of that text word for word as an observation of its own, without price and weight.
 - price, currency: the printed number and an ISO 4217 code such as UAH, PLN or EUR. A number next to a currency sign is a price and never a weight.
 - portion_meaning: "consumed" only if the user note says the food was eaten, and never in menu mode.
 - consumed_fraction: from 0 to 1. Use null if portion_meaning is "consumed".

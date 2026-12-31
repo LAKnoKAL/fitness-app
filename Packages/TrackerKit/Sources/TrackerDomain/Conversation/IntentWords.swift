@@ -104,7 +104,7 @@ enum IntentWords {
     /// "Взяв сібаса на вечерю" is the fish of this lunch when lunch has one, and new food otherwise.
     static let take = set("взяв взяла взяли wziąłem wzialem wzięłam wzielam")
     /// Where food taken along goes. Never part of its name.
-    static let along = set("додому домому дому собою собі home away out go wynos domu sobą soba")
+    static let along = set("додому домому дому собою собі home away out go me wynos domu sobą soba")
     static let rest = set("решта решту решти залишок залишку rest remainder reszta resztę reszte reszty")
     static let more = set("ще another more jeszcze")
     /// Says where the food came from, and not that it was eaten.
@@ -114,6 +114,14 @@ enum IntentWords {
         """)
     static let plan = set("план плані плану заплануй заплануйте запланувати plan planned zaplanuj planie")
     static let notYet = set("ще yet jeszcze")
+    static let toEat: [String: MealSlot] = ["снідати": .breakfast, "обідати": .lunch, "вечеряти": .dinner]
+    /// "Вечеря була така, як планував"
+    static let asPlanned = set("""
+        планував планувала планували запланував запланувала запланували заплановане заплановану запланована запланований планом така такий такою \
+        planowałem planowalem planowałam planowalam planowane zaplanowane such
+        """)
+    /// Before a meal: it says when something is eaten, or where it goes.
+    static let toward = set("на до під в у for to at during na do w")
 
     // MARK: Amounts
 
@@ -205,7 +213,8 @@ enum IntentWords {
     /// Orders to the app and small talk around a food name.
     static let fillers = [
         remove, refused, bring, replace, reduce, enlarge, greater, smaller, add, suggest, correct, carry, leave, take, along, move, again, skip, more,
-        instead, unfinished, thrownAway, spoiled, plan, negation, almost, skipMark, entry, last, interjections, rest, now, made, politeness, greetings,
+        instead, unfinished, thrownAway, spoiled, plan, negation, almost, skipMark, entry, last, interjections, rest, now, made,
+        politeness, greetings, asPlanned,
     ].reduce(set("""
         порахуй порахуйте запиши запишіть запишу записую записати врахуй занеси беру замовив замовила замовили тільки лише будь ласка мені \
         сьогодні ще також потім решту залишок log count track record ordered order please only just also i my some the a an \

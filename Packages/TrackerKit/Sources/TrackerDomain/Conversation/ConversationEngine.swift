@@ -29,7 +29,15 @@ public struct ConversationEngine: Sendable {
                 return .init(label: .day(day), message: answered)
             }))
         }
-        if message.mode != .correction, note.asksToRepeat, let copy = copy(note) { return .entries([copy]) }
+        if message.mode != .correction, note.asksToRepeat {
+            if let copy = copy(note) {
+                return isPlannedAlready(copy) ? .nothing(.unchanged(copy.meal.displayName)) : .entries([copy])
+            }
+            // "Те саме, що вчора на вечерю", and nothing was logged for that dinner.
+            if note.names.allSatisfy(Self.isReference), note.has(IntentWords.same) || !note.slots.isEmpty {
+                return .nothing(.notFound(message.text.trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
+        }
         if message.mode != .log, let reply = ChangeReader(context: context, note: note).reply() { return reply }
         if message.mode == .correction || (message.mode == nil && note.has(IntentWords.correctOrder)) {
             return .nothing(note.names.first.map(ConversationReply.Reason.notFound) ?? .notUnderstood)
@@ -57,13 +65,14 @@ public struct ConversationEngine: Sendable {
     // MARK: New food
 
     private func log(_ note: ConversationNote) -> ConversationReply {
-        let named = note.foods.filter { !$0.name.isEmpty }
-        if let (clause, share) = note.shareOfEverything, named.count > 1 || (note.saysRest && !named.isEmpty) {
-            if let divided = divided(note, clause, share) { return divided }
-            if named.count > 1 { return log(ConversationNote(note.without([clause]), in: context)).eating(share) }
+        if let divided = divided(note) { return divided }
+        if note.names.count > 1, let (clause, share) = note.shareOfEverything {
+            return log(ConversationNote(note.without([clause]), in: context)).eating(share)
         }
         let foods = note.foods.filter { !$0.name.isEmpty || $0.isRest }
-        guard !foods.isEmpty else { return .nothing(note.denied.first.map { .notFound($0.name) } ?? .notUnderstood) }
+        guard !foods.isEmpty else {
+            return eatenAsPlanned(note) ?? .nothing(note.denied.first.map { .notFound($0.name) } ?? .notUnderstood)
+        }
         let groups = grouped(foods, in: note).map { (foods: $0.foods, reading: $0.moment, when: moment(of: $0.moment, in: note)) }
         if groups.count == 1 {
             if let question = whichPlan(foods, groups[0].reading, groups[0].when, note) { return question }
@@ -79,41 +88,119 @@ public struct ConversationEngine: Sendable {
                 ))
             }
             if foods.count == 1, let shared = sharedPortion(foods[0], groups[0].reading, groups[0].when, note) { return shared }
+            // "Решту рису доїм завтра", and the rest is planned already.
+            if foods.count == 1, foods[0].isRest, groups[0].when.isPlan,
+               let match = openPlans(with: [(foods[0].name, true)], on: nil, at: nil).first {
+                return moved(match.plan, groups[0].reading, groups[0].when)
+            }
+            if let known = loggedAlready(foods, groups[0].reading, groups[0].when) { return .nothing(.unchanged(known)) }
+            if let (plan, edited) = replanned(foods, groups[0].reading, groups[0].when, note) {
+                if edited == plan.value { return .nothing(.unchanged(plan.value.displayName)) }
+                return .change(ChangeProposal(command: .edit(meal: RecordVersion(plan), edited)))
+            }
         }
+        var planned: [String] = []
         let entries = groups.enumerated().compactMap { index, group -> EntryProposal? in
             // One of several meals can still be the one that was planned.
             if groups.count > 1, let match = plan(for: group.foods, group.reading, group.when, note) { return entry(match, isPlan: false) }
+            if groups.count > 1, let (plan, edited) = replanned(group.foods, group.reading, group.when, note) {
+                planned.append(plan.value.displayName)
+                return edited == plan.value ? nil : EntryProposal(meal: edited, isPlan: true, items: [], plan: plan)
+            }
             let named = group.foods.filter { !$0.name.isEmpty }
             return named.isEmpty ? nil : entry(named, group.when, note.message, index: index)
         }
-        guard !entries.isEmpty else { return .nothing(.notUnderstood) }
+        guard !entries.isEmpty else { return .nothing(planned.first.map { .unchanged($0) } ?? .notUnderstood) }
         return withLiquid(entries, note)
     }
 
-    /// "Протеїн 40 г і молоко 500 мл, половину випив, решту доп'ю завтра": food that is new and divided at once. Both parts
-    /// together are never more than the whole.
-    private func divided(_ note: ConversationNote, _ clause: ConversationNote.Clause, _ share: Rational) -> ConversationReply? {
-        guard let rest = note.clauses.first(where: { $0.has(IntentWords.rest) }), let later = note.moments.last(where: { reading in
-            reading.ranges.contains(where: rest.range.overlaps) && moment(of: reading, in: note).isPlan
-        }), case .entries(let entries) = log(ConversationNote(note.without([clause, rest]), in: context)), entries.count == 1, !entries[0].isPlan
-        else { return nil }
-        var plan = entries[0]
+    /// New food of which a part is kept: "курка 300 г, половину залишив на вечерю", "купив курку 500 г, з'їв 200 г, решту на
+    /// завтра". Both parts together are never more than the whole.
+    func divided(_ note: ConversationNote) -> ConversationReply? {
+        func stated(_ clause: ConversationNote.Clause) -> EnteredQuantity? {
+            note.reading.mentions.first { clause.range.overlaps($0.range) }?.quantity
+        }
+        guard let kept = note.clauses.last(where: { $0.has(IntentWords.rest) || $0.has(IntentWords.leave) || $0.has(IntentWords.carry) }),
+              let later = note.moments.last(where: { reading in
+                  reading.ranges.contains(where: kept.range.overlaps) && moment(of: reading, in: note).isPlan
+              }) else { return nil }
+        // "З'їв 200 г" and "половину випив" say how much of it was eaten.
+        let eaten = note.clauses.first { clause in
+            clause.range != kept.range && !note.namesFood(clause) && stated(clause).map { $0.isShare || clause.saysEaten } ?? false
+        }
+        // "Курка 300 г, залишив на вечерю" keeps all of it.
+        guard kept.has(IntentWords.rest) || eaten != nil || stated(kept) != nil else { return nil }
+        let whole = log(ConversationNote(note.without([eaten, kept].compactMap(\.self)), in: context))
+        if case .question(let question) = whole {
+            return .question(ConversationQuestion(topic: question.topic, options: question.options.map { option in
+                var message = option.message
+                message.text = note.message.text
+                return .init(label: option.label, message: message)
+            }))
+        }
+        guard case .entries(let entries) = whole, entries.count == 1, !entries[0].isPlan else { return nil }
+        var now = entries[0]
+        let named = FoodListReader.read(String(note.message.text[kept.range])).first { !$0.name.isEmpty }.map { FoodRelation($0.name) }
+        var shared = now.meal.components.indices.filter { index in
+            named.map { $0.fit(now.meal.components[index]) >= FoodFinder.threshold } ?? true
+        }
+        // A share holds for the whole plate, a weight for the food that was named last.
+        if let part = stated(kept) ?? eaten.flatMap(stated), !part.isShare { shared = shared.suffix(1) }
+        var rest: [MealComponent] = []
+        for index in shared {
+            let component = now.meal.components[index]
+            let whole = component.portion.problem == .missing(.amount) ? nil : component.portion.entered
+            let parts = Self.parts(of: whole, eaten: eaten.flatMap(stated), kept: stated(kept))
+            func part(_ quantity: EnteredQuantity?, id: UUID) -> MealComponent {
+                let food = component.food, evidence = component.portion.evidence
+                return MealComponent(
+                    id: id, food: food, portion: quantity.map { Portion($0, evidence: evidence, for: food) } ?? .unknown(for: food),
+                    link: component.link, assumptions: component.assumptions
+                )
+            }
+            now.meal.components[index] = part(parts.eaten, id: component.id)
+            rest.append(part(parts.kept, id: StableID.make("conversation-item", component.id.uuidString, "rest")))
+        }
+        guard !rest.isEmpty else { return nil }
+        now.possibleRepeats = repeats(in: now.meal)
+        return .entries([now, self.kept(rest, of: now, for: later, in: note)])
+    }
+
+    /// What was eaten and what is kept. `nil` is asked for in the review.
+    private static func parts(
+        of whole: EnteredQuantity?, eaten: EnteredQuantity?, kept: EnteredQuantity?
+    ) -> (eaten: EnteredQuantity?, kept: EnteredQuantity?) {
+        guard let part = kept ?? eaten else {
+            // "Половину піци з'їв, решту на завтра" and "рис 200 г, решту доїм завтра"
+            return (whole, whole.flatMap { $0.fraction < 1 ? $0.eating(1 - $0.fraction) : nil })
+        }
+        let taken: EnteredQuantity?, left: EnteredQuantity?
+        if part.isShare {
+            (taken, left) = (whole?.scaled(by: part.fraction), whole?.scaled(by: 1 - part.fraction))
+        } else {
+            taken = part
+            // "Зварив суп 2 л, з'їв 300 г": how much two litres weigh is not known.
+            left = whole.flatMap { whole in
+                let rest = whole.value * whole.fraction - part.value * part.fraction
+                return whole.unit == part.unit && rest.isPositive ? EnteredQuantity(rest, whole.unit) : nil
+            }
+        }
+        return kept == nil ? (taken, left) : (left, taken)
+    }
+
+    private func kept(
+        _ rest: [MealComponent], of entry: EntryProposal, for later: MomentReading, in note: ConversationNote
+    ) -> EntryProposal {
+        var plan = entry
         let when = moment(of: later, in: note)
         plan.meal.id = StableID.make("conversation-entry", note.message.id.uuidString, "rest")
         if later.slot != nil || later.dayPart != nil || later.time != nil { plan.meal.slot = when.slot }
         plan.meal.instant = later.time != nil
             ? when.instant : plan.meal.slot.instant(on: context.day(of: when), isPlan: true, now: context.now, in: context.calendar)
         plan.meal.timePrecision = later.time != nil ? .exact : .mealSlot
-        plan.meal.components = plan.meal.components.map { component in
-            MealComponent(
-                id: StableID.make("conversation-item", component.id.uuidString, "rest"), food: component.food, portion: component.portion,
-                link: component.link, assumptions: component.assumptions
-            )
-        }
+        plan.meal.components = rest
         (plan.isPlan, plan.items, plan.possibleRepeats) = (true, [], [])
-        guard case .entries(let eaten) = ConversationReply.entries([entries[0]]).eating(share),
-              case .entries(let planned) = ConversationReply.entries([plan]).eating(1 - share) else { return nil }
-        return .entries(eaten + planned)
+        return plan
     }
 
     /// "Вівсянка на сніданок, а на вечерю сібас" is two entries.
@@ -180,10 +267,15 @@ public struct ConversationEngine: Sendable {
     // MARK: "Те саме, що вчора на вечерю"
 
     /// The named meal again, for now. With a food in the message only that food is copied.
+    /// "Те саме", "to samo co": words that point at an entry and name no food.
+    private static func isReference(_ name: String) -> Bool {
+        let words = [IntentWords.same, IntentWords.that, IntentWords.question, ["як", "like", "jak", "for"]]
+        return TextNormalizer.words(name).allSatisfy { word in words.contains { $0.contains(word) } }
+    }
+
     private func copy(_ note: ConversationNote) -> EntryProposal? {
-        let filler = [IntentWords.same, IntentWords.that, IntentWords.question, ["як", "like", "jak", "for"]]
         let slot = note.slots.first
-        let name = note.names.first { name in !TextNormalizer.words(name).allSatisfy { word in filler.contains { $0.contains(word) } } }
+        let name = note.names.first { !Self.isReference($0) }
         let source = context.meals.map(\.value).first { meal in
             meal.state == .consumed && !meal.components.isEmpty
                 && (slot.map { meal.slot == $0 } ?? true) && (note.entryDay.map { context.day(of: meal) == $0 } ?? true)
@@ -340,7 +432,7 @@ public struct ConversationEngine: Sendable {
         var components: [MealComponent] = [], leftOut: [MealComponent] = []
         for component in match.plan.value.components {
             if let index = match.matched[component.id] {
-                components.append(match.isWhole ? component : eaten(foods[index], of: component, note))
+                components.append(match.whole.contains(index) ? component : eaten(foods[index], of: component, note))
             } else if isDrink, Self.isLiquid(component) {
                 components.append(component)
             } else {
@@ -354,6 +446,59 @@ public struct ConversationEngine: Sendable {
             ).component
         }
         return fulfilled(match.plan, components, added: added, leftOut: leftOut, isNamed ? when : nil)
+    }
+
+    /// "Повечеряв" and "усе за планом" name no food, and mean what was planned.
+    private func eatenAsPlanned(_ note: ConversationNote) -> ConversationReply? {
+        let saysPlanned = note.has(IntentWords.asPlanned), isPast = note.tense(of: note.moments.first) == .past
+        guard note.denied.isEmpty, note.slots.count == 1 || (note.slots.isEmpty && saysPlanned),
+              isPast || (saysPlanned && note.has(IntentWords.everything)) else { return nil }
+        let when = moment(of: note.moments.first, in: note), slot = note.slots.first
+        let plan = context.meals.first { meal in
+            // Without a name it is the meal whose time has come.
+            let isMeant = slot.map { $0 == meal.value.slot } ?? (meal.value.instant.timeIntervalSince(context.now) <= 3 * 3600)
+            return meal.value.state == .planned && !meal.value.components.isEmpty && isMeant && context.day(of: meal.value) == context.day(of: when)
+        }
+        guard !when.isPlan, let plan else { return nil }
+        return .change(ChangeProposal(command: confirming(plan, plan.value.components, nil)))
+    }
+
+    /// "На вечерю лосось", and that dinner is planned already: the plan takes the new amounts and foods, and no second one is made.
+    private func replanned(
+        _ foods: [NamedFood], _ reading: MomentReading?, _ when: Moment, _ note: ConversationNote
+    ) -> (plan: Versioned<MealEntry>, edited: MealEntry)? {
+        guard when.isPlan else { return nil }
+        let isNamed = reading.map { $0.slot != nil || $0.dayPart != nil || $0.time != nil } ?? false
+        let matches = openPlans(with: foods.map { ($0.name, $0.isRest) }, on: context.day(of: when), at: isNamed ? when.slot : nil)
+        guard let match = matches.first(where: { !isNamed || $0.plan.value.slot == when.slot }) else { return nil }
+        let resolver = ItemResolver(context: context)
+        var edited = match.plan.value
+        edited.components = edited.components.map { component in
+            match.matched[component.id].map { match.whole.contains($0) ? component : eaten(foods[$0], of: component, note) } ?? component
+        } + match.extra.filter { !foods[$0].name.isEmpty }.map { index in
+            resolver.resolve(foods[index], id: StableID.make("conversation-item", note.message.id.uuidString, "plan-\(index)")).component
+        }
+        return (match.plan, edited)
+    }
+
+    /// "На обід була гречка з куркою", and today's lunch is called just that.
+    private func loggedAlready(_ foods: [NamedFood], _ reading: MomentReading?, _ when: Moment) -> String? {
+        guard foods.count == 1, foods[0].quantity == nil, !foods[0].isRest, !when.isPlan, reading?.slot != nil else { return nil }
+        return context.meals.first { meal in
+            meal.value.state == .consumed && meal.value.slot == when.slot && context.day(of: meal.value) == context.day(of: when)
+                && NameMatcher.score(foods[0].name, against: meal.value.title ?? "") >= FoodFinder.threshold
+        }?.value.displayName
+    }
+
+    /// "Повтори вчорашню вечерю", when the same dinner is planned.
+    private func isPlannedAlready(_ entry: EntryProposal) -> Bool {
+        func content(_ meal: MealEntry) -> Set<String> {
+            Set(meal.components.map { $0.food.name + " " + ($0.portion.resolved?.amount.canonicalText ?? "") })
+        }
+        return entry.isPlan && context.meals.contains { meal in
+            meal.value.state == .planned && meal.value.slot == entry.meal.slot && context.day(of: meal.value) == context.day(of: entry.meal)
+                && content(meal.value) == content(entry.meal)
+        }
     }
 
     /// Plans that fit what was eaten equally well.
@@ -429,8 +574,8 @@ public struct ConversationEngine: Sendable {
         /// Index of the food for each part of the plan.
         let matched: [UUID: Int]
         let extra: [Int]
-        /// The plan itself was named, so a stated amount cannot belong to one of its parts.
-        let isWhole: Bool
+        /// Foods that name the plan itself, so a stated amount cannot belong to one of its parts.
+        let whole: Set<Int>
     }
 
     /// The open plans with most of these foods, more than one when they fit equally well. Without a day they are of today or
@@ -447,7 +592,7 @@ public struct ConversationEngine: Sendable {
         for plan in plans {
             // "Риба" and nothing more is the planned sea bass when it is eaten at that meal. At another one it may be any fish.
             let isSameMeal = slot == nil || slot == plan.value.slot
-            var matched: [UUID: Int] = [:], extra: [Int] = []
+            var matched: [UUID: Int] = [:], extra: [Int] = [], whole: Set<Int> = []
             for (index, food) in foods.enumerated() {
                 func fit(_ component: MealComponent) -> Double {
                     let isSameKind = isSameMeal && NameMatcher.keywords(food.name).count == 1
@@ -459,19 +604,15 @@ public struct ConversationEngine: Sendable {
                     matched[component.id] = index
                 } else if food.isRest, plan.value.components.count == 1 {
                     matched[plan.value.components[0].id] = index
+                } else if matched.isEmpty, NameMatcher.score(food.name, against: plan.value.title ?? "") >= FoodFinder.threshold {
+                    // "Лосось з картоплею" is what the plan is called.
+                    for component in plan.value.components { matched[component.id] = index }
+                    if plan.value.components.count > 1 { whole.insert(index) }
                 } else {
                     extra.append(index)
                 }
             }
-            if !matched.isEmpty { found.append(PlanMatch(plan: plan, matched: matched, extra: extra, isWhole: false)) }
-        }
-        if found.isEmpty, foods.count == 1 {
-            found = plans.filter { NameMatcher.score(foods[0].name, against: $0.value.title ?? "") >= FoodFinder.threshold }.map { whole in
-                let parts = whole.value.components
-                return PlanMatch(
-                    plan: whole, matched: Dictionary(uniqueKeysWithValues: parts.map { ($0.id, 0) }), extra: [], isWhole: parts.count > 1
-                )
-            }
+            if !matched.isEmpty { found.append(PlanMatch(plan: plan, matched: matched, extra: extra, whole: whole)) }
         }
         func rank(_ match: PlanMatch) -> Int { match.matched.count * 2 + (match.plan.value.slot == slot ? 1 : 0) }
         let best = found.map(rank).max()
@@ -561,12 +702,21 @@ public struct ConversationEngine: Sendable {
         guard when.isPlan else {
             return .change(ChangeProposal(command: confirming(plan, edited.components, isNamed || reading?.day != nil ? when : nil)))
         }
-        if isNamed { edited.slot = when.slot }
+        return moved(plan, reading, when, components: edited.components)
+    }
+
+    /// The plan at another time, with a part of its food when only that was meant.
+    func moved(
+        _ plan: Versioned<MealEntry>, _ reading: MomentReading?, _ when: Moment, components: [MealComponent]? = nil
+    ) -> ConversationReply {
+        var edited = plan.value
+        if let components { edited.components = components }
+        if let reading, reading.slot != nil || reading.dayPart != nil || reading.time != nil { edited.slot = when.slot }
         edited.instant = reading?.time != nil
             ? when.instant : edited.slot.instant(on: context.day(of: when), isPlan: true, now: context.now, in: context.calendar)
         edited.timePrecision = reading?.time != nil ? .exact : .mealSlot
         guard context.day(of: edited) != context.day(of: plan.value) || edited.slot != plan.value.slot || reading?.time != nil
-                || edited.components != plan.value.components else { return .nothing(.unchanged(batch.name)) }
+                || edited.components != plan.value.components else { return .nothing(.unchanged(plan.value.displayName)) }
         return .change(ChangeProposal(command: edited.components == plan.value.components
             ? .move(meal: RecordVersion(plan), to: edited.instant, slot: edited.slot, precision: edited.timePrecision)
             : .edit(meal: RecordVersion(plan), edited)))

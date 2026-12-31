@@ -97,9 +97,22 @@ extension ConversationContext {
             component.setFood(best.food)
             component.link = best.link
         }
+        // The person pays to learn how much is on the plate. What a pack holds is a fact about the pack, and is known as such.
+        if component.portion.problem == .missing(.amount), let offer = proposal.offer, offer.meaning != .packageNet {
+            component = component.offering(offer.quantity, evidence: offer.evidence)
+        }
+        // A cooked dish nobody saved gets its usual ingredients. What is in a pack stands on the pack.
+        if matches.isEmpty, component.food.nutrients.isEmpty, component.food.packaging == .none {
+            let seen = component.portion.offer.flatMap { Portion($0, for: component.food).resolved } ?? component.portion.resolved
+            let amount = seen.map { Measure($0.amount, component.food.basis.unit) }
+            if let dish = DishEstimator(language: language).food(named: proposal.food.name, amount: amount, id: component.id) {
+                component.setFood(dish.food)
+                component.assumptions += dish.assumptions
+            }
+        }
         return ServedFood.Item(component: component, item: ProposedItem(
             id: component.id, phrase: proposal.food.name, origin: matches.first?.origin, alternatives: Array(matches.dropFirst()),
-            assumptions: matches.first?.origin == .reference ? [.genericFood] : []
+            assumptions: matches.first?.origin == .reference ? [.genericFood] : [], evidence: proposal.evidence
         ), isPlanned: proposal.intent == .planned)
     }
 }
@@ -134,7 +147,8 @@ private struct ServedFood {
         let named = moment { !$0.isPlan }
         if let match = engine.openPlans(with: foods.map { ($0.name, false) }, on: named.map(context.day(of:)), at: named?.slot).first {
             let components = match.plan.value.components.compactMap { planned in
-                match.matched[planned.id].map { Self.fulfilled(planned, foods[$0].component) }
+                // The weight of the whole plate says nothing about one food on it.
+                match.matched[planned.id].map { match.whole.contains($0) ? planned : Self.fulfilled(planned, foods[$0].component) }
             }
             let extra = match.extra.map { foods[$0] }
             return engine.entry(
@@ -181,11 +195,14 @@ private struct ServedFood {
     private static func fulfilled(_ planned: MealComponent, _ seen: MealComponent) -> MealComponent {
         var eaten = planned
         if planned.food.nutrients.isEmpty { eaten.setFood(seen.food) }
-        guard let amount = seen.portion.resolved else { return eaten }
+        let offer = seen.portion.offer
+        guard let amount = offer.map({ Portion($0, for: seen.food).resolved }) ?? seen.portion.resolved else { return eaten }
         if let known = planned.portion.resolved?.amount, seen.portion.evidence.source == .visualEstimate {
             guard planned.food.basis.unit == seen.food.basis.unit, let low = amount.low, let high = amount.high, known < low || known > high
             else { return eaten }
         }
+        // The plate shows another amount than the plan, and nobody said how much of it was eaten.
+        if let offer { return eaten.offering(offer, evidence: seen.portion.evidence) }
         eaten.setPortion(seen.portion.entered, evidence: seen.portion.evidence)
         return eaten
     }
@@ -244,7 +261,8 @@ private struct ServedFood {
     /// The product in the picture with the amount that was stated. Without one the entry keeps its own.
     private static func corrected(_ known: MealComponent, by food: MealComponent) -> MealComponent {
         var copy = known
-        if !food.food.nutrients.isEmpty {
+        // An estimate from a photo is no better than what the entry says.
+        if !food.food.nutrients.isEmpty, food.food.source.kind != .estimate || known.food.nutrients.isEmpty {
             copy.setFood(food.food)
             copy.link = food.link
         }
@@ -265,10 +283,12 @@ extension MenuDish {
             return MenuPortion([quantity.value], quantity.unit)
         }
         let facts = proposal.food.originalFacts
-        let read = DairyReader.read(name: proposal.food.name, details: nil)
+        let printed = Self.description(in: proposal.evidence, of: proposal.food.name)
+        // "Новинка, хіт продажу" is no list of ingredients without dairy.
+        let read = DairyReader.read(name: proposal.food.name, details: printed.isList ? printed.text : nil)
         let price = proposal.price.flatMap { price in MenuCurrency(printed: price.currency).map { MenuPrice(price.amount, $0) } }
         self.init(
-            name: proposal.food.name, portion: size, price: price,
+            name: proposal.food.name, details: printed.text, portion: size, price: price,
             nutrition: facts.isEmpty ? nil : MenuNutrition(facts: facts, basis: proposal.food.basis),
             availability: proposal.intent == .soldOut ? .soldOut : .available,
             // The more careful of the two readings counts.
@@ -277,6 +297,26 @@ extension MenuDish {
             unclearNumbers: price == nil ? proposal.price.map { [$0.amount] } ?? [] : [],
             evidence: proposal.evidence.map { MenuEvidence(imageID: $0.inputID, text: $0.text) }
         )
+    }
+
+    /// What the menu prints about a dish besides its name, weight and price. Nuts may be named there and nowhere else, so
+    /// nothing that could be an ingredient is left out.
+    private static func description(in evidence: [DraftProposal.Evidence], of name: String) -> (text: String?, isList: Bool) {
+        let known = Set(TextNormalizer.words(name))
+        var lines: [String] = [], isList = false
+        for quote in evidence.map(\.text) {
+            let amount = /\d+(?:[.,]\d+)?\s*(?:кг|гр|г|мл|л|kg|g|ml|l|грн|uah|zł|pln)?(?!\p{L})/.ignoresCase()
+            let words = TextNormalizer.words(quote.replacing(amount, with: "")).filter { !known.contains($0) }
+            guard !words.isEmpty else { continue }
+            lines.append(quote)
+            isList = isList || DishLexicon.terms.matches(in: words).contains { term in
+                switch term.value {
+                case .food, .recipe: true
+                default: false
+                }
+            }
+        }
+        return (lines.isEmpty ? nil : lines.joined(separator: ". "), isList)
     }
 }
 

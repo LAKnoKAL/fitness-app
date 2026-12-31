@@ -22,6 +22,8 @@ struct NamedFood: Sendable, Hashable {
     var deductions: [PortionDeduction] = []
     /// "Не доїв": less than `quantity` was eaten, and nobody said how much.
     var isPartOpen = false
+    /// "Третину піци 600 г": a weight was said, and it may be that of the whole or of the part.
+    var hasUnclearWeight = false
     var packageNet: EnteredQuantity?
     var piecesPerPackage: Rational?
     var servingsPerPackage: Rational?
@@ -85,7 +87,9 @@ extension NamedFood {
         case .unclear where mention.quantity.isWeighed && isCounted:
             weigh(mention.quantity)
             isTotalAssumed = true
-        case .unclear, .context: return
+        case .unclear, .context:
+            hasUnclearWeight = hasUnclearWeight || (mention.role == .unclear && mention.quantity.isWeighed)
+            return
         }
         isApproximate = isApproximate || mention.isApproximate
     }
@@ -204,6 +208,11 @@ extension NamedFood {
         }
         if quantity == nil, !deductions.isEmpty, !facts.isEmpty { quantity = EnteredQuantity(1, .serving) }
         guard let served = quantity else { return }
+        // "Десь 200 г": limits without a distance between them mark an estimate, wherever the amount goes.
+        if isApproximate, served.low == nil {
+            quantity?.low = served.value
+            quantity?.high = served.value
+        }
         for index in deductions.indices {
             var part = deductions[index].quantity
             if part.isShare || (part.unit == .serving && part.value == 1) {

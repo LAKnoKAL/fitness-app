@@ -188,6 +188,23 @@
         }
       }
     },
+    "assistant.ateAllSeen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З’їдено все, що на фото"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I ate everything in the photo"
+          }
+        }
+      }
+    },
     "assistant.batchFinished" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -432,13 +449,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Змінити час або склад"
+            "value" : "Змінити їжу або прийом"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change time or foods"
+            "value" : "Change foods or meal"
           }
         }
       }
@@ -1306,6 +1323,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The whole drink"
+          }
+        }
+      }
+    },
+    "assistant.seenInNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З вашої примітки: «%@»"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From your note: “%@”"
+          }
+        }
+      }
+    },
+    "assistant.seenInPhoto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На фото: «%@»"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the photo: “%@”"
+          }
+        }
+      }
+    },
+    "assistant.seenInPicture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото %1$lld: «%2$@»"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo %1$lld: “%2$@”"
           }
         }
       }

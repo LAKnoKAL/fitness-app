@@ -22,8 +22,10 @@ struct ItemResolver {
             if named.isUnitAssumed { assumptions.insert(.unit) }
             if named.isTotalAssumed { assumptions.insert(.total) }
             let isInterpreted = named.isUnitAssumed || named.isTotalAssumed || named.isApproximate
+            // Ten dumplings are not ten portions.
+            let units = dish != nil && quantity.unit == .piece && !quantity.isShare ? [] : named.alternativeUnits
             portion = Portion(
-                Self.fit(quantity, named.alternativeUnits, to: food), deductions: named.deductions,
+                Self.fit(quantity, units, to: food), deductions: named.deductions,
                 evidence: QuantityEvidence(.user, note: isInterpreted ? named.words : nil), for: food
             )
         } else if let usual = best?.usualQuantity {
@@ -38,8 +40,9 @@ struct ItemResolver {
         var alternatives = best == nil ? finder.matches(named.name) : Array(matches.dropFirst())
         if best == nil, alternatives.isEmpty { alternatives = finder.similar(to: named.name) }
         let stored = assumptions.map(\.rawValue) + (named.isApproximate && portion.problem != .missing(.amount) ? [Self.approximate] : [])
-        // An ordinary portion is only taken for granted when somebody spoke of portions.
-        let ofDish = (dish?.assumptions ?? []).filter { $0 != DishAssumption.typicalPortion.rawValue || named.quantity?.unit == .serving }
+        // An ordinary portion is only taken for granted when the amount is a portion or a part of one.
+        let isOrdinary = portion.resolved != nil && portion.entered.unit == .serving
+        let ofDish = (dish?.assumptions ?? []).filter { $0 != DishAssumption.typicalPortion.rawValue || isOrdinary }
         return (
             MealComponent(id: id, food: food, portion: portion, link: best?.link, assumptions: stored.sorted() + ofDish),
             ProposedItem(
@@ -79,8 +82,11 @@ struct ItemResolver {
     /// the pack a part was eaten of.
     private func estimated(_ named: NamedFood, id: UUID) -> (food: FoodSnapshot, assumptions: [String])? {
         let weighed = [named.quantity, named.packageNet].compactMap(\.self).first { $0.unit == .gram || $0.unit == .milliliter }
-        return DishEstimator(language: context.language)
+        var dish = DishEstimator(language: context.language)
             .food(named: Self.title(named), amount: weighed.map { Measure($0.value * $0.fraction, $0.unit) }, id: id)
+        // An ordinary portion does not take the place of a weight that was said.
+        if named.hasUnclearWeight { dish?.food.packaging.servingSize = nil }
+        return dish
     }
 
     /// A food known only from the message: its name and perhaps its values.
