@@ -426,6 +426,54 @@ import Testing
         #expect(try bench.planner.refresh() == nil)
     }
 
+    // MARK: A newer version from another phone
+
+    /// Planned here on the 10th, changed on the other phone on the 20th at noon, imported here later. What the new version
+    /// no longer asks for may not go on ringing next to what it brings.
+    private func imported(
+        on iso: String = "2026-12-21", startingTomorrow: Bool = false, _ change: (PillBench, inout SchedulePlan) -> Void
+    ) throws -> PillBench {
+        let other = PillBench("2026-12-10", "06:00"), bench = PillBench("2026-12-10", "06:00")
+        let scheduleID = try other.schedule(other.plan(["08:00"]), for: try other.product())
+        _ = try bench.importEverything(from: other)
+        try bench.refresh()
+        other.go("2026-12-20", "12:00")
+        try other.refresh()
+        var plan = try other.currentPlan(scheduleID)
+        change(other, &plan)
+        try other.apply(try other.editor.editSchedule(scheduleID, to: plan, startingTomorrow: startingTomorrow).transaction)
+        bench.go(iso, "09:00")
+        try bench.refresh()
+        _ = try bench.importEverything(from: other)
+        try bench.refresh()
+        #expect(try bench.planner.refresh() == nil)
+        return bench
+    }
+
+    @Test func anImportedVersionEndsTheDosesItNoLongerAsksFor() throws {
+        let evening = try imported { $1.slots = [slot($0, "19:00")] }
+        #expect(try evening.times("2026-12-20") == ["08:00", "19:00"])
+        for iso in ["2026-12-21", "2026-12-22", "2027-01-20"] { #expect(try evening.times(iso) == ["19:00"], "\(iso)") }
+        #expect(try evening.reminders.plan().requests.prefix(2).map(\.fireDate) == [at("2026-12-21", "19:00"), at("2026-12-22", "19:00")])
+
+        let threeDays = try imported { $1.recurrence = .weekdays([.monday, .wednesday, .friday]) }
+        #expect(try threeDays.times("2026-12-21") == ["08:00"] && threeDays.times("2026-12-22") == [] && threeDays.times("2026-12-23") == ["08:00"])
+
+        let course = try imported { $1.lastDay = day("2026-12-24") }
+        #expect(try course.times("2026-12-24") == ["08:00"] && course.times("2026-12-25") == [])
+
+        // The new version took over at midnight, so the 21st is all its own.
+        let tomorrow = try imported(startingTomorrow: true) { $1.slots = [slot($0, "19:00")] }
+        #expect(try tomorrow.times("2026-12-20") == ["08:00"] && tomorrow.times("2026-12-21") == ["19:00"])
+    }
+
+    /// A week passed before the import. The old version was over all that time, so its doses were not missed.
+    @Test func dosesOfAVersionThatWasOverAreNotMissed() throws {
+        let bench = try imported(on: "2026-12-28") { $1.slots = [slot($0, "19:00")] }
+        #expect(try bench.times("2026-12-22") == ["19:00"] && bench.times("2026-12-28") == ["19:00"])
+        #expect(try bench.adherence("2026-12-21", "2026-12-28").combined == AdherenceCounts(unlogged: 7))
+    }
+
     /// "Add schedule" was undone here by mistake, and the backup from before brings it back. Its alerts have to come back too.
     @Test func aScheduleFromABackupIsPlannedAgain() throws {
         let bench = PillBench("2026-12-21", "06:00"), backup = PillBench("2026-12-21", "06:00")

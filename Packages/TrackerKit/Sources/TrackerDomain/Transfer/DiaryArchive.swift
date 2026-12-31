@@ -65,9 +65,17 @@ public struct DiaryArchive: Sendable, Equatable {
     /// Always empty for an archive made from the diary.
     public let problems: [ArchiveProblem]
 
-    /// Records the way a person counts them: a recorded dose and the plan it answers are one.
+    /// Records the way a person counts them: a recorded dose and the plan it answers are one, and so are all versions of a
+    /// schedule.
     public var entries: [RecordEnvelope] {
-        records.filter { $0.key.kind != .occurrence || $0.index.status != Occurrence.answeredStatus }
+        var schedules: Set<Set<UUID>> = []
+        return records.filter { record in
+            switch record.key.kind {
+            case .occurrence: record.index.status != Occurrence.answeredStatus
+            case .schedule: schedules.insert(record.index.links).inserted
+            default: true
+            }
+        }
     }
 
     /// Collects the chosen sections. Nothing is written and nothing leaves the phone.

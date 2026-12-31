@@ -208,6 +208,12 @@ import Testing
         if let imported {
             try second.refresh()
             broughtDoses = try active().subtracting(before).count
+            // From the day after tomorrow on even an edit that waited is in force, and only its doses may be open.
+            let running = ScheduleRevision.latest(in: try second.engine.fetch(ScheduleRevision.self).map(\.value))
+            let soon = second.calendar.localDate(of: second.clock.now).adding(days: 1)
+            #expect(try active().filter { $0.isOpen && $0.slot.date > soon }.allSatisfy {
+                running[$0.slot.scheduleID]?.plan.slot($0.slot.slotID, on: $0.slot.date) != nil
+            }, "Doses nobody asks for, seed \(seed)")
             try second.engine.undo(imported)
             for operation in try second.engine.planningToTakeBack() { try second.engine.undo(operation) }
         }

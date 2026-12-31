@@ -141,14 +141,24 @@ public struct OccurrencePlanner {
     ) throws -> OccurrenceChanges {
         let windows = isInUse ? ScheduleWindow.windows(of: revisions) : []
         let versions = Dictionary(revisions.map { ($0.revision, $0.plan) }, uniquingKeysWith: { first, _ in first })
-        // The version that planned it was undone. Such a dose holds no slot and is closed, also when it is due.
-        func isLeftBehind(_ occurrence: Occurrence) -> Bool { occurrence.isOpen && versions[occurrence.revision] == nil }
+        // The version that planned it was undone, or was over before the day of the dose. The second happens when a newer
+        // version comes with an import, after this phone had planned weeks ahead with the old one. Such a dose holds no slot
+        // and is closed, also when it is due.
+        func isLeftBehind(_ occurrence: Occurrence) -> Bool {
+            guard occurrence.isOpen else { return false }
+            guard versions[occurrence.revision] != nil else { return true }
+            guard let next = windows.first(where: { $0.revision.revision > occurrence.revision }) else { return false }
+            // A version that starts at midnight leaves the day before it alone.
+            let lastDay = ReportingCalendar(zoneID: occurrence.zoneID).localDate(of: next.start.addingTimeInterval(-1))
+            return occurrence.slot.date > lastDay
+        }
 
         var stored = recent
         var start: LocalDate? = recentStart(now)
         // Versions that ended earlier were planned to their end. One that ends right now may have fallen behind.
         let running = windows.filter { $0.end.map { $0 >= now } ?? true }
-        if try recent.contains(where: { isLeftBehind($0.value) })
+        // Doses left behind can go back further than the last days. An edit made here closes its own and leaves none.
+        if try recent.contains(where: { isLeftBehind($0.value) && (!isRequested || versions[$0.value.revision] == nil) })
             || running.contains(where: { try hasGap(in: $0, before: recentStart(now), revisions: revisions) }) {
             stored = try reader.fetch(Occurrence.self, RecordQuery(linkedTo: scheduleID))
             start = nil
@@ -208,7 +218,7 @@ public struct OccurrencePlanner {
             // It was answered early when the schedule changed, and the answer has been taken back since. Or the hour of
             // its part of the day has moved to one that is over today. Nobody was told that this dose goes, so it stays.
             let isUnannounced = !isRequested && isRunning
-            if isAskedFor, isPlanned || isUnannounced, claims[slot, default: item.id] == item.id { continue }
+            if isAskedFor, !isLeftBehind, isPlanned || isUnannounced, claims[slot, default: item.id] == item.id { continue }
             let isReplaced = windows.contains {
                 ($0.revision.revision > item.value.revision || isLeftBehind) && $0.contains(item.value.instant)
             }

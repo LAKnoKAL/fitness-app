@@ -65,7 +65,9 @@ struct ImportRivals {
         try medication.occurrences(with: record)
     }
 
-    func isMissed(_ record: RecordEnvelope) -> Bool { medication.isMissed(record) }
+    func isAskedAbout(_ record: RecordEnvelope) -> Bool { medication.isAskedAbout(record) }
+
+    func companions(of record: RecordEnvelope) -> [RecordEnvelope] { medication.companions(of: record) }
 
     func needs(of record: RecordEnvelope) -> Set<RecordKey> { medication.needs(of: record) }
 

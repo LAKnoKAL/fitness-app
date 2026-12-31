@@ -67,8 +67,8 @@ public struct ImportPreview: Sendable, Equatable {
         case remove(Versioned<DoseEvent>)
     }
 
-    /// In file order. Of the planned doses only the missed ones are listed. The others follow the dose or the
-    /// schedule they belong to.
+    /// In file order. All versions of a schedule are one item. Of the planned doses only the missed ones are listed, the
+    /// others follow the dose or the schedule they belong to.
     public let items: [Item]
     public let problems: [ArchiveProblem]
     private let batches: BatchAccounts
@@ -88,7 +88,7 @@ public struct ImportPreview: Sendable, Equatable {
         zone = try ImportedZone(for: archive, against: engine, calendar: calendar)
         var rivals = try ImportRivals(for: archive, stored: stored, batches: batches, calendar: calendar)
         let food = Self.food(in: archive)
-        items = try archive.records.filter { $0.key.kind != .occurrence || rivals.isMissed($0) }.map { record in
+        items = try archive.records.filter(rivals.isAskedAbout).map { record in
             let match: ImportRivals.Match
             if let mine = stored[record.key] {
                 let status: Status = mine.isDeleted ? .deletedHere
@@ -97,9 +97,12 @@ public struct ImportPreview: Sendable, Equatable {
             } else {
                 match = try rivals.match(for: record) ?? (.new, nil)
             }
+            let companions = try rivals.companions(of: record).flatMap { earlier in
+                try [Write.save(earlier, replacing: stored[earlier.key])] + rivals.occurrences(with: earlier)
+            }
             return Item(
                 status: match.status, imported: record, mine: match.mine,
-                writes: try Self.writes(for: record, match) + rivals.occurrences(with: record),
+                writes: try companions + Self.writes(for: record, match) + rivals.occurrences(with: record),
                 needs: try record.key.kind == .dayReview ? Self.food(of: record, in: food) : rivals.needs(of: record)
             )
         }
@@ -153,15 +156,20 @@ public struct ImportPreview: Sendable, Equatable {
         return (wanted, Set(items.filter { !$0.isHere }.map(\.id)).subtracting(wanted.map(\.id)))
     }
 
+    /// Everything that is saved with these choices, also what only follows an item.
+    private func written(_ choices: [RecordKey: ImportChoice]) -> Set<RecordKey> {
+        Set(accepted(choices).flatMap { $0.writes.map(\.key) })
+    }
+
     /// Whether these choices bring schedules that this phone does not remind about yet. It starts to only when
     /// somebody asks for it, see `transaction`.
     public func startsReminders(_ choices: [RecordKey: ImportChoice] = [:], at now: Date) -> Bool {
-        schedules.startReminders(with: Set(accepted(choices).map(\.id)), at: now)
+        schedules.startReminders(with: written(choices), at: now)
     }
 
     /// Parts of the day that have another hour in these schedules than on this phone.
     public func changedHours(_ choices: [RecordKey: ImportChoice] = [:], at now: Date) -> [ImportHourChange] {
-        schedules.changedHours(with: Set(accepted(choices).map(\.id)), at: now)
+        schedules.changedHours(with: written(choices), at: now)
     }
 
     /// Records that change their date with these choices. `nil` when the file counts its days like the diary here.

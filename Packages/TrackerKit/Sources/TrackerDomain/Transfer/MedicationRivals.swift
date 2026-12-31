@@ -11,6 +11,15 @@ struct MedicationRivals {
     private let twins: [UUID: UUID]
     /// Latest first.
     private let schedules: [ScheduleRevision]
+    /// Schedules of which nothing is left here, with the last version there was.
+    private let deleted: [UUID: RecordEnvelope]
+    /// The last version of every schedule in the file.
+    private let latest: [UUID: ScheduleRevision]
+    /// The one version of each schedule in the file that is asked about, with the others that come in together with it.
+    ///
+    /// All versions stand or fall together. One that has ended, without the one that runs after it, would end the schedule
+    /// that rings here.
+    private let companions: [UUID: [RecordEnvelope]]
     /// Answers and planned doses here, on the days the file has some too.
     private let answers: [DoseSlotKey: DoseEvent]
     private let planned: [DoseSlotKey: Versioned<Occurrence>]
@@ -62,7 +71,21 @@ struct MedicationRivals {
         // Where the schedule is known, the plan here says what was due. A pause is written in the schedule too, so
         // without it nobody would see that nothing was due.
         let known = Set(schedules.map(\.scheduleID))
-        let latest = ScheduleRevision.latest(in: try archive.records.decoded(ScheduleRevision.self).map(\.value))
+        let gone = stored.values.filter { $0.isDeleted && $0.key.kind == .schedule && $0.index.links.isDisjoint(with: known) }
+        deleted = Dictionary(
+            gone.flatMap { record in record.index.links.map { ($0, record) } },
+            uniquingKeysWith: { ($0.index.instant ?? .distantPast) > ($1.index.instant ?? .distantPast) ? $0 : $1 }
+        )
+        let versions = try archive.records.decoded(ScheduleRevision.self).map(\.value), latest = ScheduleRevision.latest(in: versions)
+        self.latest = latest
+        let records = Dictionary(uniqueKeysWithValues: archive.records.map { ($0.key, $0) })
+        companions = Dictionary(grouping: versions, by: \.scheduleID).values.reduce(into: [:]) { found, versions in
+            let chain = versions.sorted { $0.revision < $1.revision }.compactMap { records[$0.key] }
+            let changed = chain.filter { record in
+                stored[record.key].map { $0.isDeleted || !RecordTypes.haveSameContent($0, record) } ?? true
+            }
+            if let last = changed.last ?? chain.last { found[last.key.id] = changed.dropLast() }
+        }
         let missed = Set(unanswered.filter { occurrence in
             let product = RecordKey(.product, occurrence.productID), scheduleID = occurrence.slot.scheduleID
             return !known.contains(scheduleID) && latest[scheduleID]?.isPaused(at: occurrence.instant) != true
@@ -102,15 +125,18 @@ struct MedicationRivals {
         twins[product.id].map { (.possibleDuplicate, stored[RecordKey(.product, $0)]) }
     }
 
-    /// Two running schedules for one product would remind twice, and a later version of a schedule takes over from
-    /// the one here. Versions that ended before the export are history and change nothing ahead. One that gives way
-    /// tomorrow is not history yet.
+    /// Whatever the file adds to a schedule that runs here changes what lies ahead, also that it has ended. Two running
+    /// schedules for one product would remind twice, unless both run side by side in the file. Any other schedule that
+    /// ended before the export is history. One that gives way tomorrow is not history yet.
     func match(for schedule: ScheduleRevision) -> ImportRivals.Match? {
+        if let mine = schedules.first(where: { $0.scheduleID == schedule.scheduleID }) {
+            return isRunning(mine) || isRunning(schedule) ? (.changesPlan, stored[mine.key]) : nil
+        }
+        if let deleted = deleted[schedule.scheduleID] { return (.deletedHere, deleted) }
         guard isRunning(schedule) else { return nil }
         let productID = productID(for: schedule.productID)
         return schedules.first { mine in
-            mine.scheduleID == schedule.scheduleID
-                || (mine.productID == productID && isRunning(mine) && !inFile.contains(mine.key))
+            mine.productID == productID && isRunning(mine) && latest[mine.scheduleID].map(isRunning) != true
         }.map { (.changesPlan, stored[$0.key]) }
     }
 
@@ -125,8 +151,18 @@ struct MedicationRivals {
 
     // MARK: Planned doses
 
-    /// A planned dose that is history by itself: it was due, nobody answered it, and the diary here does not know it.
-    func isMissed(_ record: RecordEnvelope) -> Bool { missed.contains(record.key.id) }
+    /// Whether the record is a question of its own. Of the planned doses that is one that is history by itself: it was due,
+    /// nobody answered it, and the diary here does not know it.
+    func isAskedAbout(_ record: RecordEnvelope) -> Bool {
+        switch record.key.kind {
+        case .occurrence: missed.contains(record.key.id)
+        case .schedule: companions[record.key.id] != nil
+        default: true
+        }
+    }
+
+    /// Earlier versions of the same schedule that are saved together with this one.
+    func companions(of record: RecordEnvelope) -> [RecordEnvelope] { companions[record.key.id] ?? [] }
 
     /// Records of the file that have to be here for this one to make sense.
     func needs(of record: RecordEnvelope) -> Set<RecordKey> {
@@ -166,10 +202,13 @@ struct MedicationRivals {
 }
 
 extension MedicationProduct {
-    /// Connected to the same Apple Health medication, or the same name with no strength that says otherwise.
+    /// Connected to the same Apple Health medication, or the same name with no strength that says otherwise. Older files
+    /// know only the first number of "875/125 мг".
     fileprivate func looksLike(_ other: MedicationProduct) -> Bool {
         if let link = healthLink?.medicationID, link == other.healthLink?.medicationID { return true }
-        let strengths = [label.strength, other.label.strength].compactMap { $0 }
-        return TextNormalizer.words(label.name) == TextNormalizer.words(other.label.name) && Set(strengths).count < 2
+        guard TextNormalizer.words(label.name) == TextNormalizer.words(other.label.name) else { return false }
+        guard let mine = label.strength, let theirs = other.label.strength else { return true }
+        return mine.unit == theirs.unit && mine.value == theirs.value
+            && (mine.others == theirs.others || mine.others.isEmpty || theirs.others.isEmpty)
     }
 }

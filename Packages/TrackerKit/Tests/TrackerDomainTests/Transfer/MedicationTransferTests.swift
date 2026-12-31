@@ -314,7 +314,7 @@ import Testing
         #expect(try target.repeatedSlots().isEmpty)
     }
 
-    /// The version that gives way tomorrow still rings tonight. Next to a schedule here both need a decision.
+    /// The version that gives way tomorrow still rings tonight. Next to a schedule here that needs a decision, one for both.
     @Test func aVersionThatEndsTomorrowIsNotHistoryYet() throws {
         let source = Workbench(now: at("2026-12-19", "06:00")), target = Workbench(now: at("2026-12-20", "12:00"))
         let scheduleID = try source.addSchedule(source.addProduct("Магній"), [.evening])
@@ -324,13 +324,15 @@ import Testing
         try source.engine.apply(source.pills.editSchedule(scheduleID, to: plan, startingTomorrow: true).transaction)
         _ = try target.addSchedule(target.addProduct("Магній"), [.evening])
         let schedules = try target.preview(source.export().encoded()).items.filter { $0.id.kind == .schedule }
-        #expect(schedules.map(\.status) == [.changesPlan, .changesPlan])
+        #expect(schedules.map(\.status) == [.changesPlan])
+        try target.importing(source.export().encoded())
+        #expect(try target.engine.fetch(ScheduleRevision.self).count == 1, "Neither of the two comes in unasked")
     }
 
     /// Clock times from before the parts of the day stay what they are, on a phone with other hours too.
     @Test func aFileWithClockTimesOnlyIsStillRead() throws {
-        let file = Data(ClockTimeArchive.text.utf8), archive = try DiaryArchive(reading: file)
-        #expect(archive.problems.isEmpty && archive.records.count == 7)
+        let file = Data(EarlyArchive.text.utf8), archive = try DiaryArchive(reading: file)
+        #expect(archive.problems.isEmpty && Set(archive.records.map(\.key.kind)).count == 15)
         #expect(try archive.records.decoded(Preferences.self).first?.value.reminders.evening == ReminderPreferences().evening)
 
         let target = Workbench(now: at("2026-12-20", "07:00"))
@@ -629,14 +631,17 @@ import Testing
             try target.save(mine)
             return try target.preview(source.export([.medication]).encoded()).status(of: theirs.id)
         }
-        func product(_ name: String, _ milligrams: Rational? = nil, apple: String? = nil) -> MedicationProduct {
-            let label = ProductLabel(category: .medication, name: name, strength: milligrams.map { ProductStrength($0, "mg") }, unit: .tablet)
+        func product(_ name: String, _ milligrams: Rational? = nil, _ others: Rational..., apple: String? = nil) -> MedicationProduct {
+            let strength = milligrams.map { ProductStrength($0, others: others, "mg") }
+            let label = ProductLabel(category: .medication, name: name, strength: strength, unit: .tablet)
             return MedicationProduct(label: label, healthLink: apple.map { AppleHealthLink(medicationID: $0) })
         }
         #expect(try status(product("Магній B6", 50), product("магн\u{69}й  b6", 50)) == .possibleDuplicate, "With a Latin i")
         #expect(try status(product("Магній", 50), product("Магній")) == .possibleDuplicate)
         #expect(try status(product("Магній", 50), product("Магній", 100)) == .new, "Another strength is another product")
         #expect(try status(product("Магній"), product("Залізо")) == .new)
+        #expect(try status(product("Препарат", 875, 125), product("Препарат", 875)) == .possibleDuplicate, "Older files know the first number only")
+        #expect(try status(product("Препарат", 875, 125), product("Препарат", 875, "62.5")) == .new)
         #expect(try status(product("Магній", apple: "m1"), product("Magnesium", 50, apple: "m1")) == .possibleDuplicate)
         #expect(try status(product("Магній", apple: "m1"), product("Magnesium", apple: "m2")) == .new)
     }
@@ -661,6 +666,103 @@ import Testing
         try bench.engine.apply(bench.pills.editSchedule(scheduleID, to: bench.plan(scheduleID)).transaction)
         let restarted = ScheduleRevision.id(scheduleID: scheduleID, revision: 2)
         #expect(try other.preview(bench.export().encoded()).status(of: restarted) == .changesPlan)
+    }
+
+    /// The plan changed twice on the other phone. Its second version has ended, and without the third it would end the
+    /// schedule that rings here. So the three are one question, and nobody touched it.
+    @Test func anImportNeverEndsTheScheduleHereByItself() throws {
+        let (first, second, _) = try twoPhones()
+        try first.moveSchedule(to: "10:00")
+        first.clock.now = at("2026-12-21", "07:30")
+        try first.moveSchedule(to: "11:00")
+        second.clock.now = at("2026-12-21", "07:40")
+        let file = try first.export().encoded(), alerts = try second.reminders()
+        #expect(alerts.count > 30)
+        let schedules = try second.preview(file).items.filter { $0.id.kind == .schedule }
+        #expect(schedules.map(\.status) == [.changesPlan])
+        try second.importing(file, reminding: true)
+        try second.refresh()
+        #expect(try second.reminders() == alerts)
+
+        // Taken from the file it is the plan of the other phone, with everything that led to it.
+        try second.importing(file, [schedules[0].id: .takeImported], reminding: true)
+        try second.refresh()
+        #expect(try second.engine.fetch(ScheduleRevision.self).map(\.value.revision).sorted() == [1, 2, 3])
+        #expect(try second.reminders().first?.fireDate == at("2026-12-21", "11:00"))
+        #expect(try second.reminders().map(\.fireDate) == first.reminders().map(\.fireDate))
+    }
+
+    /// Whatever the two phones did to the schedule, an import that nobody touched leaves the plan that runs here alone.
+    @Test func anUntouchedImportKeepsThePlanHere() throws {
+        var differing = 0
+        for seed in 0..<40 {
+            var generator = SeededGenerator(seed: seed)
+            let (first, second, product) = try twoPhones()
+            for bench in [first, second] {
+                for _ in 0..<10 { try bench.liveAFewHours(with: product, using: &generator) }
+            }
+            second.clock.now = max(first.clock.now, second.clock.now)
+            func running() throws -> [ScheduleRevision] {
+                ScheduleRevision.running(in: try second.engine.fetch(ScheduleRevision.self).map(\.value), at: second.clock.now)
+            }
+            let before = try running(), file = try first.export().encoded()
+            if try second.preview(file).statuses[.changesPlan] != nil { differing += 1 }
+            try second.importing(file, reminding: seed.isMultiple(of: 2))
+            #expect(try running() == before, "Seed \(seed)")
+        }
+        #expect(differing > 10, "The phones hardly disagreed: \(differing)")
+    }
+
+    /// On the other phone it was changed and stopped, perhaps because this one reminds now.
+    @Test func aScheduleStoppedElsewhereGoesOnHere() throws {
+        for isChangedFirst in [false, true] {
+            let (first, second, _) = try twoPhones()
+            let scheduleID = try #require(try first.engine.fetch(ScheduleRevision.self).first).value.scheduleID
+            if isChangedFirst { try first.moveSchedule(to: "10:00") }
+            first.clock.now = at("2026-12-21", "07:30")
+            try first.engine.apply(first.pills.stopSchedule(scheduleID))
+            second.clock.now = at("2026-12-21", "07:40")
+            let file = try first.export().encoded(), alerts = try second.reminders()
+            let schedules = try second.preview(file).items.filter { $0.id.kind == .schedule }
+            #expect(schedules.map(\.status) == [isChangedFirst ? .changesPlan : .conflict])
+            try second.importing(file, reminding: true)
+            try second.refresh()
+            #expect(try second.reminders() == alerts)
+            // Whoever picks the version of the file stops it here too.
+            try second.importing(file, [schedules[0].id: .takeImported], reminding: true)
+            try second.refresh()
+            #expect(try second.reminders().isEmpty)
+        }
+    }
+
+    /// The other phone replaced the schedule by a new one. Next to the old one, which still rings here, the new one would
+    /// remind about the same tablet twice.
+    @Test func aReplacementDoesNotRingNextToTheOneItReplaced() throws {
+        let (first, second, product) = try twoPhones()
+        try first.engine.apply(first.pills.stopSchedule(#require(try first.engine.fetch(ScheduleRevision.self).first).value.scheduleID))
+        let next = try first.addSchedule(product, ["10:00"])
+        let file = try first.export().encoded(), alerts = try second.reminders()
+        #expect(try second.preview(file).status(of: ScheduleRevision.id(scheduleID: next, revision: 1)) == .changesPlan)
+        try second.importing(file, reminding: true)
+        try second.refresh()
+        #expect(try second.reminders() == alerts)
+    }
+
+    /// Taking an import back deletes its schedules. A later version of one is no reason to bring it back unasked.
+    @Test func aNewerVersionDoesNotReviveADeletedSchedule() throws {
+        let first = Workbench(now: at("2026-12-21", "06:00")), second = Workbench(now: at("2026-12-21", "06:00"))
+        _ = try first.addSchedule(first.addProduct("Магній"), ["08:00"])
+        let receipt = try #require(try second.importing(first.export().encoded(), reminding: true))
+        try second.engine.undo(receipt.operation.id)
+        for bench in [first, second] { bench.clock.now = at("2026-12-21", "07:00") }
+        try first.moveSchedule(to: "10:00")
+        let file = try first.export().encoded(), schedules = try second.preview(file).items.filter { $0.id.kind == .schedule }
+        #expect(schedules.map(\.status) == [.deletedHere])
+        #expect(try second.importing(file, reminding: true) == nil)
+        let everything = Dictionary(uniqueKeysWithValues: try second.preview(file).items.map { ($0.id, ImportChoice.takeImported) })
+        try second.importing(file, everything, reminding: true)
+        try second.refresh()
+        #expect(try second.reminders().map(\.fireDate) == first.reminders().map(\.fireDate))
     }
 
     /// A schedule that was stopped or has run out cannot remind any more, so it arrives without a question.
