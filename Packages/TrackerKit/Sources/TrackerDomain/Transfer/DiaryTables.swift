@@ -74,17 +74,21 @@ public enum DiaryTables {
     /// with `partial` coverage is a subtotal of the food.
     ///
     /// With `supplements` each nutrient has three numbers: from food, from supplements and the sum, which is the one on
-    /// Today and in the Diary. Without them the columns still say that they count food only.
-    public static func dailySummary(_ days: [DayIntake], supplements: SupplementIntake? = nil) -> CSVTable {
+    /// Today and in the Diary. Without them the columns still say that they count food only. `notes` adds a column with
+    /// what the person wrote about a day.
+    public static func dailySummary(
+        _ days: [DayIntake], supplements: SupplementIntake? = nil, notes: [LocalDate: String]? = nil
+    ) -> CSVTable {
         let sources = supplements == nil ? ["food"] : ["food", "supplements", "total"]
         return CSVTable(
-            columns: ["date"] + main.flatMap { id in sources.map { column(id, $0) } + [id.rawValue + "_coverage"] } + ["day_complete"],
+            columns: ["date"] + main.flatMap { id in sources.map { column(id, $0) } + [id.rawValue + "_coverage"] }
+                + ["day_complete"] + (notes == nil ? [] : ["note"]),
             rows: days.map { day in
                 [.date(day.date)] + main.flatMap { id -> [CSVCell] in
                     let food = food(id, on: day)
                     return amounts(food, supplements.map { $0.days[day.date]?[id] ?? .empty })
                         + [.code("coverage", food.coverage.rawValue)]
-                } + [.flag(day.isMarkedComplete)]
+                } + [.flag(day.isMarkedComplete)] + (notes.map { [$0[day.date].map { .text($0) } ?? .empty] } ?? [])
             }
         )
     }

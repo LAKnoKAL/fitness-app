@@ -348,6 +348,22 @@ import Testing
         #expect(try target.importing(file, reminding: true) == nil, "The same file again changes nothing")
     }
 
+    /// The first start stores settings before anything can be imported, so by default these stay. The evening of the file
+    /// then rings at the hour that the settings here show, and moving the morning later moves nothing else.
+    @Test func importedPlansRingWhenTheSettingsSay() throws {
+        let source = Workbench(now: at("2026-12-20", "06:00")), target = Workbench(now: at("2026-12-21", "06:00"))
+        let scheduleID = try source.addSchedule(source.addProduct("Магній"), [.evening])
+        try source.setHours(morning: "08:00", evening: "21:30")
+        try target.save(Preferences())
+        try target.importing(source.export().encoded(), reminding: true)
+        try target.refresh()
+        let evening = try #require(try target.engine.find(Preferences.self, Preferences.recordID)).value.reminders.evening
+        #expect(try target.occurrences("2026-12-21").filter { $0.standing == .active }.map(\.time) == [evening])
+        try target.setHours(morning: "07:00", evening: evening.text)
+        try target.refresh()
+        #expect(try target.plan(scheduleID).slots.map(\.time) == [evening])
+    }
+
     /// Settings from the file bring its hours along, also for schedules that were here before.
     @Test func hoursTakenFromTheFileMoveTheSchedulesHere() throws {
         let source = Workbench(now: at("2026-12-20", "06:00")), target = Workbench(now: at("2026-12-20", "06:00"))

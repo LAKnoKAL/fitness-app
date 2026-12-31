@@ -39,6 +39,7 @@ struct ExportWords {
         case "nutrient_unit": tr("common.unit.\(word)")
         case "workout": workouts[word] ?? word
         case "dose_unit": tr("dose.unit.\(word)")
+        case "dose_part": tr("dose.slot.\(word)")
         // Somebody said later that they do not remember.
         case "dose_state": tr("dose.state." + (word == DoseEvent.Status.closedUnlogged.rawValue ? "unknown" : word))
         default: tr("transfer.\(group).\(word)")

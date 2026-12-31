@@ -698,23 +698,6 @@
         }
       }
     },
-    "transfer.column.exact_time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Точний час"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exact time"
-          }
-        }
-      }
-    },
     "transfer.column.exercise_minutes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -919,6 +902,23 @@
         }
       }
     },
+    "transfer.column.hours_without_data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без даних, год"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without data, h"
+          }
+        }
+      }
+    },
     "transfer.column.length_min" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1068,6 +1068,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Planned date"
+          }
+        }
+      }
+    },
+    "transfer.column.planned_part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заплановано, частина дня"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planned part of the day"
           }
         }
       }
@@ -1425,6 +1442,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taken on"
+          }
+        }
+      }
+    },
+    "transfer.column.taken_part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прийнято, частина дня"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taken, part of the day"
           }
         }
       }
@@ -2098,13 +2132,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перевірені дні"
+            "value" : "Позначки й нотатки днів"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reviewed days"
+            "value" : "Day marks and notes"
           }
         }
       }

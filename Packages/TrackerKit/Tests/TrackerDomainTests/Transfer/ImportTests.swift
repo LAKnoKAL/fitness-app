@@ -377,6 +377,26 @@ import Testing
 
     // MARK: Days
 
+    /// American labels count the fibre as carbohydrate, and the first version kept the number as it was printed. A day from
+    /// then shows here what it showed there.
+    @Test func foodFromAnEarlyFileKeepsItsNumbers() throws {
+        let archive = try DiaryArchive(reading: Data(EarlyArchive.text.utf8)), target = Workbench(now: at("2026-12-20", "07:00"))
+        try target.importing(Data(EarlyArchive.text.utf8))
+        let saturday = try #require(try target.ledger(.week, "2026-12-19").days.first { $0.date == day("2026-12-19") })
+        #expect(saturday.isMarkedComplete && saturday.totals[.energy].knownValue == "295.5")
+        #expect(saturday.totals[.carbohydrate].knownValue == "43.25" && saturday.totals[.fiber].knownValue == "5.05")
+        let flakes = try #require(try target.engine.fetch(FoodItem.self).first).value.snapshot
+        #expect(flakes.carbohydrateConvention == .total && flakes.nutrients[.totalCarbohydrate] == nil)
+        #expect(try target.engine.find(Preferences.self, Preferences.recordID)?.value.profile.goalWeightKilograms == 75)
+        // On its way through this version nothing of it is written differently.
+        let kinds: Set<RecordKind> = [.meal, .food, .recipe, .batch, .habit, .dayReview, .weight, .goal, .goalOverride, .product, .dose, .stock]
+        func payloads(_ archive: DiaryArchive) -> [RecordKey: Data] {
+            Dictionary(uniqueKeysWithValues: archive.records.filter { kinds.contains($0.key.kind) }.map { ($0.key, $0.payload) })
+        }
+        #expect(try payloads(DiaryArchive(reading: target.export().encoded())) == payloads(archive))
+        #expect(try target.importing(target.export().encoded()) == nil)
+    }
+
     /// "Fully logged" is a statement about the food of that day. Without it the day would count as 0 kcal.
     @Test func aCompleteDayStaysOutWithoutItsFood() throws {
         let source = Workbench()
@@ -384,7 +404,7 @@ import Testing
         try source.save(breakfast, lunch, Sample.fishMeal(300, "2026-12-20", "19:00", state: .planned))
         // Nothing eaten on Saturday is a real zero, and Friday was never complete.
         try source.save(DayReview(date: day("2026-12-20"), intakeComplete: true), DayReview(date: day("2026-12-19"), intakeComplete: true),
-                        DayReview(date: day("2026-12-18"), intakeComplete: false))
+                        DayReview(date: day("2026-12-18"), intakeComplete: false, note: "Гості"))
         let file = try source.export().encoded(), sunday = RecordKey(.dayReview, DayReview.id(for: day("2026-12-20")))
         func complete(_ bench: Workbench) throws -> [String] { try bench.ledger(.week, "2026-12-20").completeDays.map(\.date.iso) }
 
@@ -394,6 +414,7 @@ import Testing
             try target.importing(file, choices)
             #expect(try complete(target) == ["2026-12-19"])
             #expect(try target.engine.fetch(DayReview.self).count == 2)
+            #expect(try target.engine.fetch(DayReview.self).compactMap(\.value.note) == ["Гості"], "A note needs no food")
         }
         // A lunch that was typed in here again stands for the one in the file.
         let target = Workbench()

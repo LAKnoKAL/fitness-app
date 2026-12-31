@@ -10,6 +10,8 @@ public struct ExportContent: Sendable {
     public let days: IntakeLedger
     /// What supplements add to the food of each day. `nil` when they are left out.
     public let supplements: SupplementIntake?
+    /// What the person wrote about a day.
+    public let dayNotes: [LocalDate: String]
     public let goals: [GoalRevision]
     public let oneOffs: [GoalOverride]
     public let weights: [WeightEntry]
@@ -38,10 +40,10 @@ public struct ExportContent: Sendable {
     }
     public var meals: [MealEntry] { days.days.flatMap { $0.consumed + $0.planned + $0.skipped } }
 
-    /// Days that have totals. One that has not come yet is no gap, and its plans are among the meals.
+    /// Days that have totals or a note. One that has not come yet is no gap, and its plans are among the meals.
     public var startedDays: [DayIntake] {
         let today = calendar.localDate(of: now)
-        return days.days.filter { $0.date <= today || !$0.consumed.isEmpty }
+        return days.days.filter { $0.date <= today || !$0.consumed.isEmpty || dayNotes[$0.date] != nil }
     }
 
     /// `isWhole` keeps goals that start after the last record.
@@ -58,13 +60,15 @@ public struct ExportContent: Sendable {
             SupplementIntake(range: range, calendar: calendar, ledger: $0, products: products, now: now)
         }
         let goals = try store.fetch(GoalRevision.self).map(\.value), oneOffs = try store.fetch(GoalOverride.self).map(\.value)
+        let reviews = try store.fetch(DayReview.self, RecordQuery(days: range)).map(\.value)
         return ExportContent(
             parts: parts,
             days: IntakeLedger(
                 range: range, calendar: calendar, meals: try store.fetch(MealEntry.self, instants).map(\.value),
-                reviews: try store.fetch(DayReview.self, RecordQuery(days: range)).map(\.value), supplements: supplements?.days ?? [:]
+                reviews: reviews, supplements: supplements?.days ?? [:]
             ),
             supplements: supplements,
+            dayNotes: parts.contains(.notes) ? reviews.reduce(into: [:]) { $0[$1.date] = $1.note } : [:],
             // Goals of one setup share their moment. The identity keeps two exports of one diary equal.
             goals: goals.filter { parts.include($0.metric) && (isWhole || $0.effectiveFrom < range.end) }
                 .sorted { ($0.effectiveFrom, $0.createdAt, $0.id.uuidString) < ($1.effectiveFrom, $1.createdAt, $1.id.uuidString) },

@@ -31,7 +31,7 @@ import Testing
         }
         #expect(try pills.exported(.week, Self.withoutDoses).content.tables.first { $0.id == "days" }?.table.columns
             == ["date", "energy_food_kcal", "energy_coverage", "protein_food_g", "protein_coverage", "fat_food_g", "fat_coverage",
-                "carbohydrate_food_g", "carbohydrate_coverage", "day_complete"])
+                "carbohydrate_food_g", "carbohydrate_coverage", "day_complete", "note"])
     }
 
     /// Food, supplements and their sum side by side, and the sum is the number on Today and in the Diary.
@@ -40,7 +40,7 @@ import Testing
         try bench.save(Sample.fishMeal(200, "2026-12-21"))
         try bench.save(DayReview(date: day("2026-12-21"), intakeComplete: true))
         try bench.takeDaily(Self.powder, from: "2026-12-21", through: "2026-12-22")
-        let content = try bench.exported(.week, Self.everything).content
+        let content = try bench.exported(.week, [.doses]).content
         let table = try #require(content.tables.first { $0.id == "days" }).table
         #expect(table.text(.comma) == """
             date,energy_food_kcal,energy_supplements_kcal,energy_total_kcal,energy_coverage,\
@@ -65,6 +65,22 @@ import Testing
         #expect(content.startedDays.map(\.date.iso) == ["2026-12-21", "2026-12-22", "2026-12-23"])
         #expect(content.tables.first { $0.id == "days" }?.table.rows.count == 3)
         #expect(content.tables.first { $0.id == "meals" }?.table.rows.map { $0[4] } == [.code("state", "consumed"), .code("state", "planned")])
+    }
+
+    /// A few words about a day, even about one that is still ahead. They follow the switch for notes.
+    @Test func aNoteStandsNextToItsDay() throws {
+        let bench = Workbench(now: at("2026-12-22", "20:00"))
+        try bench.save(Sample.fishMeal(200, "2026-12-21"))
+        try bench.save(DayReview(date: day("2026-12-21"), intakeComplete: true, note: "Свято"),
+                       DayReview(date: day("2026-12-24"), intakeComplete: false, note: "Гості"))
+        func days(_ parts: Set<ExportPart>) throws -> CSVTable {
+            try #require(try bench.exported(.week, parts).content.tables.first { $0.id == "days" }).table
+        }
+        let table = try days([.notes])
+        #expect(table.columns.last == "note")
+        #expect(table.rows.compactMap(\.first) == ["2026-12-21", "2026-12-22", "2026-12-24"].map { .date(day($0)) })
+        #expect(table.rows.compactMap(\.last) == [.text("Свято"), .empty, .text("Гості")])
+        #expect(try days(Self.everything.subtracting([.notes])).columns.last == "day_complete" && days([]).rows.count == 2)
     }
 
     /// Whatever the reports count is in a table too, with its unit and with what is unknown.
@@ -143,6 +159,26 @@ import Testing
         #expect(try content.unplannedKind(of: #require(content.doses?.doses.first { $0.planned == nil })) == .offSchedule)
     }
 
+    /// "Yesterday, evening" is stored at the hour of the settings. Nobody took it at 19:00, so no table says so.
+    @Test func aPartOfTheDayIsNoClockTime() throws {
+        let bench = Workbench(now: at("2026-12-20", "08:00")), product = MedicationProduct(label: Self.vitaminD)
+        let editor = MedicationEditor(reader: bench.engine, clock: bench.clock, deviceZone: kyiv.zone)
+        try bench.engine.apply(editor.save(product))
+        let plan = SchedulePlan(
+            recurrence: .daily, slots: [DoseSlot(.evening, units: 1, hours: ReminderPreferences())], firstDay: day("2026-12-20"),
+            lastDay: day("2026-12-20"), zone: .followLocal
+        )
+        try bench.engine.apply(editor.addSchedule(plan, productID: product.id).transaction)
+        bench.clock.now = at("2026-12-21", "09:00")
+        let evening = try #require(try bench.engine.fetch(Occurrence.self).first?.value)
+        let recorder = DoseRecorder(reader: bench.engine, clock: bench.clock, zoneID: "Europe/Kyiv")
+        try bench.engine.apply(#require(try recorder.record(.taken(), for: evening.id, at: at("2026-12-20", "19:00"), part: .evening)))
+        let table = try #require(try bench.exported(.week, containing: "2026-12-20", [.doses]).content.tables.first { $0.id == "doses" }).table
+        let row = Dictionary(uniqueKeysWithValues: zip(table.columns, try #require(table.rows.first)))
+        #expect(row["planned_part"] == .code("dose_part", "evening") && row["planned_time"] == .time(LocalTime(text: "19:00")!))
+        #expect(row["taken_part"] == .code("dose_part", "evening") && row["taken_time"] == .empty)
+    }
+
     /// The diary counts in Kyiv time, and the person took the 08:00 dose in London at 08:05.
     @Test func bothTimesOfADoseAreInTheZoneOfThePlan() throws {
         let bench = Workbench(now: at("2026-12-21", "07:00")), london = ReportingCalendar(zoneID: "Europe/London")
@@ -152,9 +188,37 @@ import Testing
         try bench.engine.apply(recorder.recordAsNeeded(product.id, units: 2, at: at("2026-12-21", "13:00"), part: .midday, operationID: UUID()))
         let table = try #require(try bench.exported(.week, [.doses]).content.tables.first { $0.id == "doses" }).table
         #expect(table.text(.comma) == """
-            planned_date,planned_time,zone,product,strength,dose_unit,planned_units,dose_state,taken_date,taken_time,exact_time,taken_units,reason,note
-            2026-12-21,08:00,Europe/London,Протеїн з вітаміном D,,scoop,1,taken,2026-12-21,08:05,yes,1,,
-            ,,Europe/Kyiv,Протеїн з вітаміном D,,scoop,,taken,2026-12-21,13:00,no,2,,
+            planned_date,planned_part,planned_time,zone,product,strength,dose_unit,planned_units,dose_state,\
+            taken_date,taken_part,taken_time,taken_units,reason,note
+            2026-12-21,,08:00,Europe/London,Протеїн з вітаміном D,,scoop,1,taken,2026-12-21,,08:05,1,,
+            ,,,Europe/Kyiv,Протеїн з вітаміном D,,scoop,,taken,2026-12-21,midday,,2,,
+
+            """.replacingOccurrences(of: "\n", with: "\r\n"))
+    }
+
+    /// An hour and a half without the watch is no whole day. The steps of an iPhone without a watch are, and those of a day
+    /// that still runs are not.
+    @Test func hoursWithoutDataAreCounted() throws {
+        let bench = Workbench(now: at("2026-12-24", "09:00"))
+        var health = HealthSnapshot(basis: .init(zoneID: "Europe/Kyiv", metrics: Set(HealthMetric.allCases)))
+        func resting(_ iso: String, from: String) -> HealthDayTotal {
+            HealthDayTotal(.restingEnergy, on: day(iso), value: 1900, firstSample: at(iso, from), lastSample: at(iso, "23:59"))
+        }
+        health.replace(
+            DayRange(start: day("2026-12-21"), end: day("2026-12-25")),
+            totals: [
+                resting("2026-12-21", from: "00:10"), resting("2026-12-22", from: "01:30"),
+                HealthDayTotal(.steps, on: day("2026-12-23"), value: 8000), HealthDayTotal(.steps, on: day("2026-12-24"), value: 900),
+            ],
+            workouts: [], bodyMass: [], refreshedAt: at("2026-12-24", "08:00")
+        )
+        let table = try #require(try bench.exported(.week, [.health], health: health).content.tables.first { $0.id == "activity" }).table
+        #expect(table.text(.comma) == """
+            date,active_energy_kcal,resting_energy_kcal,steps,exercise_minutes,whole_day,hours_without_data,burn_estimate_kcal
+            2026-12-21,,1900,,,yes,,
+            2026-12-22,,1900,,,no,1.5,
+            2026-12-23,,,8000,,yes,,
+            2026-12-24,,,900,,no,,
 
             """.replacingOccurrences(of: "\n", with: "\r\n"))
     }
@@ -177,10 +241,10 @@ import Testing
         let workouts = "date,start,end,workout,length_min,workout_energy_kcal,distance_m\r\n2026-12-21,18:00,19:30,50,82,350,\r\n"
         #expect(try text("workouts", preferences) == workouts)
         #expect(try text("activity", preferences) == """
-            date,active_energy_kcal,resting_energy_kcal,steps,exercise_minutes,whole_day,burn_estimate_kcal
-            2026-12-21,600,,,,no,2450
-            2026-12-22,,,,,,2450
-            2026-12-23,,,,,,2450
+            date,active_energy_kcal,resting_energy_kcal,steps,exercise_minutes,whole_day,hours_without_data,burn_estimate_kcal
+            2026-12-21,600,,,,yes,,2450
+            2026-12-22,,,,,,,2450
+            2026-12-23,,,,,,,2450
 
             """.replacingOccurrences(of: "\n", with: "\r\n"))
         #expect(try text("activity", Preferences())?.split(separator: "\r\n").count == 2, "Without an estimate only days that Health knows")

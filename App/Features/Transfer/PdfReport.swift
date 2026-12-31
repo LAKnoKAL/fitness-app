@@ -26,7 +26,7 @@ struct PdfReport {
     /// What the file will hold, before it is made. Counted from the rows it prints, so the two cannot disagree.
     var lines: [ExportLine] {
         let lines = content.map { ExportLine(name: $0.title ?? "", value: tr("transfer.rows", $0.count)) }
-        let notes = details.meals.compactMap(note).count + unplanned.flatMap(notes).count
+        let notes = details.dayNotes.count + details.meals.compactMap(note).count + unplanned.flatMap(notes).count
         return notes == 0 ? lines : lines + [ExportLine(name: tr("transfer.table.notes"), value: display.count(notes))]
     }
 
@@ -55,13 +55,18 @@ struct PdfReport {
         ])
     }
 
+    private func note(on day: LocalDate) -> String? { details.dayNotes[day].map { tr("pdf.note", $0) } }
+
     @ViewBuilder private var headline: some View {
         if let line = report[.energyIntake] {
             let words = MetricLine(line, in: report, MetricFormat(metric: .energyIntake, display: display))
             VStack(alignment: .leading, spacing: Space.s) {
                 Text(report.scope == .day ? tr("today.eaten") : words.caption).font(.headline)
                 HeroNumber(text: words.number, unit: words.unit)
-                ForEach(words.notes, id: \.self) { Text($0).foregroundStyle(.inkSoft) }
+                // One day has no list of days that its note could stand in.
+                ForEach(words.notes + (report.scope == .day ? [note(on: report.range.start)].compactMap(\.self) : []), id: \.self) {
+                    Text($0).foregroundStyle(.inkSoft)
+                }
                 if report.scope != .day {
                     EnergyChart(report: report, showsBurn: details.parts.contains(.health)).environment(app).padding(.top, Space.s)
                 }
@@ -132,15 +137,15 @@ struct PdfReport {
     private var days: PdfSection? {
         guard report.scope != .day else { return nil }
         return PdfSection(tr("transfer.table.days"), columns: header(tr("chart.day"), foodColumns), rows: details.startedDays.map { day in
-            let note: String? = switch report.days.first(where: { $0.date == day.date })?.status {
+            let status: String? = switch report.days.first(where: { $0.date == day.date })?.status {
             case .partial: tr("chart.partial")
             case .unlogged: tr("chart.noRecord")
             case .open: tr("pdf.dayRunning")
             default: nil
             }
             return AnyView(PdfRow(
-                name: display.dayText(day.date, weekday: true).capitalizedFirst, details: [note, supplements(on: day)].compactMap(\.self),
-                cells: amounts(day)
+                name: display.dayText(day.date, weekday: true).capitalizedFirst,
+                details: [status, supplements(on: day), note(on: day.date)].compactMap(\.self), cells: amounts(day)
             ))
         })
     }
@@ -250,9 +255,10 @@ struct PdfReport {
         let formats = metrics.map { MetricFormat(metric: $0.0, display: display) }
         let columns = formats.map { $0.metric == .steps ? $0.name : $0.name + ", " + $0.unit(for: nil) }
         return PdfSection(tr("pdf.activity"), columns: header(tr("chart.day"), columns), rows: details.activity.map { day in
-            AnyView(PdfRow(
-                name: display.dayText(day.date, weekday: true).capitalizedFirst,
-                details: day.limits.isEmpty && day.historyLimited.isEmpty ? [] : [tr("report.partialData")],
+            let isPartial = metrics.contains { day[$0.1].coverage == .partial }
+            let limit = day.gap.map { EnergyWords.gap($0, display) } ?? (isPartial ? tr("report.partialData") : nil)
+            return AnyView(PdfRow(
+                name: display.dayText(day.date, weekday: true).capitalizedFirst, details: [limit].compactMap(\.self),
                 cells: zip(formats, metrics).map { format, metric in format.number(day[metric.1].value) }
             ))
         })

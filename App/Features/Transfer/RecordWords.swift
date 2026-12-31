@@ -46,8 +46,9 @@ struct RecordWords {
             let batch = try value(Batch.self)
             return Line(title: batch.name + ", " + date(batch.createdAt), content: [display.total(.energy, batch.totals[.energy])])
         case .dayReview:
-            let review = try value(DayReview.self)
-            return Line(title: day(review.date), content: [tr(review.intakeComplete ? "today.dayComplete" : "chart.partial")])
+            let review = try value(DayReview.self), isNote = review.note != nil && !review.intakeComplete
+            let mark = isNote ? nil : tr(review.intakeComplete ? "today.dayComplete" : "chart.partial")
+            return Line(title: day(review.date), content: [mark, review.note].compactMap(\.self))
         case .weight:
             let weight = try value(WeightEntry.self)
             return Line(title: tr("weight.title") + ", " + date(weight.instant), content: [display.bodyWeight(weight.kilograms)])

@@ -12,7 +12,9 @@ extension ExportContent {
     public var tables: [Table] {
         var tables = [
             Table(id: "meals", table: DiaryTables.mealComponents(meals, calendar: calendar)),
-            Table(id: "days", table: DiaryTables.dailySummary(startedDays, supplements: supplements)),
+            Table(id: "days", table: DiaryTables.dailySummary(
+                startedDays, supplements: supplements, notes: parts.contains(.notes) ? dayNotes : nil
+            )),
             Table(id: "nutrients", table: DiaryTables.nutrients(startedDays, supplements: supplements)),
             Table(id: "goals", table: goalTable),
         ]
@@ -54,17 +56,19 @@ extension ExportContent {
     /// Planned doses with their answers, then what was taken without a plan.
     ///
     /// Both times of a row are in the zone of the plan. In the zone of the diary a dose taken on time in another country
-    /// would look hours late. `exact_time` is "no" when only the part of the day is known.
+    /// would look hours late. A dose that was noted as "evening" has no `taken_time`: its hour comes from the settings, and
+    /// whoever reads the file would take it for the real one. A plan for the evening has both, because its alert rang then.
     private func doseTable(_ ledger: DoseLedger) -> CSVTable {
         let labels = Dictionary(products.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
         func taken(_ dose: DoseEvent?, in zoneID: String) -> [CSVCell] {
             guard let dose, dose.status.isIntake else { return [.empty, .empty, .empty, .empty] }
             let clock = ReportingCalendar(zoneID: zoneID)
             return [
-                .date(clock.localDate(of: dose.instant)), .time(clock.localTime(of: dose.instant)), .flag(dose.part == nil),
-                .number(ifKnown: dose.units),
+                .date(clock.localDate(of: dose.instant)), part(dose.part),
+                dose.part == nil ? .time(clock.localTime(of: dose.instant)) : .empty, .number(ifKnown: dose.units),
             ]
         }
+        func part(_ part: DosePart?) -> CSVCell { part.map { .code("dose_part", $0.rawValue) } ?? .empty }
         func words(_ dose: DoseEvent?) -> [CSVCell] {
             parts.contains(.notes) ? [.text(dose?.reason ?? ""), .text(dose?.note ?? "")] : [.empty, .empty]
         }
@@ -76,33 +80,39 @@ extension ExportContent {
         }
         let planned = ledger.entries.filter { $0.occurrence.instant <= now || $0.dose != nil }.map { entry in
             let occurrence = entry.occurrence
-            return [CSVCell.date(occurrence.slot.date), .time(occurrence.time), .text(occurrence.zoneID)]
+            return [CSVCell.date(occurrence.slot.date), part(occurrence.part), .time(occurrence.time), .text(occurrence.zoneID)]
                 + product(entry.dose?.label ?? labels[occurrence.productID])
                 + [.number(occurrence.units), .code("dose_state", entry.state(at: now, overdueAfterMinutes: overdueAfterMinutes).rawValue)]
                 + taken(entry.dose, in: occurrence.zoneID) + words(entry.dose)
         }
         let unplanned = ledger.doses.filter { $0.planned == nil }.map { dose in
-            [CSVCell.empty, .empty, .text(dose.zoneID)] + product(dose.label) + [.empty, .code("dose_state", dose.status.rawValue)]
+            [CSVCell.empty, .empty, .empty, .text(dose.zoneID)] + product(dose.label) + [.empty, .code("dose_state", dose.status.rawValue)]
                 + taken(dose, in: dose.zoneID) + words(dose)
         }
         return CSVTable(
-            columns: ["planned_date", "planned_time", "zone", "product", "strength", "dose_unit", "planned_units", "dose_state", "taken_date",
-                      "taken_time", "exact_time", "taken_units", "reason", "note"],
+            columns: ["planned_date", "planned_part", "planned_time", "zone", "product", "strength", "dose_unit", "planned_units",
+                      "dose_state", "taken_date", "taken_part", "taken_time", "taken_units", "reason", "note"],
             rows: planned + unplanned
         )
     }
 
-    /// `whole_day` is "no" when Health did not record all day, so the numbers are only a part. The estimate is calculated
-    /// and stands apart from them, also on days without any Health data.
+    /// `whole_day` is "no" when a number of the row covers only a part of the day, and `hours_without_data` says how much
+    /// of it lacks resting energy: the real burn is higher then. An iPhone without a watch knows no resting energy at all,
+    /// and its steps are whole all the same. The estimate is calculated and stands apart, also on days without any data.
     private var activityTable: CSVTable {
         let measured = Dictionary(activity.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
+        let metrics: [HealthMetric] = [.activeEnergy, .restingEnergy, .steps, .exerciseMinutes]
+        func isWhole(_ day: ActivityDay) -> Bool { day.gap == nil && metrics.allSatisfy { day[$0].coverage != .partial } }
         return CSVTable(
-            columns: ["date", "active_energy_kcal", "resting_energy_kcal", "steps", "exercise_minutes", "whole_day", "burn_estimate_kcal"],
+            columns: ["date", "active_energy_kcal", "resting_energy_kcal", "steps", "exercise_minutes", "whole_day", "hours_without_data",
+                      "burn_estimate_kcal"],
             rows: Set(measured.keys).union(estimates.keys).sorted().map { date in
-                let day = measured[date]
-                return [.date(date)]
-                    + [HealthMetric.activeEnergy, .restingEnergy, .steps, .exerciseMinutes].map { .number(ifKnown: day?[$0].value) }
-                    + [day.map { .flag($0.limits.isEmpty && $0.historyLimited.isEmpty) } ?? .empty, .number(ifKnown: estimates[date])]
+                let day = measured[date], hours = day?.gap.map { Rational(Int($0.rounded()), 3600) }
+                return [.date(date)] + metrics.map { .number(ifKnown: day?[$0].value) }
+                    + [
+                        day.map { .flag(isWhole($0)) } ?? .empty, hours.map { .number($0, places: 1) } ?? .empty,
+                        .number(ifKnown: estimates[date]),
+                    ]
             }
         )
     }
