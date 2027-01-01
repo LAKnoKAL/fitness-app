@@ -42,6 +42,8 @@ public struct DishEstimate: Sendable, Hashable {
     public let components: [MealComponent]
     /// What each component is on the plate, in the same order.
     public let parts: [DishPart]
+    /// What each component stands for, in the same order. Empty when the dish is known only as a whole.
+    let ingredients: [DishIngredient]
     /// The same dish at its lightest, as usual and at its richest. With a printed weight all three weigh the same.
     public let lightest: DishPlate
     public let usual: DishPlate

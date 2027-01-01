@@ -16,8 +16,10 @@ import Testing
         try #require(session.dishes.first { $0.name == name }).id
     }
 
-    private func proposal(_ session: OrderSession, for dish: UUID? = nil, slot: MealSlot = .lunch, at instant: Date? = nil) throws -> MealEntry {
-        try session.proposal(for: dish, slot: slot, instant: instant ?? noon, zoneID: kyiv.zoneID, estimator: estimator)
+    private func proposal(
+        _ session: OrderSession, for dish: UUID? = nil, slot: MealSlot = .lunch, at instant: Date? = nil, estimator: DishEstimator? = nil
+    ) throws -> MealEntry {
+        try session.proposal(for: dish, slot: slot, instant: instant ?? noon, zoneID: kyiv.zoneID, estimator: estimator ?? self.estimator)
     }
 
     private func slugs(_ entry: MealEntry) -> Set<String> { Set(entry.components.compactMap(\.food.source.identifier)) }
@@ -215,6 +217,50 @@ import Testing
         #expect(session.choices == [OrderChoice(dishID: glass, eaten: Rational(1, 3), kept: Rational(2, 3))], "Nothing changed")
         #expect(throws: OrderError.notChosen) { try proposal(session, for: UUID()) }
         #expect(throws: OrderError.dishNotFound(session.id)) { try session.choose(session.id) }
+    }
+
+    /// "Беру подвійну курку без рису": the rice goes, everything else weighs what it did.
+    @Test func aDishWithoutOneOfItsParts() throws {
+        // The fixture table has no vegetables, and this dish has some.
+        let estimator = DishEstimator()
+        func proposal(_ session: OrderSession) throws -> MealEntry { try self.proposal(session, estimator: estimator) }
+        var session = session()
+        let double = try id("Подвійна курка з рисом", in: session)
+        try session.choose(double)
+        let whole = try proposal(session)
+        try session.choose(double, without: ["без рису"])
+        let part = try proposal(session)
+        #expect(part.title == "Подвійна курка з рисом, без рису" && part.id == whole.id)
+        #expect(part.components == whole.components.filter { !$0.food.name.hasPrefix("Рис") })
+        #expect(part.components.count == whole.components.count - 1)
+        #expect(session.unknownParts(of: double, estimator: estimator).isEmpty)
+
+        // There is no rice in it. Nothing is taken out, and the person can be told.
+        let glass = try id("Скляна курка", in: session)
+        try session.choose(glass, without: ["без рису", "без соусу"])
+        #expect(session.unknownParts(of: glass, estimator: estimator) == ["без рису"])
+        let chicken = try proposal(session)
+        #expect(chicken.title == "Скляна курка, без соусу" && !slugs(chicken).contains("teriyaki_sauce"))
+        // Without everything there is no dish.
+        var plain = OrderSession()
+        plain.add([MenuDish(name: "Рис", portion: MenuPortion([200], .gram))])
+        try plain.choose(plain.dishes[0].id, without: ["без рису", "без олії"])
+        #expect(try proposal(plain).components.contains { $0.food.name.hasPrefix("Рис") } && proposal(plain).title == "Рис, без олії")
+    }
+
+    @Test func severalPortionsOfADish() throws {
+        var session = session()
+        let glass = try id("Скляна курка", in: session)
+        try session.choose(glass)
+        let one = try proposal(session)
+        try session.choose(glass, eaten: Rational(1, 2), kept: Rational(1, 2), count: 2)
+        let two = try proposal(session)
+        #expect(two.totals[.energy].known == one.totals[.energy].known, "Half of two is one")
+        #expect(two.components[0].portion.entered.value == one.components[0].portion.entered.value * 2)
+        for count in [Rational(0), -1, 51] { #expect(throws: OrderError.invalidShare) { try session.choose(glass, count: count) } }
+        // Files from before counts were known.
+        let choice = try JSONDecoder().decode(OrderChoice.self, from: Data(#"{"dishID":"\#(glass)"}"#.utf8))
+        #expect(choice.count == 1 && choice.without.isEmpty)
     }
 
     @Test func aDishWithoutAnEstimateIsLoggedAsUnknown() throws {

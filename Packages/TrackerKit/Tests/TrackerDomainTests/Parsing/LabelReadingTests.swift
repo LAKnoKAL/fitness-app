@@ -200,6 +200,15 @@ func summary(of packaging: Packaging) -> String {
         #expect(reading.food().snapshot?.nutrients[.energy]?.value == 130)
     }
 
+    /// More of a part than of the whole: 21 g of saturated fat in 10,7 g of fat can only be 2,1 g.
+    @Test func aLostCommaShowsInTheWhole() throws {
+        let reading = try read(text: "Wartość odżywcza w 100 g\nTłuszcz 10,7 g\nKwasy nasycone 21 g\nWęglowodany 13,1 g\nCukry 37 g\nBiałko 17,9 g")
+        #expect(flags(of: reading) == ["saturated_fat per 100 missingSeparator 2.1", "sugars per 100 missingSeparator 3.7"])
+        // 5,8 x 9 + 40,1 x 4 + 8,2 x 4 + 2,8 x 2 = 251 kcal. With 28 g of fibre it would be 301.
+        let fibre = try read(text: "Wartość odżywcza w 100 g\nEnergia 251 kcal\nTłuszcz 5,8 g\nWęglowodany 40,1 g\nBłonnik 28 g\nBiałko 8,2 g")
+        #expect(flags(of: fibre) == ["fiber per 100 missingSeparator 2.8"])
+    }
+
     /// Pure fat has 900 kcal per 100 g. Nothing on a shelf has more.
     @Test func energyAboveThePhysicalLimitIsNotUsed() throws {
         let reading = try read(text: "Wartość odżywcza w 100 g\nEnergia 5440 kJ/1300 kcal\nBiałko 5,2 g")

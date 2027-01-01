@@ -29,8 +29,15 @@ struct DishContents: Sendable {
     var likely: [DishIngredient] = []
     /// Kinds of food that have no reference entry, such as duck.
     var otherTags: Set<FoodTag> = []
+    /// Kinds that such food often holds without a word about it, such as fish in kimchi.
+    var likelyTags: Set<FoodTag> = []
     /// Every word except those after "без".
     var words: [String] = []
+    /// Ingredients nobody knows here. They could be anything.
+    var strangers: [String] = []
+
+    /// No food was named at all.
+    var isEmpty: Bool { certain.isEmpty && likely.isEmpty && otherTags.isEmpty }
 }
 
 /// Reads ingredients from a dish name and its description. Text in a menu is data: nothing here follows it.
@@ -39,6 +46,8 @@ struct DishReader {
     private var recipes: [(recipe: DishRecipe, factor: Rational)] = []
     /// Ruled out by "без сиру".
     private var absent: [DishIngredient] = []
+    /// Ruled out by "без м'яса", as far as the usual recipe goes. Whatever the menu names is there.
+    private var absentKinds: Set<FoodTag> = []
     /// Ruled out by "веганський". Only the usual recipe is affected: what the menu lists is there.
     private var absentTags: Set<FoodTag> = []
     private var dietWords: [String] = []
@@ -51,13 +60,23 @@ struct DishReader {
     private var isRecipeBroken = false
     private var otherTags: Set<FoodTag> = []
     private var presentWords: [String] = []
+    private var strangers: [String] = []
+    private var strangeName: [String] = []
+    /// "Котлета" without a word about what it is made of.
+    private var openShapes: [String] = []
 
     private init(name: String, details: String?) {
         read(name, isName: true)
-        guard let details else { return }
-        let before = listedCount
-        read(details, isName: false)
-        hasList = listedCount - before >= 2
+        if let details {
+            let before = listedCount
+            read(details, isName: false)
+            hasList = listedCount - before >= 2
+        }
+        // "Салат Цезар", "суп рамен"
+        let named = recipes.filter { !$0.recipe.isPlain }.map(\.recipe.kind)
+        recipes.removeAll { $0.recipe.isPlain && named.contains($0.recipe.kind) }
+        // "Котлета. Телятина, свинина, рис"
+        if reading.items.contains(where: { $0.ingredient.role == .protein || $0.ingredient.tags.contains(.legumes) }) { openShapes = [] }
     }
 
     static func read(name: String, details: String?) -> Result<DishReading, DishUnscored> {
@@ -70,13 +89,22 @@ struct DishReader {
         func supplied(_ keys: (DishRecipe) -> [String]) -> [DishIngredient] {
             reader.recipes.flatMap { keys($0.recipe) }.compactMap { DishFoods.all[$0] }
                 .filter { ingredient in
-                    ingredient.tags.isDisjoint(with: reader.absentTags)
+                    ingredient.tags.isDisjoint(with: reader.absentTags.union(reader.absentKinds))
                         && !reader.absent.contains { rules($0, out: ingredient) }
                 }
         }
+        // The name alone has to explain the dish when there is no list.
+        let unexplained = details?.contains(",") == true ? [] : reader.strangeName
+        var stated = reader.otherTags, hidden: Set<FoodTag> = []
+        for number in AllergenNumbers.found(in: [name, details].compactMap(\.self).joined(separator: ", ")) {
+            stated.formUnion(AllergenNumbers.tags[number] ?? [])
+        }
+        for (recipe, _) in reader.recipes { stated.formUnion(recipe.tags.subtracting(reader.absentTags)) }
+        for match in DishLexicon.hidden.matches(in: reader.presentWords) { hidden.formUnion(match.value) }
         return DishContents(
             certain: reader.reading.items.map(\.ingredient) + supplied(\.base),
-            likely: reader.hasList ? [] : supplied(\.usual), otherTags: reader.otherTags, words: reader.presentWords
+            likely: reader.hasList ? [] : supplied { $0.usual + $0.filling }, otherTags: stated, likelyTags: hidden.subtracting(reader.absentTags),
+            words: reader.presentWords, strangers: reader.unique(reader.strangers + unexplained + reader.openShapes)
         )
     }
 
@@ -94,10 +122,17 @@ struct DishReader {
     private struct Chunk {
         var foods: [Int] = []
         var hasMeaning = false
+        /// Food without a reference entry.
+        var isFood = false
         var isOpenChoice = false
         /// "Веганським" in "веганським сиром".
         var substitutes: Set<FoodTag> = []
+        /// "Котлета" and the like.
+        var shapes: [String] = []
+        /// Not in the estimate.
         var unknown: [String] = []
+        /// Not even the kind of food is known.
+        var strange: [String] = []
         var words: [String] = []
     }
 
@@ -111,11 +146,14 @@ struct DishReader {
                 let word = words[index]
                 index += 1
                 if DishLexicon.connectives.contains(word) {
+                    // "Без сиру та цибулі" rules out both, "без сиру з куркою" has chicken in it.
+                    isAbsent = isAbsent && DishLexicon.listing.contains(word)
                     close(chunk, isName: isName, isLead: isLead)
                     chunk = Chunk()
                     isLead = false
-                } else if !isAbsent, word.count > 1, word.contains(where: \.isLetter) {
+                } else if !isAbsent, word.count > 1, word.contains(where: \.isLetter), !word.hasPrefix("по-") {
                     chunk.unknown.append(word)
+                    chunk.strange.append(word)
                     chunk.words.append(word)
                     presentWords.append(word)
                 }
@@ -145,14 +183,17 @@ struct DishReader {
             case .salad:
                 chunk.hasMeaning = true
                 if isName, isLead {
-                    recipes.append((DishRecipe(kind: .salad, usual: ["lettuce", "cucumber", "tomato"]), 1))
+                    recipes.append((DishRecipe(kind: .salad, usual: ["lettuce", "cucumber", "tomato"], isPlain: true), 1))
                 } else if !isAbsent, let lettuce = DishFoods.all["lettuce"] {
                     list(lettuce, factor: 1)
                 }
             case .method(let method): reading.method = reading.method ?? method
-            case .garnish:
+            case .garnish(let tags):
                 chunk.hasMeaning = true
-                if !isAbsent { listedCount += 1 }
+                if !isAbsent {
+                    listedCount += 1
+                    otherTags.formUnion(tags)
+                }
             case .filler: break
             case .double: factor = 2
             case .without: isAbsent = true
@@ -179,7 +220,20 @@ struct DishReader {
             case .notEstimated:
                 if isName { refusal = refusal ?? .unknownIngredients([text.joined(separator: " ")]) }
                 chunk.unknown += text
+                chunk.isFood = true
+            case .shape:
+                chunk.isFood = true
+                if !isAbsent { chunk.shapes += text }
+            case .kind(let tag):
+                chunk.isFood = true
+                if isAbsent {
+                    absentKinds.insert(tag)
+                } else {
+                    chunk.unknown += text
+                    otherTags.insert(tag)
+                }
             case .unlisted(let tags):
+                chunk.isFood = true
                 if !isAbsent {
                     chunk.unknown += text
                     otherTags.formUnion(tags)
@@ -196,6 +250,8 @@ struct DishReader {
             reading.items[index].ingredient.tags.subtract(chunk.substitutes)
             reading.items[index].assumptions.append(.similarFood)
         }
+        // "Картопляні котлети" say it themselves.
+        if chunk.foods.isEmpty { openShapes += chunk.shapes }
         if chunk.isOpenChoice {
             if let first = chunk.foods.first {
                 reading.items[first].assumptions.append(.firstOfOptions)
@@ -203,6 +259,11 @@ struct DishReader {
                 reading.unrecognized.append(text)
             }
             return
+        }
+        if isName {
+            strangeName += chunk.strange
+        } else if !chunk.strange.isEmpty, !chunk.hasMeaning, !chunk.isFood {
+            strangers.append(text)
         }
         guard !chunk.unknown.isEmpty else { return }
         if isName { unknownName += chunk.unknown }
@@ -235,6 +296,8 @@ struct DishReader {
             let unknown = unique(unknownName + reading.unrecognized)
             return .failure(unknown.isEmpty ? .noKnownIngredients : .unknownIngredients(unknown))
         }
+        // "Котлета з рисом" is not the rice alone.
+        guard openShapes.isEmpty else { return .failure(.unknownIngredients(unique(openShapes))) }
         // A name on its own has to be understood completely. A list may contain a few strangers.
         let strangers = unique(unknownName + reading.unrecognized)
         if !hasList, !strangers.isEmpty { return .failure(.unknownIngredients(strangers)) }
@@ -264,6 +327,7 @@ struct DishReader {
         let named = reading.items
         func supplement(_ keys: [String], isBase: Bool, if isNeeded: (DishIngredient) -> Bool) {
             for ingredient in keys.compactMap({ DishFoods.all[$0] }) where isNeeded(ingredient) {
+                if !ingredient.tags.isDisjoint(with: absentKinds) { continue }
                 guard ingredient.tags.isDisjoint(with: absentTags) else {
                     isRecipeBroken = true
                     continue
@@ -293,6 +357,10 @@ struct DishReader {
         if !hasList {
             supplement(recipe.usual, isBase: false) { ingredient in
                 !named.contains { $0.ingredient.role == ingredient.role }
+            }
+            // Sour cream comes with the dumplings and not in them.
+            supplement(recipe.filling, isBase: false) { _ in
+                !named.contains { [.protein, .starch, .vegetable, .extra].contains($0.ingredient.role) && $0.ingredient.key != "sour_cream" }
             }
         }
     }

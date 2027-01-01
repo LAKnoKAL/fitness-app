@@ -33,6 +33,29 @@ enum MenuLexicon {
         }
     }
 
+    /// Column of a printed menu, by the words above it: "Страва | Вихід, г | Ціна, грн".
+    enum Column: Sendable { case name, size, price }
+
+    static let columns = PhraseTable<Column>([
+        ("страва,страви,назва,назва страви,найменування,найменування страв*,dish,dishes,item,name,nazwa,danie,potrawa", .name),
+        ("вихід,вихід страв*,вага,маса,об'єм,порція,weight,size,portion,waga,gramatura,porcja", .size),
+        ("ціна,ціни,вартість,ціна за порцію,price,prices,cost,cena,ceny", .price),
+    ])
+
+    /// Tells sizes of one dish apart. With a value next to it, it is no name: "Велика 350 г 125 грн".
+    static let sizeNames = PhraseTable<Void>([
+        ("мала,малий,мале,мала порція,маленька,маленький,середня,середній,середнє,велика,великий,велике,велика порція,стандарт,"
+            + "стандартна,стандартний,звичайна,звичайний,половина,пів порції,повна,повна порція,s,m,l,xl,xs", ()),
+        ("small,medium,large,regular,big,half,full,mała,mały,średnia,średni,duża,duży,połowa", ()),
+    ])
+
+    /// "30 см / 40 см", "8 шт": counts or measures, and never names a dish.
+    static let counters: Set<String> = ["см", "cm", "шт", "штук", "штуки", "штука", "pcs", "pc", "szt", "мм", "mm"]
+
+    static let servings: Set<String> = [
+        "порцію", "порції", "порція", "порцій", "serving", "servings", "portion", "portions", "porcji", "porcję", "porcja", "porcje",
+    ]
+
     static let energyLabels: Set<String> = [
         "калорійність", "ккал", "kcal", "calories", "energy", "kalorie", "kaloryczność",
     ]
@@ -80,21 +103,36 @@ enum MenuLexicon {
 
     static let soldOut = PhraseTable<Void>([
         ("немає в наявності,немає у наявності,нема в наявності,нема у наявності,немає в продажу,закінчилось,"
-            + "закінчилося,закінчився,закінчилась,закінчилися,закінчились,недоступно,недоступний,недоступна,"
-            + "недоступне,недоступні,тимчасово недоступн*,тимчасово відсутн*,розпродано,розкуплено,стоп-лист,sold out,"
-            + "sold-out,out of stock,unavailable,currently unavailable,not available,niedostępn*,chwilowo niedostępn*,"
-            + "wyprzedan*,brak w ofercie,brak w menu", ()),
+            + "закінчилося,закінчився,закінчилась,закінчилися,закінчились,скінчилось,скінчилося,скінчився,скінчилась,скінчилися,"
+            + "скінчились,недоступно,недоступний,недоступна,недоступне,недоступні,тимчасово недоступн*,тимчасово відсутн*,"
+            + "розпродано,розкуплено,стоп-лист,знято з продажу,немає в меню,sold out,sold-out,out of stock,unavailable,"
+            + "currently unavailable,not available,niedostępn*,chwilowo niedostępn*,wyprzedan*,brak w ofercie,brak w menu,"
+            + "нет в наличии,нет в продаже,закончилось,закончился,закончилась,закончились,недоступен,распродано", ()),
+        // It comes back, which means that it is not there now.
+        ("доступно завтра,доступно з,доступний з,доступна з,доступне з,доступно від,скоро буде,буде завтра,незабаром,back tomorrow,"
+            + "back soon,available tomorrow,available from,coming soon,dostępne jutro,dostępne od,wkrótce,скоро будет,будет завтра", ()),
     ])
-    /// Short marks that mean "sold out" only when nothing else is on the line.
+    /// Short marks that mean "sold out" only when nothing else is on the line, or in a part of it set off by brackets or
+    /// a dash: "Сібас (немає)".
     static let soldOutAlone = PhraseTable<Void>([
-        ("brak,немає,нема,закінчено,відсутній,відсутня,відсутнє,відсутні", ()),
+        ("немає,нема,не має,продано,не доступн*,закінчено,відсутній,відсутня,відсутнє,відсутні,знято,стоп,нет,brak,gone,"
+            + "finished,stop,koniec", ()),
+    ])
+    /// Says when, not what: "Сьогодні вже немає", "Немає на сьогодні".
+    static let soldOutMoment = PhraseTable<Void>([
+        ("тимчасово,зараз,сьогодні,завтра,вже,уже,поки,поки що,ще,до,на,в,у,з,із,від,за,меню,все,усе,всі,усі,для замовлення,вечора,"
+            + "ранку,обіду,кінця дня,цього дня,вихідних", ()),
+        ("now,today,tomorrow,temporarily,currently,all,until,for,from,at,already,the,day,dziś,dzisiaj,jutro,chwilowo,obecnie,już,do,na,"
+            + "w,od,wszystko,временно,сейчас,сегодня,уже,всё", ()),
     ])
 
-    /// One of these anywhere makes the whole line, price included, part of the app and not of a dish.
+    /// Makes the whole line, price included, part of the app and not of a dish: "Доставка 29 ₴". When the line starts
+    /// with other words it takes a food to make it a dish: "Комбо з безкоштовним напоєм".
     static let service = PhraseTable<Void>([
-        ("доставк*,доставлен*,кур'єр*,самовивіз*,кошик*,промокод*,знижк*,безкоштовн*,кешбек*,бонус*,"
+        ("доставк*,доставлен*,кур'єр*,самовивіз*,кошик*,промокод*,знижк*,безкоштовн*,кешбек*,бонус,бонуси,бонусів,бонусн*,"
             + "мінімальн* замовлен*,мін замовлен*,до сплати,сервісн* збір,оформити замовлення,переглянути замовлення,"
-            + "відгук*,відкрито до,відкрито з,зачинено до,працюємо з", ()),
+            + "відгук*,відкрито до,відкрито з,зачинено до,працюємо з,вул,вулиц*,просп,проспект,телефон*,тел,адрес*,wi-fi,wifi,"
+            + "instagram", ()),
         ("delivery,free delivery,basket,view cart,your cart,promo code,discount*,voucher*,minimum order,min order,"
             + "service fee,subtotal,checkout,reviews,open until,opens at", ()),
         ("dostaw*,darmow*,koszyk*,zniżk*,rabat*,promocj*,kod rabatowy,minimaln* zamówien*,opłata serwisowa,opini*,"

@@ -96,8 +96,6 @@ import Testing
         "Риба", "Сібас", "Рис", "Fish",
         // Drinks are no plates.
         "Кава з молоком", "Чай з молоком і цукром", "Кола", "Пиво", "Смузі",
-        // Meat stands for no ingredient, so the recipe would still count its beef.
-        "Борщ без м'яса",
         "", "300",
     ])
     func whatCannotBeTakenApartStaysUnknown(_ name: String) {

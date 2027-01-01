@@ -376,6 +376,37 @@ func flags(of reading: LabelReading) -> [String] {
         }
     }
 
+    /// On small packs the composition goes on after the ingredients without a heading or a full stop.
+    @Test(arguments: [
+        ("На 100 г: 53 ккал, білки 3 г, жири 2,5 г, вуглеводи 4,7 г", "energy 53 kcal, protein 3 g, fat 2.5 g, carbohydrate 4.7 g"),
+        ("100 г продукту містить: жиру - 2,5 г, білка - 2,8 г, вуглеводів - 4,7 г. Енергетична цінність 53 ккал",
+         "fat 2.5 g, protein 2.8 g, carbohydrate 4.7 g, energy 53 kcal"),
+        ("В 100 г продукту: жиру 2,5 г, білка 2,8 г, вуглеводів 4,7 г, калорійність 53 ккал",
+         "fat 2.5 g, protein 2.8 g, carbohydrate 4.7 g, energy 53 kcal"),
+        ("Харчова цінність на 100 г: жири 2,5 г, білки 2,8 г, вуглеводи 4,7 г, 53 ккал/222 кДж",
+         "fat 2.5 g, protein 2.8 g, carbohydrate 4.7 g, energy 53 kcal, energy 222 kJ"),
+        ("W 100 g: tłuszcz 2,5 g, białko 2,8 g, węglowodany 4,7 g", "fat 2.5 g, protein 2.8 g, carbohydrate 4.7 g"),
+    ])
+    func nutritionRightAfterTheIngredients(_ text: String, _ expected: String) throws {
+        let reading = try read(text: "Молоко 2,5%\nСклад: молоко нормалізоване, фермент лактаза\n" + text)
+        #expect(summary(of: reading) == ["100 g: " + expected], "\(text)")
+        #expect(reading.unreadable.isEmpty)
+        #expect(reading.dairy == .explicit)
+    }
+
+    /// "Na 100 g produktu zużyto 130 g mięsa" belongs to the ingredients.
+    @Test func aWeightInsideTheIngredientsIsNoTable() throws {
+        let reading = try read(text: "Składniki: mięso wieprzowe, sól, przyprawy.\n100 g produktu wyprodukowano ze 130 g mięsa, zawiera mleko")
+        #expect(reading.panels.isEmpty && reading.dairy == .explicit)
+    }
+
+    /// The net weight below the last value is not a second value.
+    @Test func whatFollowsTheEnergyIsNotEnergy() throws {
+        let reading = try read(text: "Масло 82,5%\nСклад: вершки\nПоживна цінність на 100 г: жири 82,5 г, білки 0,6 г, вуглеводи 0,8 г. Енергетична цінність 748 ккал\n200 г")
+        #expect(summary(of: reading) == ["100 g: fat 82.5 g, protein 0.6 g, carbohydrate 0.8 g, energy 748 kcal"])
+        #expect(reading.unreadable.isEmpty)
+    }
+
     @Test func twoBasesInRunningText() throws {
         let reading = try read(text: """
             Wartość odżywcza w 100 g: energia 1580 kJ/375 kcal, białko 72 g, tłuszcz 5,8 g.

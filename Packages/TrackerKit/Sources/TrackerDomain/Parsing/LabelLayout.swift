@@ -29,13 +29,16 @@ struct LabelLayout: Sendable {
 
     init(_ image: RecognizedImage) {
         imageID = image.id
-        let printed = image.lines.filter { line in line.text.contains { !$0.isWhitespace } }
-        let slope = Self.slope(of: printed.map { LabelLine($0.text, $0.box) })
+        let (leveled, slant) = PageSlant.leveled(image), printed = leveled.filter { line in line.text.contains { !$0.isWhitespace } }
+        // What the rows themselves say corrects a measured slope only a little.
+        let isMeasured = printed.contains { $0.slope != nil }
+        let slope = Self.slope(of: printed.map { LabelLine($0.text, $0.box) }, upTo: isMeasured ? 0.03 : 0.4)
         let boxes = printed.map { Self.straightened($0.box, slope ?? 0) }
         blocks = Self.blocks(boxes)
-        rows = Self.rows(boxes)
-        // Without a table the direction of a tilt stays unknown. The size of the letters does not.
-        let rise = slope.map(abs) ?? Self.steepness(printed.map(\.box))
+        let unsettled = Self.unsettled(printed.map { LabelLine($0.text, $0.box) }, boxes, slant)
+        rows = Self.rows(boxes).map { $0.filter { !unsettled.contains($0) } }.filter { !$0.isEmpty }
+        // Without a table and without measured slopes the direction of a tilt stays unknown. The size of the letters does not.
+        let rise = slope.map(abs) ?? (isMeasured ? 0 : Self.steepness(printed.map(\.box)))
         lines = zip(Self.joiningHyphens(printed.map(\.text), blocks), printed).map { text, line in
             LabelLine(text, Self.straightened(line.box, slope ?? 0, rise: rise))
         }
@@ -63,7 +66,7 @@ struct LabelLayout: Sendable {
 
     /// A pack is rarely photographed straight, and a tilt of three degrees already moves the values of a wide table by one
     /// row. The right slope puts a value next to every name and kcal next to energy. `nil` when there is no table.
-    private static func slope(of lines: [LabelLine]) -> Double? {
+    private static func slope(of lines: [LabelLine], upTo limit: Double) -> Double? {
         struct Entry {
             let box: NormalizedRect
             /// `nil` when the text does not tell.
@@ -109,7 +112,7 @@ struct LabelLayout: Sendable {
         }
         // The box of a tilted line is at least as tall as the line rises.
         let steepest = boxes.map { $0.height / max($0.width, .leastNonzeroMagnitude) }.min() ?? 0
-        let slopes = (-40...40).map { Double($0) / 100 }.filter { abs($0) <= steepest }
+        let slopes = (-40...40).map { Double($0) / 100 }.filter { abs($0) <= min(steepest, limit) }
         return slopes.map { ($0, cost($0)) }.min { $0.1 < $1.1 }?.0 ?? 0
     }
 
@@ -148,6 +151,32 @@ struct LabelLayout: Sendable {
             rows.append([index])
         }
         return rows.map { row in row.sorted { boxes[$0].x < boxes[$1].x } }
+    }
+
+    /// Values that could belong to either of two names, so nobody gets them and both are asked for.
+    private static func unsettled(_ lines: [LabelLine], _ boxes: [NormalizedRect], _ slant: PageSlant?) -> Set<Int> {
+        var names: [(box: NormalizedRect, nutrient: NutrientID)] = [], values: [Int] = []
+        for (index, line) in lines.enumerated() {
+            if let nutrient = line.tokens.indices.lazy.compactMap({ LabelLexicon.name(line.tokens, at: $0)?.nutrient }).first {
+                names.append((boxes[index], nutrient))
+            } else if line.tokens.first(where: { $0.kind != .symbol })?.kind == .number,
+                      !line.tokens.contains(where: { $0.kind == .word && LabelLexicon.unit($0.text)?.isEnergy == true }) {
+                values.append(index)
+            }
+        }
+        names.sort { $0.box.midY < $1.box.midY }
+        let steps = zip(names, names.dropFirst()).map { $1.box.midY - $0.box.midY }.sorted()
+        guard steps.count > 1 else { return [] }
+        let usual = steps[steps.count / 2]
+        return Set(values.filter { index in
+            let box = boxes[index], beside = names.filter { $0.box.maxX <= box.x }
+            guard let above = beside.last(where: { $0.box.midY <= box.midY }), let below = beside.first(where: { $0.box.midY > box.midY }),
+                  above.nutrient != below.nutrient else { return false }
+            let uncertainty = slant?.uncertainty(from: above.box.midX, to: box.midX, at: box.midY) ?? 0
+            // A larger step hides a second line of a name, and the value may well stand beside that one.
+            return below.box.midY - above.box.midY < usual * 1.4
+                && PageSlant.isBetween(above.box.midY, box.midY, below.box.midY, uncertainty: uncertainty)
+        })
     }
 
     /// Links each line with the nearest one right below it. The gap inside a paragraph is smaller than a line.

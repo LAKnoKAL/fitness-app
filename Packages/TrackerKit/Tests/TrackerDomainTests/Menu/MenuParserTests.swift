@@ -210,6 +210,22 @@ import Testing
         #expect(both.dishes.first { $0.name == "Скляна курка" }?.addOns.count == 3)
     }
 
+    /// Whatever a heading in between is called, the dishes below it are still on the menu.
+    @Test(arguments: [
+        ["Додатково"], ["Extras"], ["Оберіть соус"], ["Додатково", "Соус теріякі +30 ₴", "Гарячі страви"],
+        ["Extras", "Teriyaki sauce +30 ₴"], ["Додатково", "Соус теріякі +30 ₴"],
+    ])
+    func dishesBelowTheExtrasAreStillDishes(between: [String]) {
+        func card(_ name: String, _ details: String, _ size: String, _ price: String) -> String { "\(name)\n\(details)\n\(size) \(price)\n" }
+        let above = card("Скляна курка", "курка, соус", "350 г", "239 ₴") + card("Рис з овочами", "рис, броколі, морква", "200 г", "95 ₴")
+        let below = card("Борщ український", "буряк, капуста, картопля", "300 г", "125 ₴") + card("Плов з куркою", "рис, курка, морква", "350 г", "189 ₴")
+            + card("Сібас на грилі", "сібас, лимон", "250 г", "420 ₴")
+        let dishes = MenuSample.text(above + between.joined(separator: "\n") + "\n" + below).dishes
+        #expect(dishes.map(\.name) == ["Скляна курка", "Рис з овочами", "Борщ український", "Плов з куркою", "Сібас на грилі"], "\(between)")
+        #expect(dishes.map(\.price?.amount) == [239, 95, 125, 189, 420], "\(between)")
+        #expect(dishes.flatMap(\.addOns).count == (between.count > 1 ? 1 : 0), "\(between)")
+    }
+
     @Test func oneCardWithTwoSizesGivesTwoDishes() {
         let dishes = MenuSample.text("Скляна курка\n300 г 199 ₴\n450 г 259 ₴\nРис\n200 г 95 ₴").dishes
         #expect(dishes.map(\.name) == ["Скляна курка", "Скляна курка", "Рис"])
@@ -303,6 +319,26 @@ import Testing
         #expect(count(dish("Лате", 250, 65), dish("Лате", 250, 75)) == 2, "Two cards on one picture")
         let misreadPrice = MenuParser.merge([dish("Борщ", 350, 145), dish("Борщ", 350, 146, image: "b")])
         #expect(misreadPrice.count == 1 && misreadPrice[0].otherPrices.map(\.amount) == [146], "Both readings stay visible")
+    }
+
+    /// Text recognition measures a slope on a screenshot too. A short line of another dish must not unsettle the price.
+    @Test func aFlatScreenshotWithMeasuredSlopesIsNotDoubted() {
+        var lines: [RecognizedLine] = []
+        for (index, dish) in [("Скляна курка", "Хрустка курка в солодко-гострому", "соусі", "350 г", "239 ₴"),
+                              ("Подвійна курка з рисом", "Куряче філе, рис, соус теріякі", nil, "520 г", "345 ₴"),
+                              ("Салат з куркою", "Куряче філе, авокадо", nil, "280 г", "245 ₴")].enumerated() {
+            let y = 0.05 + Double(index) * 0.3
+            func add(_ text: String, _ x: Double, _ below: Double, _ width: Double) {
+                lines.append(RecognizedLine(text: text, box: NormalizedRect(x: x, y: y + below, width: width, height: 0.04), slope: index == 1 ? 0.002 : -0.003))
+            }
+            add(dish.0, 0.04, 0, 0.4)
+            add(dish.1, 0.04, 0.07, 0.55)
+            if let more = dish.2 { add(more, 0.04, 0.11, 0.09) }
+            add(dish.3, 0.04, 0.18, 0.08)
+            add(dish.4, 0.24, 0.18, 0.1)
+        }
+        let dishes = MenuParser.parse([RecognizedImage(id: "a", lines: lines)]).dishes
+        #expect(dishes.map(\.price?.amount) == [239, 345, 245] && dishes.allSatisfy(\.unclearNumbers.isEmpty))
     }
 
     @Test func repeatingTheSamePicturesChangesNothing() {

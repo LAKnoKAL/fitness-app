@@ -13,6 +13,23 @@ struct MenuLine: Sendable {
         case size(MeasureUnit, Rational)
     }
 
+    /// Numbers without a unit after the text: "Борщ український 350 145". Only the whole page tells what they are.
+    struct Ending: Sendable {
+        var numbers: [Rational]
+        /// The text without them.
+        var text: String
+        /// "Борщ 350 г 145": with a size in between, the number cannot belong to the name.
+        var followsValue: Bool
+    }
+
+    /// One heading above the columns of a printed menu, with its unit if it states one.
+    struct Column: Sendable {
+        let kind: MenuLexicon.Column
+        var size: (unit: MeasureUnit, factor: Rational)?
+        var currency: MenuCurrency?
+        let x: Double
+    }
+
     enum Role: Sendable {
         case content
         /// Buttons, ratings, delivery times, banners. Never part of a dish.
@@ -20,9 +37,11 @@ struct MenuLine: Sendable {
         case optionsHeading
     }
 
-    let box: NormalizedRect
+    var box: NormalizedRect
     let confidence: Double
     let source: String
+    /// Which line of the picture it is.
+    var place = 0
     /// Text without the values, in the original letter case.
     var text = ""
     var prices: [PriceMark] = []
@@ -30,14 +49,35 @@ struct MenuLine: Sendable {
     var facts: [LabelFact] = []
     /// "на 100 г", which may stand on its own line above the numbers.
     var nutritionBasis: Measure?
+    /// "130/180 грн": all numbers joined to the last one. Prices of several sizes, or a weight and a price. Only the
+    /// whole card tells, so `prices` holds the last one alone.
+    var priceSeries: [Rational] = []
     var loosePart: LoosePart?
+    var ending: Ending?
+    /// Numbers next to the text that could be a price or a weight.
+    var unclear: [Rational] = []
+    /// It is a price, and nobody can tell of which dish.
+    var isPriceUnsettled = false
+    var columns: [Column] = []
     var isSoldOut = false
     var isCategory = false
     var role = Role.content
 
+    /// Nobody can tell which dish the values belong to. They stay numbers without a meaning.
+    mutating func unsettle() {
+        isPriceUnsettled = isPriceUnsettled || !prices.isEmpty
+        unclear += prices.map(\.price.amount) + portions.map(\.total)
+        (prices, portions) = ([], [])
+    }
+
     var words: [String] { TextNormalizer.words(text) }
     var hasText: Bool { text.filter(\.isLetter).count >= 2 }
     var isValue: Bool { !prices.isEmpty || !portions.isEmpty || !facts.isEmpty || isSoldOut || loosePart != nil }
+    /// Every number without a unit that is large enough for a price or a weight. Smaller ones are counters and ratings.
+    var unclearNumbers: [Rational] {
+        guard case .numbers(let values, _, _) = loosePart else { return unclear }
+        return unclear + values.filter { $0 >= 10 }
+    }
 }
 
 /// Reads the values printed on one line. A number becomes a price only next to a currency and a weight
@@ -76,9 +116,14 @@ struct MenuLineReader {
         var index = 0
         while index < lower.count {
             if let number = starts.removeValue(forKey: index) {
-                let text = String(lower[number.range])
-                tokens.append(Token(kind: .number(number.value), text: text, range: number.range))
                 index = number.range.upperBound
+                // "1 250" is one number. "350 145" is a weight and a price, because no dish costs that much.
+                let groups = number.value < 10_000 ? [lower[number.range]] : lower[number.range].split(separator: " ")
+                for group in groups {
+                    let text = String(group)
+                    let value = groups.count == 1 ? number.value : Rational(canonical: text) ?? number.value
+                    tokens.append(Token(kind: .number(value), text: text, range: group.startIndex..<group.endIndex))
+                }
             } else if lower[index].isLetter {
                 var end = index + 1
                 while end < lower.count, lower[end].isLetter
@@ -98,28 +143,32 @@ struct MenuLineReader {
 
     private mutating func read(_ source: RecognizedLine) -> MenuLine {
         var line = MenuLine(box: source.box, confidence: source.confidence, source: source.text)
-        let allWords = TextNormalizer.words(source.text)
-        if MenuLexicon.service.contains(allWords) || isClockOrRating {
+        if Self.isService(TextNormalizer.words(source.text)) || isClockOrRating {
             line.role = .interface
             return line
         }
-        if MenuLexicon.soldOut.contains(allWords) || MenuLexicon.soldOutAlone.coversAll(allWords) {
-            line.isSoldOut = true
-            useSoldOutWords()
-        }
+        useLeaders()
+        line.isSoldOut = takeSoldOut()
         let basis = takeHundredBasis()
         line.facts = readNutrition()
         let startsWithPlus = isSymbol(0, "+") && token(1)?.kind == .word
-        line.prices = readPrices(per: line.facts.isEmpty ? basis : nil)
+        (line.prices, line.priceSeries) = readPrices(per: line.facts.isEmpty ? basis : nil)
         if startsWithPlus { for index in line.prices.indices { line.prices[index].isExtra = true } }
         if line.prices.isEmpty { line.nutritionBasis = basis }
         line.portions = readPortions()
+        useServings(besideValue: !line.portions.isEmpty || !line.prices.isEmpty)
         line.loosePart = loosePart()
         line.text = line.loosePart == nil ? remainder() : ""
         if MenuLexicon.nutritionHeading.coversAll(line.words) { line.text = "" }
+        // "Велика 350 г 125 грн" is a size of the dish above.
+        if !line.portions.isEmpty || !line.prices.isEmpty, MenuLexicon.sizeNames.coversAll(line.words) { line.text = "" }
+        line.ending = ending()
 
         let words = line.words
-        if MenuLexicon.optionsHeading.matches(in: words).first?.words.lowerBound == 0, line.prices.isEmpty {
+        if line.loosePart == nil { line.columns = columns(line.box) }
+        if !line.columns.isEmpty {
+            line.role = .interface
+        } else if MenuLexicon.optionsHeading.matches(in: words).first?.words.lowerBound == 0, line.prices.isEmpty {
             line.role = .optionsHeading
         } else if !line.isSoldOut, isInterface(words, line) {
             line.role = .interface
@@ -127,6 +176,13 @@ struct MenuLineReader {
         // "овочі" in small letters is the end of an ingredient list, "Овочі" may be a heading.
         line.isCategory = line.text.first?.isUppercase == true && MenuLexicon.category.coversAll(words)
         return line
+    }
+
+    /// "Знижка 20% на все меню" is about the shop. "Комбо з безкоштовним напоєм" is still food.
+    private static func isService(_ words: [String]) -> Bool {
+        guard let first = MenuLexicon.service.matches(in: words).first else { return false }
+        let before = words[..<first.words.lowerBound].filter { $0.contains(where: \.isLetter) }
+        return before.isEmpty || MenuLexicon.interface.coversAll(before) || !DishLexicon.namesFood(words)
     }
 
     private func isInterface(_ words: [String], _ line: MenuLine) -> Bool {
@@ -168,14 +224,14 @@ struct MenuLineReader {
         }
     }
 
-    /// "12:45", "10:00 - 22:00", "4.8 (500+)", "25-35 хв", "-20%".
+    /// "12:45", "10:00 - 22:00", "4.8 (500+)", "25-35 хв", "-20%". Never a line with money: "199 ₴ -17%".
     private var isClockOrRating: Bool {
         let words = tokens.filter { $0.kind == .word }.map(\.text)
         let numbers = tokens.compactMap { token -> Rational? in
             if case .number(let value) = token.kind { return value }
             return nil
         }
-        guard !numbers.isEmpty else { return false }
+        guard !numbers.isEmpty, !tokens.contains(where: { MenuLexicon.currency($0.text) != nil }) else { return false }
         if words.isEmpty {
             let isClock = tokens.indices.contains { index in
                 isSymbol(index, ":") && touches(index - 1, index) && touches(index, index + 1)
@@ -188,15 +244,65 @@ struct MenuLineReader {
         return words.allSatisfy(durations.contains)
     }
 
-    private mutating func useSoldOutWords() {
-        // Phrases were matched on words, so mark every token that belongs to a sold-out phrase.
-        let positions = tokens.indices.filter { tokens[$0].kind == .word }
-        let words = positions.map { tokens[$0].text }
-        for table in [MenuLexicon.soldOut, MenuLexicon.soldOutAlone] {
-            for match in table.matches(in: words) {
-                for index in match.words { tokens[positions[index]].isUsed = true }
-            }
+    /// The dots of "Борщ ........ 145" lead the eye to the price.
+    private mutating func useLeaders() {
+        var run: [Int] = []
+        for index in 0...tokens.count {
+            if isSymbol(index, ".…·_") { run.append(index); continue }
+            if run.reduce(0, { $0 + (tokens[$1].text == "…" ? 3 : 1) }) > 3 { for dot in run { tokens[dot].isUsed = true } }
+            run = []
         }
+    }
+
+    /// "Немає в наявності" anywhere, or a part of the line that says nothing else: "Сібас (тимчасово немає)".
+    private mutating func takeSoldOut() -> Bool {
+        var isSoldOut = false
+        var part: [Int] = []
+        for index in 0...tokens.count {
+            if index < tokens.count, tokens[index].kind != .symbol || isSymbol(index, ":") { part.append(index); continue }
+            let positions = part.filter { tokens[$0].kind == .word }, words = positions.map { tokens[$0].text }
+            let phrases = MenuLexicon.soldOut.matches(in: words)
+            let covered = [MenuLexicon.soldOut, MenuLexicon.soldOutAlone, MenuLexicon.soldOutMoment]
+                .reduce(into: Set<Int>()) { found, table in for match in table.matches(in: words) { found.formUnion(match.words) } }
+            let saysNothingElse = covered.count == words.count
+            if !phrases.isEmpty || saysNothingElse && MenuLexicon.soldOutAlone.contains(words) {
+                isSoldOut = true
+                for used in saysNothingElse ? part : phrases.flatMap(\.words).map({ positions[$0] }) { tokens[used].isUsed = true }
+            }
+            part = []
+        }
+        return isSoldOut
+    }
+
+    // MARK: Headings of columns
+
+    /// "Вихід, г" and "Ціна, грн", or both in one line. Empty for anything that says more.
+    private func columns(_ box: NormalizedRect) -> [MenuLine.Column] {
+        let places = tokens.indices.filter { tokens[$0].kind == .word || MenuLexicon.currency(tokens[$0].text) != nil }
+        guard !places.isEmpty, !tokens.contains(where: { if case .number = $0.kind { true } else { false } }) else { return [] }
+        let words = places.map { tokens[$0].text }, names = MenuLexicon.columns.matches(in: words)
+        var found: [MenuLine.Column] = [], index = 0
+        while index < words.count {
+            let name = names.first { $0.words.lowerBound == index }
+            let end = name?.words.upperBound ?? index + 1
+            let first = tokens[places[index]].range.lowerBound, last = tokens[places[end - 1]].range.upperBound
+            let x = box.x + box.width * Double(first + last) / 2 / Double(max(visible.count, 1))
+            let size = MenuLexicon.size(words[index]), currency = MenuLexicon.currency(words[index])
+            if let name {
+                found.append(.init(kind: name.value, x: x))
+            } else if let size {
+                if found.last?.kind != .size { found.append(.init(kind: .size, x: x)) }
+                // "Вихід, г/мл" leaves it open.
+                found[found.count - 1].size = found[found.count - 1].size == nil ? size : nil
+            } else if let currency {
+                if found.last?.kind != .price { found.append(.init(kind: .price, x: x)) }
+                found[found.count - 1].currency = currency
+            } else {
+                return []
+            }
+            index = end
+        }
+        return found.contains { $0.kind != .name } ? found : []
     }
 
     // MARK: Nutrition
@@ -277,9 +383,9 @@ struct MenuLineReader {
     private func afterServingWords(_ index: Int) -> Int {
         var cursor = index
         while let token = token(cursor) {
-            let isCount = freeWord(cursor + 1).map(Self.servings.contains) ?? false
+            let isCount = freeWord(cursor + 1).map(MenuLexicon.servings.contains) ?? false
             let isServingWord = token.kind == .word
-                && (Self.servings.contains(token.text) || Self.prepositions.contains(token.text))
+                && (MenuLexicon.servings.contains(token.text) || Self.prepositions.contains(token.text))
             guard token.isUsed || token.kind == .symbol || isServingWord || isCount else { break }
             cursor += 1
         }
@@ -342,27 +448,27 @@ struct MenuLineReader {
     }
 
     private static let prepositions: Set<String> = ["на", "в", "у", "за", "per", "w", "na", "za"]
-    private static let servings: Set<String> = [
-        "порцію", "порції", "порція", "serving", "portion", "porcji", "porcję", "porcja",
-    ]
 
     private mutating func useServingWords() {
-        for index in tokens.indices where freeWord(index).map(Self.servings.contains) ?? false {
+        for index in tokens.indices where freeWord(index).map(MenuLexicon.servings.contains) ?? false {
             use((freeWord(index - 1).map { $0.count <= 3 } ?? false ? index - 1 : index)...index)
         }
     }
 
     // MARK: Prices
 
-    private mutating func readPrices(per basis: Measure?) -> [MenuLine.PriceMark] {
-        var marks: [MenuLine.PriceMark] = []
+    private mutating func readPrices(per basis: Measure?) -> (marks: [MenuLine.PriceMark], series: [Rational]) {
+        var marks: [MenuLine.PriceMark] = [], series: [Rational] = [], previousEnd: Int?
         for index in tokens.indices {
             guard !tokens[index].isUsed, let currency = MenuLexicon.currency(tokens[index].text) else { continue }
-            let hasBefore = freeNumber(index - 1) != nil, hasAfter = freeNumber(index + 1) != nil
+            // "239,- ₴"
+            var before = index - 1
+            while isSymbol(before, ",.-"), touches(before - 1, before) { before -= 1 }
+            let hasBefore = freeNumber(before) != nil, hasAfter = freeNumber(index + 1) != nil
             // "350 ₴239": the sign belongs to the number it touches.
             let isPrefix = hasAfter && (!hasBefore || touches(index, index + 1) && !touches(index - 1, index))
             guard hasBefore || isPrefix else { continue }
-            var numberIndex = isPrefix ? index + 1 : index - 1
+            var numberIndex = isPrefix ? index + 1 : before
             let last = max(index, numberIndex)
             // Small raised "00" after the price: the kopecks.
             if !isPrefix, tokens[numberIndex].text == "00", freeNumber(numberIndex - 1) != nil {
@@ -371,16 +477,26 @@ struct MenuLineReader {
             }
             guard let amount = money(numberIndex) else { continue }
             var first = min(index, numberIndex)
+            // "130/180 грн": one currency for all of them.
+            var joined = [amount]
+            while !isPrefix, isSymbol(first - 1, "/"), let earlier = money(first - 2) {
+                joined.insert(earlier, at: 0)
+                first -= 2
+            }
             let isExtra = isSymbol(first - 1, "+")
             let isDiscount = isSymbol(first - 1, "-") && touches(first - 1, first) && !(token(first - 2)?.kind == .word)
             if isExtra || isDiscount { first -= 1 }
             let isMinimum = freeWord(first - 1).map(MenuLexicon.startingFrom.contains) ?? false
             if isMinimum { first -= 1 }
+            // "95 грн/125 грн"
+            let continues = previousEnd.map { isSymbol(first - 1, "/") && $0 == first - 2 } ?? false
             use(first...last)
             if isDiscount || amount.isZero && !isExtra { continue }
             marks.append(.init(price: MenuPrice(amount, currency, isMinimum: isMinimum, per: basis), isExtra: isExtra))
+            series = continues ? series + joined : joined
+            previousEnd = last
         }
-        return marks
+        return (marks, series.count > 1 ? series : [])
     }
 
     /// Money has at most two decimals, so "1,250" and "1.250" are thousands here.
@@ -440,6 +556,16 @@ struct MenuLineReader {
         return groups.map { MenuPortion($0.parts, $0.unit) }
     }
 
+    /// "1 порція / 350 г" and "1 порція" alone say how much is served. "На 2 порції" names a dish for two.
+    private mutating func useServings(besideValue hasValue: Bool) {
+        let isAlone = !tokens.contains { !$0.isUsed && $0.kind == .word && !MenuLexicon.servings.contains($0.text) }
+        for index in tokens.indices where freeWord(index).map(MenuLexicon.servings.contains) ?? false {
+            let first = freeNumber(index - 1) == nil ? index : index - 1
+            let isCounted = first < index && !(freeWord(first - 1).map { ["на", "для", "for", "na", "dla"].contains($0) } ?? false)
+            if isAlone || hasValue && isCounted { use(first...index) }
+        }
+    }
+
     // MARK: What is left
 
     private func loosePart() -> MenuLine.LoosePart? {
@@ -447,6 +573,10 @@ struct MenuLineReader {
         if left.count == 1 {
             if let currency = MenuLexicon.currency(left[0].text) { return .currency(currency) }
             if left[0].kind == .word, let size = MenuLexicon.size(left[0].text) { return .size(size.unit, size.factor) }
+        }
+        // A blurred "239 ₴" comes back as "239 e" or "239 °". The number stays, what it counts is unknown.
+        if left.count == 2, case .number(let value) = left[0].kind, isStray(left[1]) {
+            return .numbers([value], isMinimum: false, isExtra: false)
         }
         var numbers: [Rational] = [], isMinimum = false, isExtra = false
         for (position, token) in left.enumerated() {
@@ -461,10 +591,39 @@ struct MenuLineReader {
         return numbers.isEmpty ? nil : .numbers(numbers, isMinimum: isMinimum, isExtra: isExtra)
     }
 
+    /// One letter or sign that is no unit.
+    private func isStray(_ token: Token) -> Bool {
+        switch token.kind {
+        case .number: false
+        case .word: token.text.count == 1 && MenuLexicon.size(token.text) == nil
+        case .symbol: !"%:/+-,.№#()[]&*×".contains(token.text)
+        }
+    }
+
+    /// "Борщ український 350 145": numbers at the very end, with nothing that explains them.
+    private func ending() -> MenuLine.Ending? {
+        var numbers: [Rational] = [], index = tokens.count - 1, start = tokens.count
+        while let token = token(index), !token.isUsed {
+            if case .number(let value) = token.kind {
+                numbers.insert(value, at: 0)
+                start = index
+            } else if !isSymbol(index, "/|-•") {
+                break
+            }
+            index -= 1
+        }
+        guard !numbers.isEmpty, !isSymbol(index, "№#") else { return nil }
+        let text = remainder(before: start)
+        guard text.filter(\.isLetter).count >= 2 else { return nil }
+        return .init(numbers: numbers, text: text, followsValue: token(index)?.isUsed == true)
+    }
+
     /// Text around the values, tidied up but never reworded.
-    private func remainder() -> String {
+    private func remainder(before end: Int? = nil) -> String {
         var characters = visible
-        for token in tokens where token.isUsed { for index in token.range { characters[index] = " " } }
+        for (index, token) in tokens.enumerated() where token.isUsed || end.map({ index >= $0 }) ?? false {
+            for position in token.range { characters[position] = " " }
+        }
         var text = String(characters).split(separator: " ").joined(separator: " ")
         for empty in ["( )", "()", "[ ]", "[]", "(, )", "(/)", "( / )"] {
             text = text.replacingOccurrences(of: empty, with: "")

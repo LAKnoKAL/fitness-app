@@ -20,11 +20,17 @@ public struct OrderChoice: Sendable, Hashable, Codable {
     public var eaten: Rational
     /// Part taken along for later. It is not in the proposal: nobody has eaten it yet.
     public var kept: Rational
+    /// How many of them were ordered. The parts above are parts of all of them.
+    public var count: Rational
+    /// What the person left out, in their words: "без рису".
+    public var without: [String]
 
-    public init(dishID: UUID, eaten: Rational = 1, kept: Rational = 0) {
+    public init(dishID: UUID, eaten: Rational = 1, kept: Rational = 0, count: Rational = 1, without: [String] = []) {
         self.dishID = dishID
         self.eaten = eaten
         self.kept = kept
+        self.count = count
+        self.without = without
     }
 
     public init(from decoder: Decoder) throws {
@@ -32,6 +38,8 @@ public struct OrderChoice: Sendable, Hashable, Codable {
         dishID = try container.decode(UUID.self, forKey: .dishID)
         eaten = try container.decodeIfPresent(Rational.self, forKey: .eaten) ?? 1
         kept = try container.decodeIfPresent(Rational.self, forKey: .kept) ?? 0
+        count = try container.decodeIfPresent(Rational.self, forKey: .count) ?? 1
+        without = try container.decodeIfPresent([String].self, forKey: .without) ?? []
     }
 }
 
@@ -140,21 +148,47 @@ public struct OrderSession: Sendable, Hashable, Codable, Identifiable {
     // MARK: The person's words
 
     /// Finds what the person means: "порахуй тільки скляну курку всю порцію" is the dish "Скляна курка".
-    public func match(_ text: String) -> OrderMatch {
-        let spoken = NameMatcher.keywords(text)
+    public func match(_ text: String) -> OrderMatch { find(text).match }
+
+    struct Finding {
+        var match = OrderMatch.nothing
+        /// Nothing was said that is not in the name.
+        var isComplete = false
+        /// The words name the dish itself: "рис" is "Рис з овочами" and only a part of "Курка з рисом".
+        var isNamed = false
+        /// Every word of the name was said.
+        var isWhole = false
+    }
+
+    func find(_ text: String) -> Finding {
+        // "Без" stays: "бургер без цибулі" is not the one with onion.
+        let spoken = TextNormalizer.words(text).filter { FoodWords.without.contains($0) || !NameMatcher.keywords($0).isEmpty }
         let words = OrderWords.phrases.uncovered(spoken)
-        guard !words.isEmpty else { return .nothing }
+        guard !words.allSatisfy(FoodWords.without.contains) else { return Finding() }
         var seen: Set<[String]> = []
         let names = (dishes.map(\.name) + dishes.flatMap(\.addOns).map(\.name))
             .filter { seen.insert(TextNormalizer.words($0)).inserted }.map { OrderName($0, words) }
-        func only(_ names: [OrderName]) -> OrderMatch? {
-            names.isEmpty ? nil : names.count == 1 ? option(names[0].name) : .unclear(names.map(\.name))
-        }
         let complete = names.filter(\.hasAllWords)
         // The whole name is there, among words nobody expected. The longest such name says most.
         let mentioned = names.filter(\.isWhole), longest = mentioned.map(\.length).max()
-        return only(complete.filter(\.isWhole)) ?? only(complete.filter(\.isAboutThem)) ?? only(complete)
-            ?? only(mentioned.filter { $0.length == longest }) ?? .nothing
+        let choices = [
+            complete.filter(\.isWhole), complete.filter(\.isAboutThem), complete, mentioned.filter { $0.length == longest },
+        ]
+        guard let step = choices.firstIndex(where: { !$0.isEmpty }) else { return Finding() }
+        let found = choices[step]
+        return Finding(
+            match: found.count == 1 ? option(found[0].name) : .unclear(found.map(\.name)),
+            isComplete: step < 3, isNamed: step != 2, isWhole: step == 0 || step == 3
+        )
+    }
+
+    /// "Бургер без цибулі" may be the name on the menu. Then nothing is left out of the dish.
+    func hasNameWithout(_ text: String) -> Bool {
+        let said = SearchableName(OrderWords.phrases.uncovered(TextNormalizer.words(text)).joined(separator: " "))
+        return dishes.contains { dish in
+            let name = SearchableName(dish.name)
+            return name.words.contains(where: \.isLeftOut) && NameMatcher.fit(said, name).hasEveryWord
+        }
     }
 
     private func option(_ name: String) -> OrderMatch {
@@ -191,12 +225,12 @@ public struct OrderSession: Sendable, Hashable, Codable, Identifiable {
     ///
     /// The person's word counts more than a sold-out mark on a picture.
     public mutating func choose(
-        _ dishID: UUID, eaten: Rational = 1, kept: Rational = 0, keepingOthers: Bool = false
+        _ dishID: UUID, eaten: Rational = 1, kept: Rational = 0, count: Rational = 1, without: [String] = [], keepingOthers: Bool = false
     ) throws {
         let dish = try dish(dishID)
         guard !isDeclined(dish.name) else { throw OrderError.declined(dishID) }
-        guard eaten.isPositive, !kept.isNegative, eaten + kept <= 1 else { throw OrderError.invalidShare }
-        let choice = OrderChoice(dishID: dishID, eaten: eaten, kept: kept)
+        guard eaten.isPositive, !kept.isNegative, eaten + kept <= 1, count.isPositive, count <= 50 else { throw OrderError.invalidShare }
+        let choice = OrderChoice(dishID: dishID, eaten: eaten, kept: kept, count: count, without: without)
         if !keepingOthers {
             choices = [choice]
         } else if let index = choices.firstIndex(where: { $0.dishID == dishID }) {
@@ -228,21 +262,50 @@ public struct OrderSession: Sendable, Hashable, Codable, Identifiable {
             throw OrderError.notChosen
         }
         let dish = try dish(choice.dishID)
-        let components = (try? estimator.estimate(dish).get().components) ?? [estimator.unknownComponent(dish)]
+        let (components, applied) = parts(of: dish, without: choice.without, estimator)
         return MealEntry(
-            id: entryID(for: dish.id), title: dish.name, slot: slot, state: .proposed, instant: instant, zoneID: zoneID,
-            timePrecision: timePrecision,
+            id: entryID(for: dish.id), title: ([dish.name] + applied).joined(separator: ", "), slot: slot, state: .proposed,
+            instant: instant, zoneID: zoneID, timePrecision: timePrecision,
             components: components.map { component in
                 var copy = component
                 copy.id = StableID.make("menu-order-component", id.uuidString, component.id.uuidString)
                 guard component.portion.problem == nil else { return copy }
                 var quantity = component.portion.entered
+                quantity.value *= choice.count
+                quantity.low = quantity.low.map { $0 * choice.count }
+                quantity.high = quantity.high.map { $0 * choice.count }
                 quantity.fraction = choice.eaten
                 copy.setPortion(quantity, evidence: component.portion.evidence)
                 return copy
             },
             origin: EntryOrigin(.menu, requestID: id)
         )
+    }
+
+    /// What was to be left out and is not in the dish as far as anybody can see: "без рису" for a chicken without rice.
+    /// It changed nothing, and the person has to know.
+    public func unknownParts(of dishID: UUID, estimator: DishEstimator = DishEstimator()) -> [String] {
+        guard let dish = try? dish(dishID), let choice = choices.first(where: { $0.dishID == dishID }) else { return [] }
+        let applied = parts(of: dish, without: choice.without, estimator).applied
+        return choice.without.filter { !applied.contains($0) }
+    }
+
+    /// The rest of the dish weighs what it did: nobody fills the gap on the plate.
+    private func parts(
+        of dish: MenuDish, without: [String], _ estimator: DishEstimator
+    ) -> (components: [MealComponent], applied: [String]) {
+        guard let estimate = try? estimator.estimate(dish).get() else { return ([estimator.unknownComponent(dish)], []) }
+        var left = Array(zip(estimate.components, estimate.ingredients)), applied: [String] = []
+        for words in without {
+            guard let part = DishExclusion(words) else { continue }
+            let rest = left.filter { !part.covers($0.1) }
+            // Rice without rice would be its oil.
+            if rest.count < left.count, rest.contains(where: { $0.1.role != .fat }) {
+                left = rest
+                applied.append(words)
+            }
+        }
+        return (applied.isEmpty ? estimate.components : left.map(\.0), applied)
     }
 
     private func dish(_ id: UUID) throws -> MenuDish {
@@ -258,7 +321,7 @@ public struct OrderSession: Sendable, Hashable, Codable, Identifiable {
 }
 
 /// How well a name on the menu fits what the person said.
-private struct OrderName {
+struct OrderName {
     let name: String
     let length: Int
     /// Every word the person said is in the name.
@@ -279,7 +342,7 @@ private struct OrderName {
     }
 
     /// Words after these say what comes with the dish.
-    private static let companions: Set<String> = ["з", "із", "зі", "в", "у", "під", "with", "in", "z", "ze", "w"]
+    static let companions: Set<String> = ["з", "із", "зі", "в", "у", "під", "with", "in", "z", "ze", "w"]
 
     private static func covers(_ text: String, _ query: String) -> Bool {
         let wanted = NameMatcher.keywords(query).count, available = NameMatcher.keywords(text).count
@@ -293,14 +356,16 @@ private struct OrderName {
 /// Words that say what to do with a dish and not which one it is.
 enum OrderWords {
     static let phrases = PhraseTable<Void>([
-        ("порахуй*,порахува*,запиш*,дода*,замов*,візьм*,взя*,беру,бере*,хоч*,буду,буде*,їм,їв,їла,їли,з'їм,з'їв,з'їла,"
+        ("порахуй*,порахува*,рахуй*,врахуй*,враху*,забу*,запиш*,дода*,замов*,візьм*,взя*,беру,бере*,давай*,дайте,хоч*,буду,буде*,їм,їв,їла,їли,з'їм,з'їв,з'їла,"
             + "з'їли,тільки,лише,лиш,всю,усю,весь,увесь,все,ціл*,повн*,порці*,половин*,пів,третин*,чверт*,решт*,"
             + "сніданок,сніданк*,обід,обіду,обідом,вечер*,перекус*,як,відмов*,скас*,прибер*,прибра*,закінч*,недоступ*,"
-            + "не,нема,немає,вже,будь,ласка,мені,нам,це,цю,цей,той,страв*,варіант*,опці*,меню,сьогодні,а,або,і", ()),
+            + "не,нема,немає,вже,будь,ласка,мені,нам,це,цю,цей,той,страв*,варіант*,опці*,меню,сьогодні,а,або,і,"
+            + "скінч*,привез*,завез*,готу*,робл*,зробл*,сказал*,сказав,каже,кажуть,що,двічі,раз,рази,штук*,два,дві,три,чотири,"
+            + "одну,один,одна,х", ()),
         ("count,log,add,order*,take,took,want*,only,just,whole,entire,full,all,portion*,half,third,quarter,breakfast,"
             + "lunch,dinner,snack,as,for,declin*,refus*,reject*,cancel*,remov*,unavailable,sold,out,gone,please,i,"
-            + "i'll,i've,we,ate,eat,have,had,me,my,it,this,that,option*,dish*,is,was,they,don't,not,no,menu,today,from",
-         ()),
+            + "i'll,i've,we,ate,eat,have,had,me,my,it,this,that,option*,dish*,is,was,they,don't,doesn't,not,no,menu,today,from,"
+            + "are,of,ran,run,there,will,be,has,the,a,and,out,twice,times,two,three,one,x,said,say", ()),
         ("policz*,zapisz*,dodaj*,zamów*,zamaw*,wezm*,wzię*,biorę,chcę,tylko,cał*,porcj*,połow*,śniadanie,obiad*,"
             + "kolacj*,odmów*,odwoł*,usuń*,nie,ma,brak,proszę,zjadł*,jadł*,mi,jako,menu", ()),
     ])

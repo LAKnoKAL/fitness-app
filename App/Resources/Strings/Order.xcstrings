@@ -500,13 +500,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Обрізані картки на фото: %lld. Додайте ще один знімок."
+            "value" : "Карток, які не вдалося прочитати: %lld. Додайте ще один знімок."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cards cut off in the photos: %lld. Add one more picture."
+            "value" : "Cards that could not be read: %lld. Add one more picture."
           }
         }
       }
@@ -630,6 +630,23 @@
         }
       }
     },
+    "order.evidence" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитано в меню: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read on the menu: %@"
+          }
+        }
+      }
+    },
     "order.excluded" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -643,6 +660,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contains something you avoid: %@"
+          }
+        }
+      }
+    },
+    "order.extras" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Можна додати"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extras on offer"
+          }
+        }
+      }
+    },
+    "order.extrasNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У розрахунок страви це не входить."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None of this is in the numbers above."
           }
         }
       }
@@ -1072,6 +1123,23 @@
         }
       }
     },
+    "order.notice.unrecognized" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Невідомі продукти: %@. Запитайте в закладі, чи вам це підходить."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown ingredients: %@. Ask the restaurant whether they suit you."
+          }
+        }
+      }
+    },
     "order.others" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1157,6 +1225,23 @@
         }
       }
     },
+    "order.shareOfRemaining" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це %@ від того, що лишилося на день"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is %@ of what is left for the day"
+          }
+        }
+      }
+    },
     "order.size.filling" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1221,6 +1306,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sold out"
+          }
+        }
+      }
+    },
+    "order.source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "найбільше дає %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mostly from %@"
           }
         }
       }

@@ -14,6 +14,7 @@ struct MenuRow: Sendable {
     var basePrices: [MenuPrice] { lines.flatMap(\.prices).filter { !$0.isExtra }.map(\.price) }
     var extraPrices: [MenuPrice] { lines.flatMap(\.prices).filter(\.isExtra).map(\.price) }
     var portions: [MenuPortion] { lines.flatMap(\.portions) }
+    var unclearNumbers: [Rational] { lines.flatMap(\.unclearNumbers) }
 }
 
 /// Turns the lines of one screenshot into runs of rows that can be read top to bottom.
@@ -21,20 +22,44 @@ struct MenuRow: Sendable {
 enum MenuLayout {
     /// Every element is one column of cards. A list has one, a grid has several.
     static func columns(of lines: [MenuLine]) -> [[MenuRow]] {
-        split(joiningLooseParts(lines).filter { $0.role != .interface }).map(rows)
+        split(askingBetweenRows(BareNumbers.named(in: joiningLooseParts(lines))).filter { $0.role != .interface }).map(rows)
+    }
+
+    /// In a plain list a price that could belong to either of two names stays a number that is shown and not used. Where names
+    /// and descriptions alternate, a price may well stand between the two.
+    private static func askingBetweenRows(_ read: [MenuLine]) -> [MenuLine] {
+        var lines = read
+        let names = lines.filter { $0.hasText && $0.role == .content && !$0.isCategory }.map(\.box).sorted { $0.midY < $1.midY }
+        let steps = zip(names, names.dropFirst()).map { $1.midY - $0.midY }.sorted()
+        guard steps.count > 2 else { return lines }
+        let usual = steps[steps.count / 2]
+        func isUsual(_ step: Double) -> Bool { abs(step - usual) < usual * 0.2 }
+        guard steps.filter(isUsual).count * 4 > steps.count * 3 else { return lines }
+        for index in lines.indices where !lines[index].hasText && lines[index].prices.contains(where: { !$0.isExtra }) {
+            let box = lines[index].box, beside = names.filter { $0.maxX <= box.x }
+            guard let above = beside.last(where: { $0.midY <= box.midY }), let below = beside.first(where: { $0.midY > box.midY }),
+                  isUsual(below.midY - above.midY), PageSlant.isBetween(above.midY, box.midY, below.midY) else { continue }
+            lines[index].unsettle()
+        }
+        return lines
     }
 
     static func rows(_ lines: [MenuLine]) -> [MenuRow] {
-        var rows: [(lines: [MenuLine], first: NormalizedRect)] = []
-        for line in lines.sorted(by: { ($0.box.midY, $0.box.x) < ($1.box.midY, $1.box.x) }) {
+        rowIndices(Array(lines.indices), lines).map { row in MenuRow(lines: row.map { lines[$0] }) }
+    }
+
+    /// Lines side by side, from left to right, and the rows from top to bottom.
+    static func rowIndices(_ indices: [Int], _ lines: [MenuLine]) -> [[Int]] {
+        var rows: [(members: [Int], first: NormalizedRect)] = []
+        for index in indices.sorted(by: { (lines[$0].box.midY, lines[$0].box.x) < (lines[$1].box.midY, lines[$1].box.x) }) {
             // Compare with the first line of the row, so a slanted photo cannot chain rows together.
-            if let last = rows.last, overlap(last.first, line.box) >= 0.5 {
-                rows[rows.count - 1].lines.append(line)
+            if let last = rows.last, overlap(last.first, lines[index].box) >= 0.5 {
+                rows[rows.count - 1].members.append(index)
             } else {
-                rows.append(([line], line.box))
+                rows.append(([index], lines[index].box))
             }
         }
-        return rows.map { MenuRow(lines: $0.lines.sorted { $0.box.x < $1.box.x }) }
+        return rows.map { $0.members.sorted { lines[$0].box.x < lines[$1].box.x } }
     }
 
     /// Shared height as a part of the smaller box.
@@ -51,7 +76,7 @@ enum MenuLayout {
     static func joiningLooseParts(_ lines: [MenuLine]) -> [MenuLine] {
         var result = lines
         var used: Set<Int> = []
-        let order = readingOrder(lines)
+        let order = rowIndices(Array(lines.indices), lines).flatMap(\.self)
 
         func isNumber(_ index: Int) -> Bool {
             if case .numbers = lines[index].loosePart, !used.contains(index) { return true }
@@ -134,18 +159,6 @@ enum MenuLayout {
         guard let a, let b else { return false }
         let first = lines[a].box, second = lines[b].box
         return max(first.y, second.y) - min(first.maxY, second.maxY) <= max(first.height, second.height)
-    }
-
-    private static func readingOrder(_ lines: [MenuLine]) -> [Int] {
-        var rows: [(members: [Int], first: NormalizedRect)] = []
-        for index in lines.indices.sorted(by: { (lines[$0].box.midY, $0) < (lines[$1].box.midY, $1) }) {
-            if let last = rows.last, overlap(last.first, lines[index].box) >= 0.5 {
-                rows[rows.count - 1].members.append(index)
-            } else {
-                rows.append(([index], lines[index].box))
-            }
-        }
-        return rows.flatMap { $0.members.sorted { lines[$0].box.x < lines[$1].box.x } }
     }
 
     // MARK: Columns

@@ -101,7 +101,10 @@ import Testing
 
     @Test(arguments: [
         "Немає в наявності", "Закінчилось", "Закінчилося", "Недоступно", "Розпродано", "Sold out", "SOLD OUT", "Brak",
-        "Unavailable", "Niedostępne", "Тимчасово недоступно",
+        "Unavailable", "Niedostępne", "Тимчасово недоступно", "Тимчасово немає", "Зараз немає", "Сьогодні немає", "Вже немає", "Немає на сьогодні",
+        "Немає в меню сьогодні", "Продано", "Все продано", "Не доступно", "Скінчилось", "Стоп", "СТОП", "Доступно завтра", "Доступно з 17:00",
+        "Скоро буде", "Буде завтра", "Знято з продажу", "Тимчасово знято", "Недоступно до завтра", "Back tomorrow", "Sold out today",
+        "Нет в наличии", "Закончилось", "Wyprzedane na dziś",
     ])
     func soldOutMarks(text: String) {
         #expect(read(text).isSoldOut, "\(text)")
@@ -111,7 +114,10 @@ import Testing
     @Test func soldOutNeedsTheRightWords() {
         #expect(read("Борщ — немає в наявності").isSoldOut)
         #expect(read("Борщ — немає в наявності").text == "Борщ")
-        for text in ["Є в наявності", "В наявності", "Розпродаж", "Закінчується", "Доставка недоступна"] {
+        for text in ["Сібас (тимчасово немає)", "Сібас - немає", "Сібас (продано)"] {
+            #expect(read(text).isSoldOut && read(text).text == "Сібас", "\(text)")
+        }
+        for text in ["Є в наявності", "В наявності", "Розпродаж", "Закінчується", "Доставка недоступна", "Суп дня", "Стейк на вечерю", "Продано 120 разів"] {
             #expect(!read(text).isSoldOut, "\(text)")
         }
     }
@@ -125,6 +131,10 @@ import Testing
     func appChromeIsNotFood(text: String) {
         #expect(read(text).role == .interface, "\(text)")
     }
+
+    /// Words of the shop inside the name of a dish leave it a dish.
+    @Test(arguments: ["Скляна курка зі знижкою", "Комбо з безкоштовним напоєм", "Бонус-сет", "Бургер + картопля зі знижкою 20%"])
+    func offersAreStillDishes(text: String) { #expect(read(text).role == .content && !read(text).text.isEmpty, "\(text)") }
 
     @Test func ordinaryDishLinesAreContent() {
         for text in ["Додати сир +25 ₴", "Борщ український", "Скляна курка", "Риба по-грецьки", "Млинці з маком", "239 ₴", "₴"] {

@@ -11,7 +11,9 @@ import UniformTypeIdentifiers
 enum Drawing {
     struct Line { let text: String, x: Double, y: Double, size: Double }
 
-    static func picture(width: Int, height: Int, _ lines: [Line]) -> Data {
+    static func picture(width: Int, height: Int, _ lines: [Line]) -> Data { encoded(pixels(width: width, height: height, lines)) }
+
+    static func pixels(width: Int, height: Int, _ lines: [Line]) -> CGImage {
         let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
@@ -27,9 +29,13 @@ enum Drawing {
             context.textPosition = CGPoint(x: line.x, y: Double(height) - line.y - line.size)
             CTLineDraw(CTLineCreateWithAttributedString(text), context)
         }
+        return context.makeImage()!
+    }
+
+    static func encoded(_ image: CGImage) -> Data {
         let data = NSMutableData()
         let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
-        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        CGImageDestinationAddImage(destination, image, nil)
         CGImageDestinationFinalize(destination)
         return data as Data
     }

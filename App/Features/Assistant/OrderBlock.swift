@@ -195,6 +195,10 @@ private struct DishOffer: View {
                     HeroNumber(text: app.display.energy(energy.usual, unit: false), unit: app.display.energyUnit)
                         .accessibilityIdentifier("order.energy")
                     Text(basis(energy)).font(.footnote).foregroundStyle(.inkSoft)
+                    if let share = dish.shareOfRemaining {
+                        Text(tr("order.shareOfRemaining", app.display.percent(share))).font(.footnote).foregroundStyle(.inkSoft)
+                            .accessibilityIdentifier("order.share")
+                    }
                 }
                 Rule(weight: .light).padding(.top, Space.s)
                 if isShort {
@@ -223,10 +227,25 @@ private struct DishOffer: View {
                 Notice(OrderText.isCaution(notice) ? .caution : .info, OrderText.notice(notice))
             }
             if !assumptions.isEmpty { FootNote(tr("order.assumed", assumptions)) }
+            if !isShort {
+                if !dish.dish.addOns.isEmpty { extras }
+                if let evidence = dish.dish.evidence.first?.text { FootNote(tr("order.evidence", evidence)) }
+            }
             VStack(spacing: Space.s) {
                 Button(tr("order.take"), action: take).primaryActionStyle().accessibilityIdentifier("order.take")
                 Button(tr("order.gone"), action: decline).secondaryActionStyle().accessibilityIdentifier("order.gone")
             }
+        }
+    }
+
+    /// What the menu sells with the dish. Nobody has asked for it yet.
+    private var extras: some View {
+        LabelSection(tr("order.extras")) {
+            ForEach(dish.dish.addOns, id: \.self) { extra in
+                if extra != dish.dish.addOns.first { Rule() }
+                LabelRow(name: extra.name, value: extra.price.map(app.display.price) ?? "")
+            }
+            FootNote(tr("order.extrasNote"))
         }
     }
 
@@ -279,6 +298,7 @@ private struct Projection: View {
 
 /// A dish the person decided on: a plan first, or eaten already.
 private struct ChosenDish: View {
+    @Environment(AppModel.self) private var app
     let review: MealReview
     let onSaved: () -> Void
 
@@ -287,11 +307,11 @@ private struct ChosenDish: View {
             Text(review.composer.meal.displayName).font(.title2.weight(.bold))
             if !review.isSaved {
                 HStack(spacing: Space.s) {
-                    Button(tr("order.later")) { review.composer.savesAsPlan = true }
+                    Button(tr("order.later")) { review.setEaten(false, in: app) }
                         .buttonStyle(ChoiceButtonStyle(isChosen: review.composer.savesAsPlan))
                         .accessibilityAddTraits(review.composer.savesAsPlan ? .isSelected : [])
                         .accessibilityIdentifier("order.later")
-                    Button(tr("order.eatenAlready")) { review.composer.savesAsPlan = false }
+                    Button(tr("order.eatenAlready")) { review.setEaten(true, in: app) }
                         .buttonStyle(ChoiceButtonStyle(isChosen: !review.composer.savesAsPlan))
                         .accessibilityAddTraits(review.composer.savesAsPlan ? [] : .isSelected)
                         .accessibilityIdentifier("order.eatenAlready")
@@ -332,12 +352,13 @@ enum OrderText {
         case .statedLactoseFree: tr("order.notice.lactoseFree")
         case .statedDairyFree: tr("order.notice.dairyFree")
         case .mayContain(let word): tr("order.notice.contains", word)
+        case .unrecognized(let words): tr("order.notice.unrecognized", list(words))
         }
     }
 
     static func isCaution(_ notice: OrderNotice) -> Bool {
         switch notice {
-        case .mayContainDairy, .dairyUnknown, .mayContain: true
+        case .mayContainDairy, .dairyUnknown, .mayContain, .unrecognized: true
         case .dairyNotListed, .statedLactoseFree, .statedDairyFree: false
         }
     }
@@ -346,10 +367,13 @@ enum OrderText {
         let side = item.isAdvantage ? "for" : "against"
         func numbers(_ text: (Rational) -> String) -> String { tr("order.tradeOff", text(item.value), text(item.other)) }
         let name = tr("order.\(side).\(item.dimension.rawValue)")
+        // Which part of the dish it comes from. A dish known only as a whole is its own source.
+        let source = item.source.flatMap { $0.portion.entered.unit == .gram ? tr("order.source", $0.food.name.lowercasedFirst) : nil }
+            .map { ", " + $0 } ?? ""
         return switch item.dimension {
         case .suitability, .certainty: name
-        case .energy: name + ": " + numbers { display.energy($0) }
-        case .protein: name + ": " + numbers { display.nutrient(.protein, $0) }
+        case .energy: name + ": " + numbers { display.energy($0) } + source
+        case .protein: name + ": " + numbers { display.nutrient(.protein, $0) } + source
         case .fat: name + ": " + numbers { display.nutrient(.fat, $0) }
         case .carbohydrate: name + ": " + numbers { display.nutrient(.carbohydrate, $0) }
         case .price: name + ": " + numbers { value in currency.map { display.price(MenuPrice(value, $0)) } ?? display.number(value, places: 0) }

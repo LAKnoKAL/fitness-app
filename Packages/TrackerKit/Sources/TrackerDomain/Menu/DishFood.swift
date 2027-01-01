@@ -12,14 +12,14 @@ extension DishEstimator {
     ///   - id: Of the component the food is for. The food gets an identifier of its own from it.
     /// - Returns: The food and what was taken for granted, for `MealComponent.assumptions`.
     func food(named name: String, amount: Measure?, id: UUID) -> (food: FoodSnapshot, assumptions: [String])? {
-        let words = TextNormalizer.words(name), terms = DishLexicon.terms.matches(in: words).map(\.value)
+        let terms = DishLexicon.terms.matches(in: TextNormalizer.words(name)).map(\.value)
         // The usual amounts are those of a plate. Milk and sugar would take the place of the tea.
-        guard !terms.contains(where: Self.isDrink), !Self.leavesOutUnlisted(terms) else { return nil }
+        guard !terms.contains(where: Self.isDrink) else { return nil }
         // "Філе" stands for what was eaten: only the weight on a menu includes the head and the bones of a fish.
         let dish = MenuDish(id: id, name: name, details: "філе", portion: amount.map { MenuPortion([$0.amount], $0.unit) })
         let addedOil = StableID.make("menu-component", id.uuidString, DishFoods.hiddenOil.key)
         guard let estimate = try? estimate(dish).get(), estimate.basis == .ingredients,
-              Self.isComplete(estimate, count: estimate.components.filter { $0.id != addedOil }.count, words, terms),
+              Self.isComplete(estimate, count: estimate.components.filter { $0.id != addedOil }.count, terms),
               amount?.unit != .milliliter || estimate.assumptions.contains(.brothWithoutNutrients),
               let energy = estimate.range(of: .energy) else { return nil }
 
@@ -50,18 +50,8 @@ extension DishEstimator {
 
     /// Whether the parts make the dish. A sandwich or a roll is what it is filled with, and nobody said that. "Смажена картопля" is one
     /// product and the fat it was fried in.
-    private static func isComplete(_ estimate: DishEstimate, count: Int, _ words: [String], _ terms: [DishTerm]) -> Bool {
-        let hasProtein = estimate.parts.contains(.protein)
-        // The lexicon passes over a cutlet, because a menu names its meat. "Котлети з рисом" is not the rice alone.
-        guard hasProtein || !words.contains(where: { word in shapesOfMeat.contains(where: word.hasPrefix) }) else { return false }
-        return count > 1 || terms.contains(where: isCooked) || (estimate.assumptions.contains(.typicalRecipe) && hasProtein)
-    }
-
-    private static let shapesOfMeat = ["котлет", "тефтел", "фрикадел", "рулет", "cutlet", "meatball", "kotlet", "klopsik"]
-
-    /// "Борщ без м'яса": meat is no ingredient of its own, so the usual recipe would still count its beef.
-    private static func leavesOutUnlisted(_ terms: [DishTerm]) -> Bool {
-        zip(terms, terms.dropFirst()).contains { if case (.without, .unlisted) = $0 { true } else { false } }
+    private static func isComplete(_ estimate: DishEstimate, count: Int, _ terms: [DishTerm]) -> Bool {
+        count > 1 || terms.contains(where: isCooked) || estimate.assumptions.contains(.typicalRecipe) && estimate.parts.contains(.protein)
     }
 
     private static func isDrink(_ term: DishTerm) -> Bool {

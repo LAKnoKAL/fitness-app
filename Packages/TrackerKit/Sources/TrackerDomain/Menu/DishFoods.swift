@@ -45,7 +45,7 @@ enum DishFoods {
         row("turkey", "turkey_breast_roasted", .protein, 110, 150, 200, "індич*,філе індич*,turkey*,indyk*,indycz*",
             tags: [.poultry, .meat], [.cutNotStated], uk: "Індичка", en: "Turkey"),
         row("beef", "beef_sirloin_steak_broiled", .protein, 110, 150, 200,
-            "яловичин*,яловичий,яловича,яловичої,яловичою,телятин*,телячий,теляча,beef*,veal,wołowin*,cielęcin*",
+            "ялович*,ростбіф*,roast beef,телятин*,теляч*,beef*,veal,wołowin*,cielęcin*",
             tags: [.beef, .meat], generic: .beef, [.cutNotStated], uk: "Яловичина", en: "Beef"),
         row("beef_steak", "beef_sirloin_steak_broiled", .protein, 110, 150, 200,
             "рібай*,філе-міньйон*,філе міньйон*,стриплойн*,ribeye*,rib-eye*,sirloin*,striploin*,filet mignon,rostbef*",
@@ -53,8 +53,8 @@ enum DishFoods {
         row("steak", "beef_sirloin_steak_broiled", .protein, 110, 150, 200, "стейк*,steak*,stek,stekiem,steki",
             tags: [.beef, .meat], generic: .main, [.cutNotStated], uk: "Стейк", en: "Steak"),
         row("ground_beef", "ground_beef_80_20_cooked", .protein, 100, 140, 180,
-            "яловичий фарш,яловичого фаршу,яловичим фаршем,фарш* яловичин*,яловича котлета,яловичу котлету,"
-                + "яловичою котлетою,котлет* з яловичин*,ground beef,beef patty,beef patties,minced beef,"
+            "ялович* фарш*,фарш* ялович*,ялович* котлет*,котлет* ялович*,"
+                + "котлет* з яловичин*,ground beef,beef patty,beef patties,minced beef,"
                 + "mielon* wołowin*,kotlet wołowy",
             tags: [.beef, .meat], uk: "Котлета з яловичини", en: "Ground beef"),
         row("pork", "pork_loin_roasted", .protein, 110, 150, 200,
@@ -92,9 +92,13 @@ enum DishFoods {
         row("shrimp", "shrimp_cooked", .protein, 70, 100, 140, "креветк*,креветок,shrimp*,prawn*,krewet*",
             tags: [.seafood]),
         row("seafood", "shrimp_cooked", .protein, 70, 110, 150,
-            "морепродукт*,краб*,мідії,мідій,мідіями,кальмар*,восьмин*,гребінц*,seafood*,crab*,mussel*,squid,calamari,"
+            "морепродукт*,морськ* коктейл*,краб*,мідії,мідій,мідіями,кальмар*,восьмин*,гребінц*,морськ* гребін*,seafood*,crab*,mussel*,squid,calamari,"
                 + "octopus,scallop*,owoc* morza,małż*,kalmar*,ośmiornic*",
             tags: [.seafood], generic: .seafood, [.similarFood], uk: "Морепродукти", en: "Seafood"),
+        // Crab sticks are made of white fish.
+        row("surimi", "shrimp_cooked", .protein, 50, 80, 120,
+            "крабов* паличк*,паличк* краб*,сурімі,crab stick*,surimi,paluszk* krabow*",
+            tags: [.fish, .seafood], [.similarFood], uk: "Крабові палички", en: "Crab sticks", needsNoFat: true),
         row("egg", "egg_hard_boiled", .protein, 50, 60, 110,
             "яйце,яйця,яєць,яйцем,яйцями,яйце пашот,яйцем пашот,egg,eggs,poached egg*,jajko,jajka,jajkiem,jajek",
             tags: [.egg], needsNoFat: true),
@@ -126,9 +130,10 @@ enum DishFoods {
             "паста,пасти,пасту,пастою,спагет*,макарон*,пенне,фетучін*,фетучин*,феттучіне,тальятел*,лінгвін*,pasta*,"
                 + "spaghetti,penne,fettuccine,tagliatelle,linguine,makaron*", tags: [.gluten]),
         row("noodles", "pasta_cooked", .starch, 150, 200, 260,
-            "локшин*,рисов* локшин*,гречан* локшин*,яєчн* локшин*,скляна локшина,удон*,соба,noodle*,rice noodle*,"
-                + "egg noodle*,udon*,soba",
+            "локшин*,рисов* локшин*,гречан* локшин*,скляна локшина,удон*,соба,noodle*,rice noodle*,udon*,soba",
             tags: [.gluten], [.similarFood], uk: "Локшина", en: "Noodles"),
+        row("egg_noodles", "pasta_cooked", .starch, 150, 200, 260, "яєчн* локшин*,локшин* яєчн*,egg noodle*,makaron* jajeczn*",
+            tags: [.gluten, .egg], [.similarFood], uk: "Яєчна локшина", en: "Egg noodles"),
         row("fries", "french_fries", .starch, 100, 140, 180,
             "картопл* фрі,картоплян* фрі,фрі,french fries,fries,frytk*",
             tags: [.potatoes], needsNoFat: true),
@@ -165,18 +170,20 @@ enum DishFoods {
         ("tomato", "tomato_raw", "томат*,помідор*,чері,tomato*,cherry tomato*,pomidor*"),
         ("cucumber", "cucumber_raw", "огір*,cucumber*,ogór*"),
         ("lettuce", "lettuce_raw",
-            "айсберг*,ромен*,романо,рукол*,латук*,лист* салат*,салатн* лист*,салат айсберг,салат* ромен*,"
+            "айсберг*,ромен*,романо,рукол*,руккол*,латук*,лист* салат*,салатн* лист*,салат айсберг,салат* ромен*,"
                 + "салат* латук*,мікс салат*,lettuce,romaine*,iceberg,arugula,rocket,mixed greens,sałat* lodow*,"
                 + "rukol*,roszponk*"),
         ("cabbage", "cabbage_raw", "капуст*,cabbage*,kapust*"),
         ("carrot", "carrot_raw", "моркв*,carrot*,marchew*"),
-        ("onion", "onion_raw", "цибул*,onion*,cebul*"),
+        ("onion", "onion_raw", "цибул*,цибуля-порей,цибулі-порей,порей,порею,пореєм,шалот*,onion*,shallot*,leek*,scallion*,cebul*,szalotk*"),
         ("bell_pepper", "red_pepper_raw",
             "перець,перцем,перцю,перці,болгарськ* пер*,солодк* пер*,bell pepper*,peppers,papryk*"),
         ("broccoli", "broccoli_cooked", "брокол*,broccoli,brokuł*"),
         ("spinach", "spinach_raw", "шпинат*,spinach,szpinak*"),
         ("mushrooms", "mushrooms_white_raw",
-            "гриб,гриби,грибів,грибами,грибн*,печериц*,шампіньйон*,глив*,mushroom*,pieczark*,grzyb*"),
+            "гриб,гриби,грибів,грибами,грибн*,печериц*,шампіньйон*,глив*,лисичк*,шиітаке,шіїтаке,шитаке,ерінг*,еринг*,еноки,енокі,"
+                + "опеньк*,маслюк*,портобел*,трюфел*,mushroom*,chanterelle*,shiitake,portobello*,truffle,truffles,enoki,pieczark*,"
+                + "grzyb*,kurk,kurki,kurkami,borowik*,boczniak*,trufl*"),
         ("beets", "beets_cooked", "буряк*,буряч*,beet,beets,beetroot*,burak*"),
         ("eggplant", "eggplant_cooked", "баклажан*,eggplant*,aubergine*,bakłażan*"),
         ("zucchini", "zucchini_cooked", "кабач*,цукін*,zucchini,courgette*,cukini*"),
@@ -188,25 +195,34 @@ enum DishFoods {
 
     private static let extras: [Row] = [
         row("mozzarella", "mozzarella_part_skim", .extra, 25, 40, 60, "моцарел*,mozzarell*", tags: [.dairy, .cheese]),
+        row("burrata", "mozzarella_part_skim", .extra, 40, 70, 100,
+            "бурат*,буррат*,страчател*,страчетел*,burrat*,stracciatell*", tags: [.dairy, .cheese], [.similarFood],
+            uk: "Бурата", en: "Burrata"),
         row("pizza_cheese", "mozzarella_part_skim", .extra, 80, 110, 150, "сир для піци,pizza cheese",
             tags: [.dairy, .cheese]),
-        row("parmesan", "parmesan", .extra, 8, 15, 25, "пармезан*,грана падано,parmesan*,parmezan*,grana padano",
+        row("parmesan", "parmesan", .extra, 8, 15, 25, "пармезан*,пармідж*,грана падано,пекорін*,parmesan*,parmigian*,parmezan*,grana padano,pecorin*",
             tags: [.dairy, .cheese]),
         row("feta", "feta", .extra, 30, 45, 65, "фета,фети,фету,фетою,бринз*,feta,bryndz*", tags: [.dairy, .cheese]),
         row("cheddar", "cheddar", .extra, 15, 25, 40, "чедер*,чеддер*,cheddar*", tags: [.dairy, .cheese]),
         row("cream_cheese", "cream_cheese", .extra, 25, 35, 50,
             "вершков* сир,вершков* сиру,вершков* сиром,крем-сир*,крем сир,крем сиром,сир філадельфі*,"
-                + "сиром філадельфі*,cream cheese,philadelphia cheese,serek śmietankow*", tags: [.dairy, .cheese]),
+                + "сиром філадельфі*,крем-чіз*,крем чіз*,крем-сиру,крем сиру,філа,філу,філою,маскарпоне,рікот*,рикот*,креметт*,cream cheese,"
+                + "philadelphia cheese,mascarpone,ricott*,serek śmietankow*,serek,serka,serkiem", tags: [.dairy, .cheese]),
         row("cottage_cheese", "cottage_cheese", .extra, 90, 130, 170,
             "творог*,творож*,кисломолочн* сир,кисломолочн* сиру,кисломолочн* сиром,домашн* сир,домашн* сиром,"
                 + "cottage cheese,twaróg,twarog*",
             tags: [.dairy, .cheese], [.similarFood], uk: "Кисломолочний сир", en: "Cottage cheese"),
+        row("other_cheese", "gouda", .extra, 20, 30, 45,
+            "гауд*,едам,едаму,ементал*,емментал*,маасдам*,масдам*,сулугун*,камамбер*,брі,дорблю,дор блю,дор-блю,горгонзол*,рокфор*,блю-чіз*,"
+                + "блю чіз*,проволон*,грюєр*,раклет*,халум*,халлум*,адигейськ*,плавлен* сир*,сирок,сирка,сирком,чіз,gouda,edam,"
+                + "emmental*,camembert*,brie,gorgonzol*,roquefort*,blue cheese,provolone,gruyere*,gruyère*,raclett*,halloumi*,ementaler*,"
+                + "oscyp*,ser* pleśniow*,ser* topion*", tags: [.dairy, .cheese], [.similarFood], uk: "Сир", en: "Cheese"),
         row("cheese", "gouda", .extra, 20, 30, 45, "сир,сиру,сиром,сири,сирн*,cheese*,ser,sera,serem,serow*",
             tags: [.dairy, .cheese], generic: .cheese, [.similarFood], uk: "Сир", en: "Cheese"),
-        row("sour_cream", "sour_cream", .extra, 20, 35, 50, "сметан*,sour cream,śmietan*", tags: [.dairy]),
+        row("sour_cream", "sour_cream", .extra, 20, 35, 50, "сметан*,крем-фреш,крем фреш,sour cream,creme fraiche,crème fraîche,śmietan*", tags: [.dairy]),
         row("milk", "milk_2_percent", .extra, 20, 40, 80, "молоко,молока,молоком,milk,mleko,mleka,mlekiem",
             tags: [.dairy]),
-        row("yogurt", "yogurt_plain_whole", .extra, 40, 70, 120, "йогурт*,yogurt*,yoghurt*,jogurt*", tags: [.dairy]),
+        row("yogurt", "yogurt_plain_whole", .extra, 40, 70, 120, "йогурт*,дзадзик*,цацик*,тцатцик*,yogurt*,yoghurt*,tzatziki,jogurt*", tags: [.dairy]),
         row("avocado", "avocado_raw", .extra, 40, 60, 90, "авокадо,гуакамоле,avocado*,guacamole,awokado"),
         row("olives", "olives_ripe_canned", .extra, 10, 20, 35,
             "оливки,оливок,оливками,маслин*,olives,oliwki,oliwek,oliwkami"),
@@ -219,15 +235,18 @@ enum DishFoods {
         row("peanut_butter", "peanut_butter", .extra, 10, 20, 30,
             "арахісов* паст*,арахісов* масл*,peanut butter,masł* orzechow*",
             tags: [.nuts, .legumes]),
-        row("nuts", "walnuts", .extra, 8, 15, 25, "горіх*,nuts,orzech*", tags: [.nuts], generic: .nuts, [.similarFood],
+        row("nuts", "walnuts", .extra, 8, 15, 25, "горіх*,горішк*,nuts,orzech*,orzeszk*", tags: [.nuts], generic: .nuts, [.similarFood],
             uk: "Горіхи", en: "Nuts"),
+        row("other_nuts", "walnuts", .extra, 8, 15, 25,
+            "фісташк*,фундук*,ліщин*,пекан*,макадамі*,кедров* горі*,бразильськ* горі*,pistachio*,hazelnut*,pecan*,macadamia*,pine nut*,brazil nut*,"
+                + "pistacj*,laskow*", tags: [.nuts], [.similarFood], uk: "Горіхи", en: "Nuts"),
         row("seeds", "pumpkin_seeds", .extra, 5, 8, 15,
             "гарбузов* насін*,насіння гарбуз*,насіння,seeds,pumpkin seeds,pestk*",
             [.similarFood], uk: "Насіння", en: "Seeds"),
         row("honey", "honey", .extra, 5, 10, 18, "мед,меду,медом,медов*,honey,miód,miod*"),
         row("sugar", "sugar", .extra, 3, 8, 15, "цукор,цукру,цукром,sugar,cukier,cukru,cukrem"),
         row("jam", "jam", .extra, 20, 30, 45, "варення,варенням,джем*,jam,dżem*,konfitur*"),
-        row("ice_cream", "vanilla_ice_cream", .extra, 70, 100, 140, "морозив*,ice cream,lody", tags: [.dairy]),
+        row("ice_cream", "vanilla_ice_cream", .extra, 70, 100, 140, "морозив*,пломбір*,ice cream,ice-cream,gelato,lody", tags: [.dairy]),
         row("chocolate", "dark_chocolate_70_85", .extra, 10, 20, 35, "шоколад*,chocolate*,czekolad*", [.similarFood],
             uk: "Шоколад", en: "Chocolate"),
         row("banana", "banana_raw", .extra, 60, 90, 120, "банан*,banana*"),
@@ -240,18 +259,19 @@ enum DishFoods {
 
     private static let saucesAndFats: [Row] = [
         row("breading", "bread_white_toasted", .coating, 15, 25, 40,
-            "паніровк*,панірован*,панко,кляр,клярі,темпур*,хрустк*,crispy,crunchy,breaded,panko,tempura,batter*,"
+            "паніровк*,паніровц*,панірован*,паніруванн*,панко,кляр,клярі,темпур*,хрустк*,crispy,crunchy,breaded,panko,tempura,batter*,"
                 + "panierowan*,panierk*,chrupiąc*",
             tags: [.gluten], [.coatingAmount, .similarFood], uk: "Паніровка", en: "Coating"),
         row("teriyaki", "teriyaki_sauce", .sauce, 25, 40, 60,
             "теріяк*,соус* теріяк*,teriyaki,teriyaki sauce*,sos* teriyaki",
-            tags: [.soy], [.sauceAmount]),
+            tags: [.soy, .gluten], [.sauceAmount]),
         row("sweet_sauce", "teriyaki_sauce", .sauce, 25, 40, 60,
             "кисло-солодк* соус*,кисло-солодк*,солодко-гостр* соус*,солодко-гостр*,солодк* чилі,глазур*,sweet chili*,"
                 + "sweet and sour,sweet and sour sauce*,glazed,glaze,słodko-kwaśn*,słodko-kwaśn* sos*",
             [.sauceAmount, .similarFood], uk: "Кисло-солодкий соус", en: "Sweet and sour sauce"),
+        // Brewed with wheat.
         row("soy_sauce", "soy_sauce", .sauce, 8, 15, 25, "соєв* соус*,соус* соєв*,soy sauce*,sos* sojow*",
-            tags: [.soy], [.sauceAmount]),
+            tags: [.soy, .gluten], [.sauceAmount]),
         row("tomato_sauce", "tomato_sauce", .sauce, 45, 70, 110,
             "томатн* соус*,соус* томатн*,томатн* паст*,маринара,tomato sauce*,marinara,sos* pomidorow*",
             [.sauceAmount]),
@@ -265,7 +285,7 @@ enum DishFoods {
                 + "sos* czosnkow*,sos* cezar*",
             tags: [.egg], [.sauceAmount, .similarFood], uk: "Майонезний соус", en: "Mayonnaise-based sauce"),
         row("cream_sauce", "heavy_cream", .sauce, 30, 50, 80,
-            "вершки,вершками,вершків,вершков* соус*,соус* вершков*,бешамел*,cream,creamy,cream sauce*,creamy sauce*,"
+            "вершки,вершками,вершків,вершков* соус*,соус* вершков*,сливки,сливками,сливок,сливочн*,альфредо,бешамел*,alfredo,cream,creamy,cream sauce*,creamy sauce*,"
                 + "bechamel,śmietank*,sos* śmietanow*", tags: [.dairy], [.sauceAmount]),
         row("sauce", "teriyaki_sauce", .sauce, 25, 40, 60, "соус*,заправк*,sauce*,dressing*,sos,sosu,sosem,sosie,sosy",
             generic: .sauce, [.sauceAmount, .sauceType], uk: "Соус", en: "Sauce"),

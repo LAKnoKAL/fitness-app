@@ -160,6 +160,57 @@ extension DishEstimate {
         #expect(Set(estimate.components.map(\.id)).count == estimate.components.count)
     }
 
+    /// What the reader puts on the plate for a name alone.
+    private func parts(_ name: String) throws -> Set<String> { Set(try DishReader.read(name: name, details: nil).get().items.map(\.ingredient.key)) }
+
+    @Test func aNamedFillingReplacesTheUsualOne() throws {
+        #expect(try parts("Вареники") == ["dumpling_dough", "potatoes"])
+        #expect(try parts("Вареники зі сметаною") == ["dumpling_dough", "potatoes", "sour_cream"])
+        for name in ["Вареники з капустою", "Вареники з сиром", "Вареники з грибами", "Пельмені з куркою"] {
+            #expect(try parts(name).isDisjoint(with: ["potatoes", "ground_beef"]), "\(name)")
+            #expect(try parts(name).count == 2, "\(name)")
+        }
+        #expect(try parts("Вареники з картоплею та грибами").contains("potatoes"))
+        #expect(try parts("Varenyky") == parts("Вареники") && parts("Pelmeni") == parts("Пельмені"))
+        // A burger with chicken still has its salad and sauce.
+        #expect(try parts("Бургер з куркою") == ["bread", "chicken", "lettuce", "tomato", "creamy_dressing"])
+    }
+
+    /// "Салат" and "суп" explain only a dish without a name of its own.
+    @Test func aNamedSaladOrSoupIsNotAPlainOne() throws {
+        #expect(try parts("Салат Цезар з куркою") == parts("Цезар з куркою"))
+        #expect(try parts("Салат Цезар з куркою").isDisjoint(with: ["cucumber", "tomato"]))
+        #expect(try parts("Салат Олів'є") == parts("Олів'є"))
+        #expect(try parts("Суп рамен з куркою") == parts("Рамен з куркою"))
+        #expect(try parts("Суп борщ") == parts("Борщ") && parts("Borscht") == parts("Борщ"))
+        #expect(try parts("Салат з куркою").isSuperset(of: ["cucumber", "tomato"]))
+    }
+
+    /// "Котлета з рисом" is not the rice alone.
+    @Test func aCutletNeedsItsMeat() throws {
+        for name in ["Котлета з рисом і овочами", "Тефтелі з гречкою", "Meatballs with rice"] {
+            guard case .failure(.unknownIngredients(let words)) = DishReader.read(name: name, details: nil) else {
+                Issue.record("\(name) was taken for its side dish")
+                continue
+            }
+            #expect(words.count == 1, "\(name)")
+            #expect(DishReader.contents(name: name, details: nil).strangers == words, "\(name)")
+        }
+        for (name, details) in [
+            ("Котлета з рисом", "телятина, рис, морква"), ("Картопляні котлети зі сметаною", nil), ("Рулет з куркою", nil), ("Котлета з нуту", nil),
+            ("Котлета по-київськи з рисом", nil),
+        ] {
+            #expect((try? DishReader.read(name: name, details: details).get()) != nil, "\(name)")
+        }
+    }
+
+    @Test func adjectivesOfMeatInEveryForm() throws {
+        for name in ["Яловичі котлети з рисом", "Яловича котлета з рисом", "Котлети яловичі з рисом"] {
+            #expect(try parts(name) == parts("Котлета з яловичини з рисом"), "\(name)")
+        }
+        #expect(DishReader.contents(name: "Телячі щічки", details: nil).certain.contains { $0.tags.contains(.beef) })
+    }
+
     // MARK: Known as a whole
 
     @Test func printedNutritionReplacesTheEstimate() throws {

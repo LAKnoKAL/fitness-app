@@ -5,7 +5,7 @@ import Testing
     @Test(arguments: [
         ("Паста карбонара", "паста, бекон, вершки, пармезан", DairyStatus.explicit, ["вершки", "пармезан"]),
         ("Борщ зі сметаною", nil, .explicit, ["сметаною"]),
-        ("Chicken Alfredo", "chicken, cream, parmesan", .explicit, ["cream", "parmesan"]),
+        ("Chicken Alfredo", "chicken, cream, parmesan", .explicit, ["alfredo", "cream", "parmesan"]),
         ("Pierogi ruskie", "ziemniaki, twaróg, cebula", .explicit, ["twaróg"]),
         ("Капучино", nil, .explicit, ["капучино"]),
         // Something that often holds dairy.

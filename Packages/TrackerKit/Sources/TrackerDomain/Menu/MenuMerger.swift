@@ -74,6 +74,8 @@ enum MenuMerger {
         if a.isNameShortened || a.isCutOff, isBeginning(left, of: right) { return true }
         if b.isNameShortened || b.isCutOff, isBeginning(right, of: left) { return true }
         guard samePrice == true || samePortion == true else { return false }
+        // Two dishes often weigh the same, so a price without a name belongs only to a dish that already shows it.
+        if samePrice != true, [a, b].contains(where: { $0.dish.composition.isEmpty && $0.dish.price != nil }) { return false }
         if a.isCutOff || a.mayLackName, isPart(a.dish, of: b.dish) { return true }
         if b.isCutOff || b.mayLackName, isPart(b.dish, of: a.dish) { return true }
         // Misread letters. Names that differ in a number or a short word are different dishes.

@@ -85,7 +85,7 @@ public struct DishEstimator: Sendable {
             totals.add(contribution)
             let plate = DishPlate(amounts: [quantity.value], withoutNutrients: 0, totals: totals)
             return .success(DishEstimate(
-                basis: basis, components: [component], parts: [.whole], lightest: plate, usual: plate, richest: plate,
+                basis: basis, components: [component], parts: [.whole], ingredients: [], lightest: plate, usual: plate, richest: plate,
                 notCounted: [], split: nil
             ))
         }
@@ -146,7 +146,7 @@ public struct DishEstimator: Sendable {
             return DishPlate(amounts: Array(amounts.dropLast()), withoutNutrients: amounts.last ?? 0, totals: totals)
         }
         return .success(DishEstimate(
-            basis: .ingredients, components: components, parts: parts.map(\.ingredient.role), lightest: plates[0],
+            basis: .ingredients, components: components, parts: parts.map(\.ingredient.role), ingredients: parts.map(\.ingredient), lightest: plates[0],
             usual: plates[1], richest: plates[2], notCounted: reading.unrecognized, split: split
         ))
     }

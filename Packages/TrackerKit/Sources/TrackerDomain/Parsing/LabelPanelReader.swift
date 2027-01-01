@@ -130,6 +130,10 @@ struct LabelPanelReader {
                     orphans = []
                     current = LabelTable.Segment(title)
                     current?.add(number, piece)
+                } else if let title = current?.titles.last?.name.nutrient, let unit = number.units.first, unit.isEnergy != (title == .energy) {
+                    // "..., вуглеводи 4,7 г, 53 ккал/222 кДж": energy without its name. "748 ккал" and "200 г" below is the pack.
+                    let isNext = index > 1 && pieces[index - 2].isSymbol([",", ";", "."]) || orphans.last?.number?.units.first?.isEnergy == true
+                    if table.isRunning, unit.isEnergy, isNext { orphans.append(piece) }
                 } else if current == nil {
                     orphans.append(piece)
                 } else {

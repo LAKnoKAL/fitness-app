@@ -11,17 +11,29 @@ enum DairyReader {
 
     private static let phrases = PhraseTable<Hint>([
         ("сир,сиру,сиром,сири,сирі,сирів,сирами,сирн*,сирник*,моцарел*,пармезан*,фета,фети,фету,фетою,бринз*,чедер*,"
-            + "чеддер*,гауд*,горгонзол*,рікот*,маскарпоне,сулугуні,халумі,камамбер*,брі,дорблю,філадельфі*,чізбургер*,"
-            + "чізкейк*,вершк*,сметан*,молок*,молоч*,кисломолочн*,йогурт*,кефір*,ряжанк*,бешамел*,творог*,морозив*,"
-            + "тірамісу,масло,масла,маслом,маслі,масляні,гхі,капучино,капучіно,лате,латте", .contains),
+            + "чеддер*,гауд*,горгонзол*,рікот*,маскарпоне,сулугун*,халумі,камамбер*,брі,дорблю,філадельфі*,чізбургер*,"
+            + "чізкейк*,вершк*,сметан*,молок*,молоч*,кисломолочн*,йогурт*,кефір*,ряжанк*,бешамел*,творог*,творож*,морозив*,"
+            + "тірамісу,масло,масла,маслом,маслі,масляні,гхі,капучино,капучіно,лате,латте,раф,флет вайт*,мілкшейк*,мілк-шейк*,"
+            + "мілк шейк*", .contains),
+        ("крем-чіз*,крем чіз*,крем-сир*,бурат*,буррат*,страчател*,страчетел*,дор блю,дор-блю,пекорін*,грана падано,пармідж*,рикот*,рокфор*,"
+            + "халлум*,халум*,сливк*,сливок,сливочн*,айран*,згущ*,сгущ*,сирок,сирка,сирком,сирків,раклет*,пломбір*,філа,філу,філою,"
+            + "адигейськ*,едам,едаму,ементал*,емментал*,маасдам*,масдам*,проволон*,грюєр*,блю-чіз*,блю чіз*,чіз,чізі,креметт*,крем-фреш,"
+            + "крем фреш,дзадзик*,цацик*,тцатцик*,маслянк*,сироватк*,казеїн*,лактоза,лактози,лактозу,голландськ* соус*,соус* голландськ*,"
+            + "голандськ* соус*,соус* голандськ*,голландез*,альфредо,капрез*,хачапур*,чізстейк*,крем-брюле,крем брюле,панакот*,панна кот*,"
+            + "панна-кот*", .contains),
         ("cheese*,cheeseburger*,cream*,creamy,butter,buttery,buttermilk,milk*,yogurt*,yoghurt*,mozzarella,parmesan*,"
-            + "feta,cheddar*,gouda,ricotta,mascarpone,halloumi,brie,custard,latte,cappuccino,ghee,tiramisu", .contains),
+            + "feta,cheddar*,gouda,ricott*,mascarpone,halloumi,brie,custard,latte,cappuccino,ghee,tiramisu,burrat*,stracciatell*,"
+            + "gorgonzol*,roquefort*,pecorin*,parmigian*,grana padano,gruyere*,gruyère*,emmental*,edam,provolone,camembert*,raclett*,"
+            + "ice-cream,gelato,whey,casein*,lactose,ayran,kefir*,tzatziki,alfredo,bechamel,béchamel,hollandaise*,creme brulee,"
+            + "crème brûlée,creme fraiche,crème fraîche,panna cotta,caprese,curd,paneer,flat white*", .contains),
         ("ser,sera,serem,sery,serów,serow*,sernik*,śmietan*,mlek*,mleczn*,masło,masła,masłem,maślan*,jogurt*,twaróg,"
-            + "twarog*,mozzarell*,parmezan*,bryndz*,lody", .contains),
+            + "twarog*,mozzarell*,parmezan*,bryndz*,lody,serek,serka,serkiem,serki,oscyp*,maślank*,ementaler*,kazein*,laktoza,laktozy,"
+            + "serwatk*,sos* holendersk*,mizeri*", .contains),
         ("соус*,заправк*,крем-суп*,крем суп*,пюре,омлет*,панір*,панко,клярі,кляр,млинц*,оладк*,десерт*,торт*,булочк*,"
-            + "піц*,цезар*,карбонар*,лазан*,різот*,ризот*,тартар*,песто,ранч*,бургер*", .possible),
+            + "піц*,цезар*,карбонар*,лазан*,різот*,ризот*,тартар*,песто,ранч*,бургер*,бефстроганов*,жульєн*,мусак*,запіканк*,круасан*,"
+            + "вафл*,смузі,какао,заварн* крем*,крем* заварн*", .possible),
         ("sauce*,dressing*,mash*,puree,purée,omelet*,breaded,pancake*,dessert*,cake*,pizza*,caesar*,carbonara,lasagn*,"
-            + "risotto*,tartar*,pesto,ranch,burger*,curry", .possible),
+            + "risotto*,tartar*,pesto,ranch,burger*,curry,stroganoff,moussaka,casserole*,croissant*,waffle*,smoothie*,cocoa", .possible),
         ("sos,sosem,sosie,sosy,sosu,zupa krem,omlet*,panier*,naleśnik*,ciast*,cezar*,lazani*,burger*", .possible),
         // Look-alikes that hold no dairy.
         ("кокосов* молок*,кокосов* вершк*,мигдальн* молок*,вівсян* молок*,соєв* молок*,рослинн* молок*,"
@@ -51,10 +63,20 @@ enum DairyReader {
     static func read(name: String, details: String?) -> MenuDairy {
         var findings = Findings()
         findings.read(name, isName: true)
-        if let details { findings.read(details, isName: false) }
+        if let details {
+            // "Може містити сліди молока" is a warning, not an ingredient.
+            let (listed, traces) = cautionCues.lazy.compactMap { cue in
+                details.range(of: cue, options: .caseInsensitive).map { (details[..<$0.lowerBound], details[$0.upperBound...]) }
+            }.first ?? (details[...], "")
+            findings.read(String(listed), isName: false)
+            findings.read(String(traces), isName: false, areTraces: true)
+        }
+        if let numbered = AllergenNumbers.milk(in: [name, details].compactMap(\.self).joined(separator: ", ")) { findings.add(numbered) }
         // A list of ingredients without dairy says a little. A name alone says nothing.
         return findings.result(hasList: details?.contains(",") == true)
     }
+
+    private static let cautionCues = ["може містити", "можуть бути сліди", "можливі сліди", "may contain", "traces of", "może zawierać"]
 
     private struct Findings {
         private var contains: [String] = [], possible: [String] = [], lactoseFreeItems: [String] = []
@@ -79,6 +101,15 @@ enum DairyReader {
             }
 
             func text(_ range: Range<Int>) -> String { words[range].joined(separator: " ") }
+        }
+
+        mutating func add(_ hint: String) { contains.append(hint) }
+
+        mutating func read(_ text: String, isName: Bool, areTraces: Bool) {
+            guard areTraces else { return read(text, isName: isName) }
+            var traces = Findings()
+            traces.read(text, isName: isName)
+            possible += traces.contains + traces.possible
         }
 
         mutating func read(_ text: String, isName: Bool) {

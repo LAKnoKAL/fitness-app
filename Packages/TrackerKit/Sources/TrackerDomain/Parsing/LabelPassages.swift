@@ -43,9 +43,15 @@ struct LabelPassages: Sendable {
             if current.topic.isMeasure { return next == nil || (hasNumber && token.isSymbol([".", ";", ","])) }
             return token.isSymbol([".", ";"]) && (next == nil || next?.isCapitalized == true)
         }
-        for line in block {
+        for (position, line) in block.enumerated() {
             let tokens = layout.lines[line].tokens
             var index = 0
+            if current.topic == .ingredients || current.topic == .mayContain, Self.startsBasis(tokens),
+               block[position...].prefix(2).contains(where: { Self.namesNutrient(layout.lines[$0].tokens) }) {
+                close(&current)
+                current = LabelPassage(topic: .nutrition, block: number)
+                hasNumber = false
+            }
             while index < tokens.count {
                 var end = index + 1
                 if let start = Self.start(tokens, at: index) {
@@ -164,6 +170,22 @@ struct LabelPassages: Sendable {
         default:
             return true
         }
+    }
+
+    /// "На 100 г: 53 ккал" or "100 г продукту містить" at the beginning of a line. Small packs print it right after the
+    /// ingredients, without a heading and often without a full stop.
+    private static func startsBasis(_ tokens: [TextToken]) -> Bool {
+        let isIntroduced = tokens.first?.isWord(["на", "в", "у", "w", "na", "per", "in"]) == true
+        let rest = tokens.dropFirst(isIntroduced ? 1 : 0)
+        guard let number = rest.first, number.value == 100, LabelLexicon.measure(tokens, at: rest.startIndex + 1)?.isWeightOrVolume == true
+        else { return false }
+        return isIntroduced || rest.dropFirst(2).prefix(2).contains { token in
+            ["продукт", "produkt", "product", "містит", "zawiera", "contain"].contains(where: token.folded.hasPrefix)
+        }
+    }
+
+    private static func namesNutrient(_ tokens: [TextToken]) -> Bool {
+        tokens.indices.contains { LabelLexicon.name(tokens, at: $0)?.nutrient != nil }
     }
 
     /// "Енергія 544 кДж" starts the nutrition facts even when nothing announced them.

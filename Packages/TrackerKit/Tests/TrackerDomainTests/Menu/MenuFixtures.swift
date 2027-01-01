@@ -92,25 +92,25 @@ struct MenuPage {
     }
 
     /// Only lines that are fully visible are recognised. The clock and the basket bar stay on screen.
-    func screenshot(_ id: String, from offset: Double, withBars: Bool = true) -> RecognizedImage {
-        var visible = items.filter { $0.y >= offset + 44 && $0.y + $0.height <= offset + Self.screen - 70 }
+    func screenshot(_ id: String, from offset: Double, height screen: Double = Self.screen, withBars: Bool = true) -> RecognizedImage {
+        var visible = items.filter { $0.y >= offset + 44 && $0.y + $0.height <= offset + screen - 70 }
             .map { Text(text: $0.text, x: $0.x, y: $0.y - offset, width: $0.width, height: $0.height) }
         if withBars {
             visible.append(Text(text: "12:45", x: 30, y: 14, width: 44, height: 16))
             visible.append(Text(text: "87%", x: 330, y: 14, width: 30, height: 14))
-            visible.append(Text(text: "Переглянути кошик 478 ₴", x: 60, y: Self.screen - 50, width: 270, height: 20))
+            visible.append(Text(text: "Переглянути кошик 478 ₴", x: 60, y: screen - 50, width: 270, height: 20))
         }
         return RecognizedImage(id: id, lines: visible.map { item in
             RecognizedLine(text: item.text, box: NormalizedRect(
-                x: item.x / Self.width, y: item.y / Self.screen, width: item.width / Self.width, height: item.height / Self.screen
+                x: item.x / Self.width, y: item.y / screen, width: item.width / Self.width, height: item.height / screen
             ))
         })
     }
 
     /// Windows evenly spread from the top of the page to the bottom.
-    func screenshots(_ count: Int) -> [RecognizedImage] {
-        let last = max(0, cursor - Self.screen + 80)
-        return (0..<count).map { screenshot("img-\($0 + 1)", from: last * Double($0) / Double(max(1, count - 1))) }
+    func screenshots(_ count: Int, height screen: Double = Self.screen) -> [RecognizedImage] {
+        let last = max(0, cursor - screen + 80)
+        return (0..<count).map { screenshot("img-\($0 + 1)", from: last * Double($0) / Double(max(1, count - 1)), height: screen) }
     }
 }
 

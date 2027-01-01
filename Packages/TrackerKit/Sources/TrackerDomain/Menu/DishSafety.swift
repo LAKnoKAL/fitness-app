@@ -14,6 +14,8 @@ public enum OrderNotice: Sendable, Hashable {
     case statedDairyFree
     /// The menu is too vague to rule out something the person avoids. Carries their words.
     case mayContain(String)
+    /// Ingredients the app does not know. They could hold anything the person avoids. Carries those words.
+    case unrecognized([String])
 }
 
 /// Why a dish is not offered.
@@ -33,8 +35,9 @@ struct DishSafety: Sendable {
     private(set) var notices: [OrderNotice] = []
 
     init(_ dish: MenuDish, estimate: DishEstimate?, preferences: DietPreferences, exclusions: [DishExclusion]) {
-        let contents = exclusions.isEmpty ? DishContents() : DishReader.contents(name: dish.name, details: dish.details)
-        for exclusion in exclusions where !exclusion.isLactose {
+        let contents = DishReader.contents(name: dish.name, details: dish.details)
+        let foods = exclusions.filter { !$0.isLactose }
+        for exclusion in foods {
             switch exclusion.presence(in: contents) {
             case .certain: conflict = conflict ?? .excluded(exclusion.text)
             case .possible:
@@ -45,12 +48,18 @@ struct DishSafety: Sendable {
         }
         // "Молочне" on the list of things to avoid asks for the same care as an allergy.
         let avoidsMilk = preferences.hasMilkAllergy || exclusions.contains(where: \.isDairy)
-        if avoidsMilk || preferences.isLactoseIntolerant || exclusions.contains(where: \.isLactose) {
-            checkDairy(dish, estimate: estimate, isAllergy: avoidsMilk)
+        let avoidsDairy = avoidsMilk || preferences.isLactoseIntolerant || exclusions.contains(where: \.isLactose)
+        // A stranger on the list could be anything. Without a list and without a word the app knows, all of it is a stranger.
+        let strangers = contents.strangers.isEmpty && contents.isEmpty ? [dish.name] : contents.strangers
+        if avoidsDairy { checkDairy(dish, estimate: estimate, isAllergy: avoidsMilk, knowsAll: strangers.isEmpty) }
+        let isStated = dish.dairy.isStatedDairyFree || dish.dairy.status == .lactoseFree && !avoidsMilk
+        if !strangers.isEmpty, !foods.isEmpty || avoidsDairy && !isStated && dish.dairy.status == .notListed {
+            isUncertain = true
+            notices.append(.unrecognized(strangers))
         }
     }
 
-    private mutating func checkDairy(_ dish: MenuDish, estimate: DishEstimate?, isAllergy: Bool) {
+    private mutating func checkDairy(_ dish: MenuDish, estimate: DishEstimate?, isAllergy: Bool, knowsAll: Bool) {
         switch dish.dairy.status {
         case .explicit:
             conflict = conflict ?? .containsDairy(dish.dairy.hints)
@@ -75,7 +84,7 @@ struct DishSafety: Sendable {
             } else if dish.dairy.status == .unknown {
                 isUncertain = true
                 notices.append(.dairyUnknown)
-            } else {
+            } else if knowsAll {
                 // Good enough to rank ahead for an intolerance. With an allergy only a clear statement counts.
                 isUncertain = isUncertain || isAllergy
                 notices.append(.dairyNotListed)
@@ -95,6 +104,8 @@ struct DishExclusion: Sendable {
     /// "Лактоза": lactose-free dairy is fine.
     let isLactose: Bool
     var isDairy: Bool { tags.contains(.dairy) }
+    /// The app knows which dishes to look for. "Подвійної курки" is one dish, not a kind of food.
+    let isKnown: Bool
 
     /// `nil` for a text without words.
     init?(_ text: String) {
@@ -105,6 +116,13 @@ struct DishExclusion: Sendable {
         stems = Set(words.map(NameMatcher.stem))
         isLactose = DishLexicon.lactose.coversAll(words)
         let categories = DishLexicon.categories.matches(in: words)
+        let foods = DishLexicon.terms.matches(in: words).filter { match in
+            switch match.value {
+            case .food, .kind: true
+            default: false
+            }
+        }
+        isKnown = isLactose || DishLexicon.categories.coversAll(words) || foods.map(\.words.count).reduce(0, +) == words.count
         guard categories.isEmpty else {
             tags = categories.reduce(into: []) { $0.formUnion($1.value) }
             return
@@ -119,9 +137,9 @@ struct DishExclusion: Sendable {
     }
 
     func presence(in contents: DishContents) -> Presence {
-        if contents.certain.contains(where: matches) || !contents.otherTags.isDisjoint(with: tags) { return .certain }
+        if contents.certain.contains(where: covers) || !contents.otherTags.isDisjoint(with: tags) { return .certain }
         if !stems.isEmpty, stems.isSubset(of: Set(contents.words.map(NameMatcher.stem))) { return .certain }
-        if contents.likely.contains(where: matches) { return .possible }
+        if contents.likely.contains(where: covers) || !contents.likelyTags.isDisjoint(with: tags) { return .possible }
         // "Риба" on the menu may be the salmon this person avoids.
         let isVague = contents.certain.contains { named in
             named.genericFor.map { tag in ingredients.contains { $0.tags.contains(tag) } } ?? false
@@ -129,7 +147,8 @@ struct DishExclusion: Sendable {
         return isVague ? .possible : .none
     }
 
-    private func matches(_ ingredient: DishIngredient) -> Bool {
+    /// True for the ingredient itself, and for everything of the kind that was named.
+    func covers(_ ingredient: DishIngredient) -> Bool {
         !ingredient.tags.isDisjoint(with: tags) || ingredients.contains { $0.key == ingredient.key }
     }
 }

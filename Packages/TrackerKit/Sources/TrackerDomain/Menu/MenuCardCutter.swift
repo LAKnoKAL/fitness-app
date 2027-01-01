@@ -18,10 +18,12 @@ struct MenuCardCutter {
         var isFirst = false
     }
 
-    private enum Style: CaseIterable { case priceLast, priceSecond }
+    /// Restaurants print the name first. Shops also put the price above it.
+    private enum Style: CaseIterable { case priceLast, priceSecond, priceFirst }
 
     /// What scoring needs to know about a row, read once.
     private struct Traits {
+        /// `hasPrice` includes a number whose unit nobody could read. It marks a dish of its own, whatever it is.
         var isText = false, isOption = false, hasPrice = false, hasSize = false, isSoldOut = false, isCategory = false
         var titleScore = 0.0, length = 0
         /// Space below the row beyond normal line spacing, in letter heights. Zero inside a card.
@@ -52,11 +54,12 @@ struct MenuCardCutter {
         var rows: [MenuRow] = [], options: [Int: MenuAddOn] = [:]
         let hasBasePrice = source.contains { !$0.basePrices.isEmpty }
         var isInsideOptions = false
-        for row in source {
+        for (position, row) in source.enumerated() {
             if row.lines.contains(where: { $0.role == .optionsHeading }) {
                 isInsideOptions = true
                 continue
             }
+            if isInsideOptions, Self.endsOptions(source, at: position) { isInsideOptions = false }
             let text = row.text
             if isInsideOptions {
                 let price = row.extraPrices.first ?? row.basePrices.first
@@ -92,7 +95,7 @@ struct MenuCardCutter {
         self.rows = rows
         self.options = options
         self.hasBasePrice = rows.contains { !$0.basePrices.isEmpty }
-        hasPrices = self.hasBasePrice || rows.contains(where: \.isSoldOut)
+        hasPrices = self.hasBasePrice || rows.contains { row in row.isSoldOut || row.lines.contains(where: \.isPriceUnsettled) }
         let gaps = zip(rows, rows.dropFirst()).map { max(0, $1.top - $0.bottom) }.sorted()
         let heights = rows.filter(\.hasText).map(\.height).sorted()
         textHeight = heights.isEmpty ? 0.02 : heights[heights.count / 2]
@@ -104,7 +107,8 @@ struct MenuCardCutter {
         traits = rows.indices.map { index in
             let row = rows[index], isOption = options[index] != nil
             return Traits(
-                isText: row.hasText && !isOption, isOption: isOption, hasPrice: !row.basePrices.isEmpty,
+                isText: row.hasText && !isOption, isOption: isOption,
+                hasPrice: !row.basePrices.isEmpty || !isOption && !row.unclearNumbers.isEmpty,
                 hasSize: !row.portions.isEmpty, isSoldOut: row.isSoldOut, isCategory: row.isCategory,
                 titleScore: row.hasText ? titleScore(row) : 0, length: row.text.count,
                 gapBelow: gapPenalty(below: index)
@@ -112,6 +116,16 @@ struct MenuCardCutter {
         }
         hasCardGaps = traits.dropLast().contains { $0.gapBelow > 1 }
         for index in rows.indices.dropLast() { traits[index].isContinued = isNameContinued(below: index) }
+    }
+
+    /// The menu goes on: a category, or a dish with a weight or a description of its own. An extra has a name and a price.
+    private static func endsOptions(_ rows: [MenuRow], at start: Int) -> Bool {
+        if rows[start].isCategory { return true }
+        guard rows[start].hasText, rows[start].extraPrices.isEmpty,
+              let end = rows.indices[start...].prefix(5).first(where: { !rows[$0].basePrices.isEmpty || !rows[$0].extraPrices.isEmpty }),
+              rows[end].extraPrices.isEmpty else { return false }
+        let own = rows[start...end]
+        return own.contains { !$0.portions.isEmpty } || own.dropFirst().contains(where: \.hasText)
     }
 
     private static func withoutAddVerb(_ text: String) -> String {
@@ -142,12 +156,39 @@ struct MenuCardCutter {
             guard plan[0].score > best.score else { continue }
             var cards: [Card] = [], index = 0
             while index < rows.count {
-                if plan[index].isCard { cards.append(card(index..<plan[index].end, isFirst: cards.isEmpty)) }
+                if plan[index].isCard {
+                    for part in dishes(in: index..<plan[index].end) { cards.append(card(part, isFirst: cards.isEmpty)) }
+                }
                 index = plan[index].end
             }
             best = (plan[0].score, cards)
         }
         return best.cards
+    }
+
+    /// Where names could not be read, the values of several dishes end up below one name. Only the first ones are its own.
+    /// The rest is kept without a name, so that it is reported and not given to anybody.
+    private func dishes(in range: Range<Int>) -> [Range<Int>] {
+        var prices: [Int] = []
+        for index in range where isAnchor(index) {
+            // The old price stands right above or below the new one.
+            if prices.last == index - 1, traits[index - 1].gapBelow < 1 { prices[prices.count - 1] = index } else { prices.append(index) }
+        }
+        guard prices.count > 1, !isListOfSizes(range, prices) else { return [range] }
+        let between = prices[0]..<prices[1]
+        let gap = between.max { traits[$0].gapBelow < traits[$1].gapBelow } ?? prices[0]
+        let hasOwnSize = range.contains { $0 <= prices[0] && traits[$0].hasSize }
+        let end = traits[gap].gapBelow > 0.5 ? gap + 1 : hasOwnSize ? prices[0] + 1 : prices[1]
+        return [range.lowerBound..<end] + dishes(in: end..<range.upperBound)
+    }
+
+    /// "300 г", "199 ₴", "450 г", "259 ₴" below each other: more for more money, and nothing else in between.
+    private func isListOfSizes(_ range: Range<Int>, _ prices: [Int]) -> Bool {
+        let sizes = range.filter { traits[$0].hasSize }, amounts = prices.compactMap { rows[$0].basePrices.first?.amount }
+        let weights = sizes.compactMap { rows[$0].portions.first?.total }
+        func grows(_ values: [Rational]) -> Bool { zip(values, values.dropFirst()).allSatisfy { $0 < $1 } }
+        return sizes.count == prices.count && amounts.count == prices.count && grows(weights) && grows(amounts)
+            && (prices[0]..<prices[prices.count - 1]).allSatisfy { traits[$0].gapBelow < 1 && (!traits[$0].isText || traits[$0].hasSize) }
     }
 
     // MARK: Scores
@@ -193,9 +234,13 @@ struct MenuCardCutter {
         let isAlone = isAtEnd && range.count == 1 && !isAtTop && traits[range.lowerBound - 1].gapBelow > 0.5
         guard let title = texts.first else { return score - ((isAtTop || isAlone) && groups > 0 ? 1 : 5) }
         score += traits[title].titleScore
+        // "овочі" right below "Курка, рис," is the rest of a description.
+        if title > 0, traits[title - 1].isText, traits[title - 1].gapBelow < 0.3, isLowercase(title), !isLowercase(title - 1) { score -= 2 }
         for index in range.lowerBound..<title {
-            score -= traits[index].isSoldOut || isAtTop && index == 0 ? 1 : traits[index].hasSize ? 2 : 3
+            if style == .priceFirst, traits[index].hasPrice || traits[index].hasSize { continue }
+            score -= traits[index].isSoldOut || isAtTop && index == 0 ? 1 : traits[index].hasSize ? 3 : 4
         }
+        if style == .priceFirst { score -= anchors.first.map { $0 < title } == true ? 1 : 4 }
         let name = nameRows(from: title, in: texts)
         let details = texts.dropFirst(name.count)
         for index in details {
@@ -211,6 +256,8 @@ struct MenuCardCutter {
         }
         return score
     }
+
+    private func isLowercase(_ index: Int) -> Bool { rows[index].text.first(where: \.isLetter)?.isLowercase == true }
 
     /// Rows that mark a card. Menus without prices are read by their weights.
     private func isAnchor(_ index: Int) -> Bool {
@@ -238,8 +285,8 @@ struct MenuCardCutter {
         score += commas == 0 ? 0.3 : commas == 1 ? -0.5 : -1.2
         if let last = text.last, ".,!".contains(last), !text.hasSuffix("...") { score -= 0.6 }
         if row.isCategory { score -= 0.8 }
-        // "8 шт" describes a dish, it does not name one.
-        if words.count == 1, words[0].count <= 3, text.first?.isNumber == true { score -= 2 }
+        // "8 шт" and "30 см / 40 см" describe a dish, they do not name one.
+        if text.first?.isNumber == true, words.count == 1 && words[0].count <= 3 || words.allSatisfy(MenuLexicon.counters.contains) { score -= 2 }
         if !isUniform { score += max(-0.6, min(0.6, (row.height / textHeight - 1) * 3)) }
         return score
     }

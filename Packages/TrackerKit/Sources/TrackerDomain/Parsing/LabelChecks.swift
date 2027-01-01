@@ -10,6 +10,7 @@ struct LabelPanelCheck {
         checkLimits()
         checkEnergyUnits()
         checkSeparators()
+        checkRows()
     }
 
     private mutating func reject(
@@ -64,6 +65,18 @@ struct LabelPanelCheck {
         }, .exceedsBasis)
     }
 
+    /// More saturated fat than fat, and macronutrients that do not make the stated energy: on a creased pack the values have
+    /// moved to the next row. All of them are asked for, because the ones that look possible have moved as well.
+    private mutating func checkRows() {
+        guard let basis = panel.basis, [(NutrientID.saturatedFat, NutrientID.fat), (.sugars, .carbohydrate)].contains(where: { part, whole in
+            guard let some = value(part, .g), let all = value(whole, .g) else { return false }
+            return some > all * "1.1" + "0.1"
+        }) else { return }
+        let stated = value(.energy, .kcal) ?? value(.energy, .kJ).map { $0 / UnitConverter.kilojoulesPerKilocalorie }
+        if let stated, let estimate = estimate(panel.facts.map(\.fact), basis), !EnergyResolver.isMaterial(stated, estimate, basis: basis) { return }
+        reject({ $0.fact.unit == .g }, .missingValue)
+    }
+
     // MARK: Energy
 
     private func value(_ nutrient: NutrientID, _ unit: NutrientUnit) -> Rational? {
@@ -72,7 +85,7 @@ struct LabelPanelCheck {
 
     private func estimate(_ facts: [LabelFact], _ basis: Measure) -> Rational? {
         let label = LabelNormalizer.normalize(facts, basis: basis, convention: panel.convention, allowMacroEnergy: false)
-        return EnergyResolver.macroEstimate(label.nutrients, convention: panel.convention)
+        return EnergyResolver.macroEstimate(label.nutrients, convention: label.convention)
     }
 
     /// When kcal and kJ disagree, the other values usually support only one of them.
@@ -88,14 +101,19 @@ struct LabelPanelCheck {
         reject({ $0.fact.nutrient == .energy && $0.fact.unit == wrong }, .contradictsEnergy) { _ in other.rounded(places: 0) }
     }
 
-    /// "52 g" where every other row has a decimal: the comma is lost if only 5.2 agrees with the stated energy.
+    /// "52 g" where every other row has a decimal: the comma is lost if only 5.2 agrees with the stated energy, or if a part
+    /// would weigh more than the whole.
     private mutating func checkSeparators() {
         guard let basis = panel.basis else { return }
+        let withDecimals = panel.facts.filter { $0.decimals > 0 }.count
+        for (part, whole) in [(NutrientID.saturatedFat, NutrientID.fat), (.sugars, .carbohydrate)] {
+            guard withDecimals > 1, let all = value(whole, .g), let some = value(part, .g), some > all, some / 10 <= all else { continue }
+            reject({ $0.fact.nutrient == part && $0.decimals == 0 }, .missingSeparator) { $0.fact.value.map { $0 / 10 } }
+        }
         let suspects = panel.facts.filter { printed in
             printed.decimals == 0 && printed.fact.value.map { $0 >= 10 } == true
-                && NutrientID.macros.contains(printed.fact.nutrient)
+                && (NutrientID.macros + [.fiber]).contains(printed.fact.nutrient)
         }
-        let withDecimals = panel.facts.filter { $0.decimals > 0 }.count
         let stated = value(.energy, .kcal) ?? value(.energy, .kJ).map { $0 / UnitConverter.kilojoulesPerKilocalorie }
         guard withDecimals > 1, let stated, let estimate = estimate(panel.facts.map(\.fact), basis),
               EnergyResolver.isMaterial(stated, estimate, basis: basis) else { return }
