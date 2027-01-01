@@ -41,14 +41,15 @@ public enum MenuParser {
         for index in lines.indices where !lines[index].hasText {
             guard let owner = owners[index] else { continue }
             let box = lines[index].box
-            let doubts = texts.map { 2 * slant.uncertainty(from: $0.box.midX, to: box.midX, at: box.midY) }
+            let near = texts.sorted { abs($0.box.midY - box.midY) < abs($1.box.midY - box.midY) }.prefix(12)
+            let doubts = near.map { 2 * slant.uncertainty(from: $0.box.midX, to: box.midX, at: box.midY) }
             /// The dish of the nearest line, if the rows climb a little more or less than it seems on their way from it.
             func nearest(_ direction: Double) -> Int? {
-                let distances = zip(texts, doubts).map { text, doubt in (text.place, abs(text.box.midY + direction * doubt - box.midY)) }
+                let distances = zip(near, doubts).map { text, doubt in (text.place, abs(text.box.midY + direction * doubt - box.midY)) }
                 return distances.min { $0.1 < $1.1 }.flatMap { owners[$0.0] }
             }
             // On a flat page the order of the lines may say more than the distance. On a creased one both have to agree.
-            let isCreased = zip(texts, doubts).contains { owners[$0.place] == owner && $1 > box.height / 4 }
+            let isCreased = zip(near, doubts).contains { owners[$0.place] == owner && $1 > box.height / 4 }
             if nearest(0) == owner || isCreased, [-1.0, 0, 1].contains(where: { nearest($0) != owner }) { lines[index].unsettle() }
         }
         return lines

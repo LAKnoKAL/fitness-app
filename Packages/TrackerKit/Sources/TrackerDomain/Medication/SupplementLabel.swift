@@ -70,6 +70,9 @@ public struct SupplementLabel: Sendable, Hashable {
                   !panel.lines.contains(where: { $0.nutrient == nutrient }) else { continue }
             panel.lines.append(.unstated(nutrient, visibleText: text))
         }
+        for mention in reading.withoutValue where !panel.lines.contains(where: { $0.nutrient == mention.nutrient }) {
+            panel.lines.append(.unstated(mention.nutrient, visibleText: mention.evidence.text))
+        }
         return panel
     }
 
@@ -174,10 +177,14 @@ public struct SupplementLabel: Sendable, Hashable {
 extension RecognizedImage {
     /// The same picture with other words in its lines. Lines that lose all of them are gone.
     fileprivate func rewording(_ change: ([Substring]) -> [Substring]) -> RecognizedImage {
-        RecognizedImage(id: id, lines: lines.compactMap { line in
+        var copy = self
+        copy.lines = lines.compactMap { line in
             let words = line.text.split(separator: " "), kept = change(words)
             guard kept.count < words.count else { return line }
-            return kept.isEmpty ? nil : RecognizedLine(text: kept.joined(separator: " "), confidence: line.confidence, box: line.box)
-        }, barcodes: barcodes)
+            var reworded = line
+            reworded.text = kept.joined(separator: " ")
+            return kept.isEmpty ? nil : reworded
+        }
+        return copy
     }
 }

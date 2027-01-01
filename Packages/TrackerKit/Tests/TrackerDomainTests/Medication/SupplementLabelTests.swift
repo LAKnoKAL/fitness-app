@@ -106,6 +106,34 @@ import Testing
         #expect(panel.lines.count == 3)
     }
 
+    /// Glare hid the number, or the whole value.
+    @Test func aNameWithoutAValueStaysInTheList() throws {
+        let panel = try #require(label("Склад на 1 капсулу\nВітамін C 80 мг\nЦинк\nСелен 55 мкг")).ingredients(countedIn: .capsule)
+        #expect(panel.lines.count == 3)
+        let zinc = try #require(panel.lines.first { $0.nutrient == .zinc })
+        #expect(zinc.isUnstated && zinc.visibleText == "Цинк")
+        // A sentence about a vitamin, or the name of the product, is no row of the table.
+        let other = try #require(label("Омега-3 з вітаміном E\nСклад на 1 капсулу\nЕПК 180 мг\nДГК 120 мг\n\nВітамін D підтримує нормальний стан кісток і зубів"))
+        #expect(other.ingredients(countedIn: .capsule).lines.map(\.nutrient) == [.epa, .dha])
+    }
+
+    /// Read as one capsule, every amount would count twice.
+    @Test(arguments: [
+        "Вміст активних речовин у 2-х капсулах", "Two capsules provide:", "Dwie kapsułki zawierają:", "Поживна цінність на дві капсули",
+        "Вміст активних речовин у 2х капсулах", "Активні речовини у двох капсулах",
+    ])
+    func twoCapsulesInEveryNotation(_ heading: String) throws {
+        let label = try #require(label("\(heading)\nВітамін C 80 мг\nЦинк 10 мг"))
+        #expect(label.ingredients(countedIn: .capsule).servingUnits == 2, "\(heading)")
+    }
+
+    /// How many nobody can read: the form asks.
+    @Test(arguments: ["Капсули містять активні речовини:", "Capsules provide:", "Активні речовини у кількох капсулах"])
+    func anUnknownNumberOfCapsulesIsAskedFor(_ heading: String) throws {
+        let label = try #require(label("\(heading)\nВітамін C 80 мг\nЦинк 10 мг"))
+        #expect(label.ingredients(countedIn: .capsule).servingUnits == 0, "\(heading)")
+    }
+
     @Test func twoPicturesThatDisagreeLeaveTheAmountOpen() throws {
         let panel = try #require(label(
             "Склад на 1 капсулу\nВітамін C 80 мг\nЦинк 10 мг", "Склад на 1 капсулу\nВітамін C 60 мг\nЦинк 10 мг"

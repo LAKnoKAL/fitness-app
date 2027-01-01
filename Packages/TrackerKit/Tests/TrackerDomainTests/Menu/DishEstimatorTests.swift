@@ -259,9 +259,28 @@ extension DishEstimate {
         let estimate = try exact.estimate(dish).get()
         #expect(estimate.basis == .record && estimate.range(of: .energy)?.usual == 700, "200 × 3.5: the person's own record comes first")
         #expect(estimate.components.count == 1)
+        // Values per 100 g and no printed weight: the ingredients say more.
+        let perHundred = DishEstimator(foods: DishFixture.foods, records: [record("Скляна курка", .per100g, .manual, kcal: 200)])
+        #expect(try perHundred.estimate(DishFixture.dish("Скляна курка", "курка, соус")).get().basis == .ingredients)
         // A similar name is another dish.
         let similar = DishEstimator(foods: DishFixture.foods, records: [record("Скляна курка з рисом"), record("Курка")])
         #expect(try similar.estimate(dish).get().basis == .ingredients)
+    }
+
+    @Test func onlyFinishedFoodWithKnownValuesIsARecord() {
+        func food(_ name: String, _ kind: FoodSource.Kind, _ state: PreparationState, _ basis: Measure = .per100g) -> FoodSnapshot {
+            FoodSnapshot(name: name, basis: basis, nutrients: NutrientVector(energy: 200, protein: nil, fat: nil, carbohydrate: nil), state: state, source: FoodSource(kind: kind))
+        }
+        let library = [
+            food("Борщ з меню", .restaurant, .asPrepared), food("Мій плов", .manual, .unknown, Measure(1, .serving)), food("Рис", .label, .asSold),
+            food("Сирники", .estimate, .asPrepared), food("Гречка", .manual, .unknown),
+        ].map { FoodItem(snapshot: $0) }
+        func meal(_ name: String, _ assumptions: [String]) -> MealEntry {
+            let component = MealComponent(food: food(name, .restaurant, .asPrepared), quantity: EnteredQuantity(300, .gram), assumptions: assumptions)
+            return MealEntry(slot: .lunch, state: .consumed, instant: at("2026-12-20", "13:00"), zoneID: kyiv.zoneID, components: [component])
+        }
+        let meals = [meal("Скляна курка", []), meal("Юшка", ["typical_recipe"])]
+        #expect(Set(DishEstimator.records(library: library, meals: meals).map(\.name)) == ["Борщ з меню", "Мій плов", "Скляна курка"])
     }
 
     // MARK: Parts that carry nothing

@@ -7,6 +7,8 @@ struct LabelTable {
         var pieces: [LabelPiece]
         /// The letters only resemble a known nutrient: "Tłuszoz".
         var isMisspelled = false
+        /// "(as sodium selenite)", "(from 1000 mg magnesium citrate)": what it was made from. Also part of `pieces`.
+        var source: [LabelPiece] = []
     }
 
     /// One amount, possibly written in two units: "1580 kJ" and "375 kcal", "25 µg" and "1000 IU".
@@ -66,6 +68,11 @@ struct LabelTable {
 
         mutating func extendTitle(with piece: LabelPiece) { titles[titles.count - 1].pieces.append(piece) }
 
+        mutating func addSource(_ pieces: ArraySlice<LabelPiece>) {
+            titles[titles.count - 1].pieces += pieces
+            titles[titles.count - 1].source += pieces
+        }
+
         mutating func add(_ unit: NutrientUnit) {
             if hints.isEmpty, let cell = cells.indices.last, let number = cells[cell].numbers.indices.last,
                cells[cell].numbers[number].units.isEmpty {
@@ -105,6 +112,8 @@ struct LabelTable {
     var segments: [Segment] = []
     /// Row that last added something.
     var lastRow = 0
+    /// Row of the first heading.
+    private(set) var firstRow: Int?
 
     var hasFacts: Bool { segments.contains { !$0.cells.isEmpty } }
 
@@ -144,6 +153,7 @@ struct LabelTable {
         // The lower of two header rows is nearer to the values.
         headings.removeAll { $0.isSameColumn(as: heading) }
         headings.append(heading)
+        firstRow = firstRow ?? row
         lastRow = row
     }
 

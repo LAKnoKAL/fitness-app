@@ -19,9 +19,21 @@ public struct DishEstimator: Sendable {
         self.language = language
     }
 
+    /// Dishes whose values the person knows from before: finished food, entered by hand or printed by a restaurant.
+    ///
+    /// A package "Рис" holds the values of dry rice, and an estimate must not come back as something known, so neither is one.
+    public static func records(library: [FoodItem], meals: [MealEntry]) -> [FoodSnapshot] {
+        let eaten = MealSuggestions.recentComponents(from: meals, limit: 200).filter(\.assumptions.isEmpty).map(\.food)
+        return (library.map(\.snapshot) + eaten).filter { food in
+            [.manual, .restaurant].contains(food.source.kind) && food.energyOrigin != .estimatedFromMacros
+                && (food.basis.unit == .serving || food.state == .asPrepared)
+        }
+    }
+
     public func estimate(_ dish: MenuDish) -> Result<DishEstimate, DishUnscored> {
         if let printed = printedFood(dish) { return whole(printed, .printed, dish) }
-        if let record = record(for: dish) { return whole(record, .record, dish) }
+        // A record per 100 g needs the printed weight. Without it the ingredients say more.
+        if let record = record(for: dish), case .success(let known) = whole(record, .record, dish) { return .success(known) }
         return DishReader.read(name: dish.name, details: dish.details).flatMap { fromIngredients($0, dish) }
     }
 

@@ -32,6 +32,7 @@ struct AppDriver {
     /// What stands at the bottom of a screen, over the end of its content.
     private static let bars = [
         "outbound.send", "past.add", "past.read", "import.apply", "export.make", "assistant.field", "undo.button", "add.button",
+        "assistant.mode.log",
     ]
     private static let barItems = Set(bars + ["quick.field", "quick.send", "today.photo", "assistant.send"])
 

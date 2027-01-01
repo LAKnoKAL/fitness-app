@@ -297,6 +297,24 @@ import Testing
         #expect(energies.count == 3 && energies[0] <= 420 && energies[1] >= 550 && energies[1] <= 700 && energies[2] >= 900)
     }
 
+    /// The buttons and words like "дуже голодний" work without a daily goal too.
+    @Test func withoutTargetsAChosenSizeStillCounts() throws {
+        let menu = [900, 300, 550, 420, 1200, 700].map { printed("Страва \($0)", kcal: Rational($0), protein: 30) }
+        func best(_ change: @escaping (inout OrderRequest) -> Void) throws -> Rational {
+            let advice = ranker.advise(menu, for: request(kcal: nil, protein: nil, change))
+            return try #require(advice.recommendation?.estimate.range(of: .energy)?.usual)
+        }
+        #expect(try best { $0.size = .light } <= 420)
+        #expect(try best { $0.size = .filling } >= 900)
+        #expect(try best { $0.size = .regular } == 550 || best { $0.size = .regular } == 700)
+        #expect(try best { $0.hoursToNextMeal = 6 } == 700)
+        #expect(try best { $0.hoursToNextMeal = 2 } == 550)
+        // What cannot be ordered says nothing about this menu.
+        var gone = menu
+        for index in gone.indices where [900, 1200].contains(gone[index].nutrition?.facts.first?.value) { gone[index].availability = .soldOut }
+        #expect(ranker.advise(gone, for: request(kcal: nil, protein: nil) { $0.size = .filling }).energyInterval == 550...700)
+    }
+
     @Test func withATargetTheSizesAreSharesOfTheDay() {
         let menu = [printed("Салат", kcal: 400, protein: 20), printed("Курка", kcal: 600, protein: 40), printed("Бургер", kcal: 950, protein: 45)]
         let advice = ranker.advise(menu, for: request(eaten: eaten(kcal: 400)))

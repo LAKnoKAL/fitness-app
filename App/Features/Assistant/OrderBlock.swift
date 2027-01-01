@@ -12,6 +12,8 @@ struct OrderBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xl) {
             if let problem = review.problem { Notice(.problem, problem) }
+            if !review.notCounted.isEmpty { Notice(.caution, tr("order.notInMenu", review.notCounted.joined(separator: ", "))) }
+            if !review.notApplied.isEmpty { Notice(.caution, tr("order.notApplied", review.notApplied.joined(separator: ", "))) }
             if !review.unclear.isEmpty { whichOne }
             ForEach(review.entries) { ChosenDish(review: $0, onSaved: onSaved) }
             if review.entries.isEmpty || isAdding {
@@ -45,7 +47,22 @@ struct OrderBlock: View {
         }
     }
 
+    /// What was ruled out for this order only. A tap takes it back.
+    @ViewBuilder private var conditions: some View {
+        if !review.without.isEmpty {
+            HStack(spacing: Space.s) {
+                ForEach(review.without, id: \.self) { food in
+                    Button(tr("order.without", food)) { review.allow(food) }
+                        .buttonStyle(ChoiceButtonStyle(isChosen: true))
+                        .accessibilityLabel(tr("order.withoutRemove", food))
+                        .accessibilityIdentifier("order.without." + food)
+                }
+            }
+        }
+    }
+
     @ViewBuilder private var offer: some View {
+        conditions
         if let advice = review.advice {
             if let best = advice.recommendation {
                 LabelSection(tr("order.best")) {
@@ -91,6 +108,12 @@ struct OrderBlock: View {
             choices(tr("order.nextMeal"), [Rational(2), 4, 6], isChosen: { review.hoursToNextMeal == $0 }) { hours in
                 tr("order.hours", app.display.number(hours, places: 0)) + (hours == 6 ? "+" : "")
             } choose: { review.hoursToNextMeal = review.hoursToNextMeal == $0 ? nil : $0 }
+            choices(tr("order.protein"), [Rational(30), 40, 50], isChosen: { review.proteinGoal == $0 }) { grams in
+                app.display.nutrient(.protein, grams)
+            } choose: { review.proteinGoal = review.proteinGoal == $0 ? nil : $0 }
+            if review.proteinGoal == nil, let goal = review.advice?.proteinGoal {
+                FootNote(tr("order.proteinFromDay", app.display.nutrient(.protein, goal.rounded(places: 0))))
+            }
         }
     }
 

@@ -533,6 +533,7 @@ func flags(of reading: LabelReading) -> [String] {
         ("Magnez 375 mg", nil), ("Magnez (z cytrynianu magnezu) 100 mg", .elemental), ("Cytrynian magnezu 1000 mg", .compound),
         ("Magnesium glycinate 1000 mg", .compound), ("Magnesium (as magnesium glycinate) 100 mg", .elemental),
         ("Магній (у формі цитрату) 100 мг", .elemental), ("Гліцинат магнію 1000 мг", .compound),
+        ("Мідь (міді глюконат) 1 мг", nil), ("Magnez (cytrynian magnezu) 100 mg", nil), ("Magnesium (from 1000 mg magnesium citrate) 160 mg", .elemental),
         ("Jony magnezu 100 mg", .elemental), ("Witamina A (retinol) 2666 IU", .retinol), ("Vitamin A (beta-carotene) 5000 IU", .supplementalBetaCarotene),
         ("Witamina E (d-alfa-tokoferol) 30 IU", .naturalVitaminE), ("Vitamin E (dl-alpha-tocopherol) 30 IU", .syntheticVitaminE),
     ] as [(String, NutrientForm?)]
@@ -565,6 +566,17 @@ func flags(of reading: LabelReading) -> [String] {
         ("Żelazo 14 mg", "iron 14 mg"), ("Цинк 10 мг", "zinc 10 mg"), ("Selenium 55 mcg", "selenium 55 ug"), ("Йод 150 мкг", "iodine 150 ug"),
         ("Риб'ячий жир 1000 мг", "fish_oil 1000 mg"), ("Омега-3 300 мг", "omega_3 300 mg"), ("ЕПК 180 мг", "epa 180 mg"),
         ("Folate 665 mcg DFE (400 mcg folic acid)", "folate_dfe 665 ug, folic_acid 400 ug"),
+        // The bracket says what it was made from, and the value belongs to the name in front.
+        ("Йод (калію йодид) 150 мкг", "iodine 150 ug"), ("Selenium (as sodium selenite) 55 mcg", "selenium 55 ug elemental"),
+        ("Вітамін C (аскорбат кальцію) 500 мг", "vitamin_c 500 mg"), ("Вітамін B5 (пантотенат кальцію) 6 мг", "vitamin_b5 6 mg"),
+        ("Omega-3 (EPA + DHA) 600 mg", "omega_3 600 mg"), ("Selenium as sodium selenite 55 mcg", "selenium 55 ug elemental"),
+        ("Йод у формі калію йодиду 150 мкг", "iodine 150 ug elemental"), ("Omega-3 (from 1000 mg fish oil) 300 mg", "omega_3 300 mg"),
+        ("Magnesium (from 1000 mg magnesium citrate) 160 mg", "magnesium 160 mg elemental"),
+        ("Magnesium (1000 mg magnesium citrate) 160 mg", "magnesium 160 mg elemental"),
+        // Here it states values of its own.
+        ("Риб'ячий жир (ЕПК 180 мг, ДГК 120 мг)", "epa 180 mg, dha 120 mg"),
+        // At least 80, not less than 80.
+        ("Вітамін С не менше 80 мг", "vitamin_c 80 mg"), ("Witamina C nie mniej niż 80 mg", "vitamin_c 80 mg"), ("Вітамін С менше 80 мг", "vitamin_c <80 mg"),
     ]
 
     @Test(arguments: micronutrients)

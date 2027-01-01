@@ -7,6 +7,7 @@ struct LabelPanelReader {
 
     private(set) var panels: [PrintedPanel] = []
     private(set) var unreadable: [UnreadableField] = []
+    private(set) var withoutValue: [NutrientMention] = []
     /// Headings of tables that had facts. They also state serving sizes.
     private(set) var headings: [LabelHeading] = []
     /// Lines that turned out to be nutrition facts, so "100 g" there is not the net weight.
@@ -60,6 +61,7 @@ struct LabelPanelReader {
         let columns = LabelColumnReader(table, scanner)
         panels += columns.panels
         unreadable += columns.unreadable
+        withoutValue += columns.withoutValue
         headings += table.headings
         usedLines.formUnion(table.lines)
     }
@@ -78,6 +80,13 @@ struct LabelPanelReader {
         var index = 0
         while index < pieces.count {
             let piece = pieces[index]
+            if let nutrient = current?.titles.last?.name.nutrient, current?.cells.isEmpty == true,
+               let end = endOfSource(pieces, from: index, of: nutrient) {
+                current?.addSource(pieces[index..<end])
+                words = []
+                index = end
+                continue
+            }
             if let position = headings.firstIndex(where: { $0.match.pieces.lowerBound == index }) {
                 let (match, isAccepted) = headings[position]
                 if isAccepted {
@@ -162,6 +171,52 @@ struct LabelPanelReader {
     private func standsBeforeItsName(_ pieces: [LabelPiece], _ index: Int) -> Bool {
         guard index > 0 else { return false }
         return pieces[index - 1].isSymbol(["("]) || ["includes", "including", "incl"].contains(folded(pieces[index - 1]))
+    }
+
+    private static let madeOfCompounds = Set(NutrientID.vitamins + NutrientID.minerals + NutrientID.fattyAcids)
+
+    /// "(as sodium selenite)", "(from 1000 mg magnesium citrate)", "у формі калію йодиду": what a vitamin or a mineral was made
+    /// from. The value behind it belongs to the name in front.
+    ///
+    /// `nil` when the words state amounts of their own, as in "Риб'ячий жир (ЕПК 180 мг, ДГК 120 мг)".
+    private func endOfSource(_ pieces: [LabelPiece], from start: Int, of nutrient: NutrientID) -> Int? {
+        guard Self.madeOfCompounds.contains(nutrient) else { return nil }
+        let isBracket = pieces[start].isSymbol(["("])
+        guard let opening = isBracket ? 1 : introduction(pieces, at: start) else { return nil }
+        func namesSource(_ index: Int) -> Bool {
+            guard index < pieces.count else { return false }
+            if let name = pieces[index].name { return name.nutrient != nil }
+            return LabelLexicon.isCompoundWord(folded(pieces[index]))
+        }
+        var end = start + opening, isWeighed = false
+        while end < pieces.count, !pieces[end].isSymbol(isBracket ? [")"] : [",", ";", "."]) {
+            if let number = pieces[end].number, !number.units.isEmpty {
+                // "1000 mg magnesium citrate" weighs the source. "EPA 180 mg" states a value.
+                guard namesSource(end + 1) else {
+                    if isBracket { return nil }
+                    break
+                }
+                isWeighed = true
+            }
+            end += 1
+        }
+        let inside = (start + opening)..<end
+        guard inside.contains(where: namesSource) else { return nil }
+        // "Folate (as folic acid) 400 mcg" counts the acid.
+        let named = Set(pieces[inside].compactMap { $0.name?.nutrient })
+        if nutrient == .folate && named.contains(.folicAcid) || nutrient == .folicAcid && named.contains(.folate) { return nil }
+        if isBracket, end < pieces.count { end += 1 }
+        // "Zinc (10 mg zinc gluconate)" says nothing but the weight of the compound.
+        let next = pieces[end...].first { $0.name != nil || $0.number?.units.isEmpty == false }
+        return isWeighed && next?.number == nil ? nil : end
+    }
+
+    /// "As", "from", "у вигляді". "Z cytrynianu" needs the compound right behind it, because "z" stands everywhere.
+    private func introduction(_ pieces: [LabelPiece], at index: Int) -> Int? {
+        let word = folded(pieces[index]), next = index + 1 < pieces.count ? folded(pieces[index + 1]) : ""
+        if ["as", "from", "jako", "як"].contains(word) { return 1 }
+        if ["у", "в", "w"].contains(word), ["вигляд", "форм", "postac", "form"].contains(where: next.hasPrefix) { return 2 }
+        return ["z", "ze", "з", "із", "зі"].contains(word) && LabelLexicon.isCompoundWord(next) ? 1 : nil
     }
 
     private func folded(_ piece: LabelPiece) -> String { layout.lines[piece.line].tokens[piece.tokens.lowerBound].folded }

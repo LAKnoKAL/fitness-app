@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 import TrackerDomain
+import TrackerInbox
+import UIKit
 @testable import Tracker
 
 /// Conversations in the app itself: what is on screen after each message, and what the diary holds in the end. The rules for
@@ -410,6 +412,19 @@ import TrackerDomain
         review.update()
         await model.labelChanged(turn, in: app)
         #expect(review.isCorrecting && review.corrected?.contribution?[.energy]?.value == 99)
+    }
+
+    /// The pack lay on its side. The photo is shown, kept and sent upright, and the values are read from it.
+    @Test(arguments: 1...3) func aSidewaysPhotoIsTurned(times: Int) async throws {
+        let app = await open("14:00"), model = ConversationModel()
+        let pages = try DebugPictures.label.map { page in try (0..<times).reduce(page) { data, _ in try #require(ImagePreparation.rotatedRight(data)) } }
+        await model.attach(pages, in: app)
+        await say("200 г", to: model, in: app)
+        #expect(try label(model).entry.composer.meal.totals[.energy].knownValue == 260)
+        let sizes = try DebugPictures.label.map { try #require(UIImage(data: $0)).size }
+        #expect(model.turns.last?.pictures.map(\.image.size) == sizes)
+        let draft = try await app.drafts.content(of: #require(app.drafts.open.first?.id), in: app)
+        #expect(draft?.pictures.compactMap { UIImage(data: $0.data)?.size } == sizes)
     }
 
     @Test func aCodeBelongsToThePackItWasScannedFor() async throws {

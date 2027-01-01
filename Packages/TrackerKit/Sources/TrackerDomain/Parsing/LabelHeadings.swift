@@ -116,10 +116,23 @@ struct LabelHeadingReader {
     private func measure(_ piece: LabelPiece) -> Measure? {
         switch piece.item {
         case .number(let number): number.isPercent ? nil : number.measure
-        case .measure(let unit): Measure(1, unit)
+        case .measure(let unit): isManyOfUnknown(piece) ? nil : Measure(1, unit)
         default: nil
         }
     }
+
+    /// "Капсули містять", or a number in front that was not understood. One would be a guess, and every amount depends on it.
+    private func isManyOfUnknown(_ piece: LabelPiece) -> Bool {
+        let tokens = scanner.layout.lines[piece.line].tokens, index = piece.tokens.lowerBound
+        if Self.manyPills.contains(tokens[index].folded) { return true }
+        guard index > 0 else { return false }
+        return tokens[index - 1].kind == .number || LabelNumberReader.endings.contains(tokens[index - 1].text) && index > 1 && tokens[index - 2].kind != .word
+    }
+
+    private static let manyPills: Set<String> = [
+        "капсули", "капсул", "капсулах", "таблетки", "таблеток", "таблетках", "kapsulki", "kapsulek", "kapsulkach", "tabletki", "tabletek",
+        "tabletkach", "capsules", "tablets", "softgels", "gummies",
+    ]
 
     /// The other half of "porcja (30 g)", "1 miarka = 30 g", "porcja (2 kapsułki)" or "per 30 g serving".
     private func partner(of first: Measure, in pieces: [LabelPiece], after index: Int) -> (Measure, Int)? {

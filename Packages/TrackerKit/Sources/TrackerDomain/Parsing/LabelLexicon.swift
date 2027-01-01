@@ -220,7 +220,12 @@ enum LabelLexicon {
 
     /// Whether a mineral or vitamin is printed as a compound, an element or a named form.
     /// "Magnesium glycinate 1000 mg" weighs the compound, "magnesium (as glycinate) 100 mg" the element.
-    static func form(of nutrient: NutrientID, words: [String]) -> NutrientForm? {
+    ///
+    /// - Parameters:
+    ///   - source: What it is made from, when a bracket or a word like "as" sets it apart: "(as sodium selenite)".
+    ///   - isSourceWeighed: "(from 1000 mg magnesium citrate)". The other amount is then that of the element.
+    static func form(of nutrient: NutrientID, words name: [String], source: [String] = [], isSourceWeighed: Bool = false) -> NutrientForm? {
+        let words = name + source
         if nutrient == .vitaminA {
             if words.contains(where: { $0.hasPrefix("retin") || $0.hasPrefix("ретин") }) { return .retinol }
             let isCarotene = words.contains { $0.contains("karoten") || $0.contains("carotene") || $0.contains("каротин") }
@@ -237,20 +242,24 @@ enum LabelLexicon {
         let elements = ["elementar", "elemental", "елементарн", "элементарн", "jony", "jonow"]
         if words.contains(where: { word in elements.contains(where: word.hasPrefix) }) { return .elemental }
         guard let salt = words.firstIndex(where: isCompoundWord) else { return nil }
+        if isSourceWeighed { return .elemental }
         // "Magnez (z cytrynianu magnezu)" names the source of the element.
         let introductions = ["as", "from", "form", "postaci", "z", "ze", "формі", "вигляді", "з", "із", "зі", "форме", "виде", "из"]
         let isIntroduced = words[..<salt].contains(where: introductions.contains)
+        // "Цинк (цинку глюконат) 10 мг" may mean either, and a wrong guess is ten times off. The form asks.
+        if !isIntroduced, salt >= name.count { return nil }
         return isIntroduced ? .elemental : .compound
     }
 
-    private static func isCompoundWord(_ word: String) -> Bool {
+    static func isCompoundWord(_ word: String) -> Bool {
         [
             "glicyn", "diglicyn", "bisglicyn", "гліцин", "бісгліцин", "дигліцин", "глицин", "glycin", "bisglycin", "diglycin",
             "cytryn", "цитрат", "citrat", "tlenek", "tlenku", "оксид", "oxide", "jablcz", "малат", "malat", "treon", "l-treon",
             "threon", "l-threon", "треон", "taurynian", "таурат", "taurat", "siarcz", "сульфат", "sulfat", "sulphat", "glukon",
             "глюкон", "glucon", "pikolin", "піколін", "пиколин", "picolin", "mlecz", "лактат", "lactat", "weglan", "карбонат",
             "carbonat", "chelat", "хелат", "fumar", "фумарат", "orotan", "оротат", "asparag", "аспарагін", "аспарагин",
-            "aspartat",
+            "aspartat", "йодид", "jodk", "jodek", "iodid", "селеніт", "селенат", "selenin", "selenian", "selenit", "selenat", "молібдат",
+            "molibdenian", "molybdat", "аскорбат", "askorbinian", "ascorbat", "пантотенат", "pantotenian", "фосфат", "fosforan", "phosphat",
         ].contains { word.hasPrefix($0) }
     }
 

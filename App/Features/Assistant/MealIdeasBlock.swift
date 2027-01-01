@@ -43,8 +43,12 @@ struct MealIdeasBlock<Rest: View>: View {
     }
 
     private func load() async {
-        let day = app.selectedDay, calendar = app.calendar, now = app.clock.now, preferences = app.preferences.diet
+        let day = app.selectedDay, calendar = app.calendar, now = app.clock.now
         let slot = MomentParser.parse(words, now: now, calendar: calendar).slot
+        // "Підбери вечерю без риби"
+        var diet = app.preferences.diet
+        diet.exclusions += OrderAnswer.exclusions(in: words)
+        let preferences = diet
         let found = try? await app.load { store in
             let overview = try DayOverview.load(day, calendar: calendar, now: now, from: store)
             let meals = MealSuggestions.repeatable(from: try AddHome.recentMeals(before: now, in: store), now: now, limit: 40)

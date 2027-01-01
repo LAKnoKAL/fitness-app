@@ -78,6 +78,13 @@ final class Picture: Identifiable {
         read()
     }
 
+    private static func turned(_ data: Data, right quarterTurns: Int) async -> Data? {
+        guard quarterTurns > 0 else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            (0..<quarterTurns).reduce(Optional(data)) { data, _ in data.flatMap { ImagePreparation.rotatedRight($0) } }
+        }.value
+    }
+
     private func read() {
         task?.cancel()
         isReading = true
@@ -86,10 +93,18 @@ final class Picture: Identifiable {
         // Stored inside the task itself, so whoever waited for it finds the reading in place.
         task = Task {
             let result = try? await VisionRecognizer().recognize(data, id: id)
+            // A page that was photographed sideways is turned the way it was read, for the eye and for an analysis.
+            let turned = await Self.turned(data, right: result?.quarterTurns ?? 0)
             guard edition == self.edition else { return nil }
-            reading = result
+            if let turned, let image = UIImage(data: turned) {
+                (self.data, self.image) = (turned, image)
+                self.edition += 1
+                reading = result?.upright()
+            } else {
+                reading = result
+            }
             isReading = false
-            return result
+            return reading
         }
     }
 }

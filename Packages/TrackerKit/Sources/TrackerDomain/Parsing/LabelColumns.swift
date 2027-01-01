@@ -29,6 +29,7 @@ struct LabelColumnReader {
     let scanner: LabelScanner
     private(set) var panels: [PrintedPanel] = []
     private(set) var unreadable: [UnreadableField] = []
+    private(set) var withoutValue: [NutrientMention] = []
 
     private var layout: LabelLayout { scanner.layout }
 
@@ -71,6 +72,19 @@ struct LabelColumnReader {
             }
         }
         panels = columns.filter { !$0.facts.isEmpty }
+        withoutValue = mentions()
+    }
+
+    /// Rows of the table with the name of a vitamin or a mineral and nothing else.
+    private func mentions() -> [NutrientMention] {
+        let rows = table.segments.filter { !$0.cells.isEmpty }.map(\.row), named = NutrientID.vitamins + NutrientID.minerals + NutrientID.fattyAcids
+        guard !table.isRunning, let first = table.headings.isEmpty ? rows.min() : table.firstRow, let last = rows.max() else { return [] }
+        return table.segments.compactMap { segment in
+            guard segment.cells.isEmpty, segment.titles.count == 1, (first...last + 1).contains(segment.row), let title = segment.titles.first,
+                  let nutrient = title.name.nutrient, named.contains(nutrient), words(in: title.pieces).count - words(in: title.source).count <= 4
+            else { return nil }
+            return NutrientMention(nutrient: nutrient, evidence: LabelEvidence(imageID: layout.imageID, text: scanner.text(title.pieces)))
+        }
     }
 
     private mutating func report(
@@ -145,8 +159,10 @@ struct LabelColumnReader {
         return !isEnglish || usesKilojoules ? .available : .unknown
     }
 
-    private func words(of title: LabelTable.Title) -> [String] {
-        title.pieces.flatMap { layout.lines[$0.line].tokens[$0.tokens] }.filter { $0.kind == .word }.map(\.folded)
+    private func words(of title: LabelTable.Title) -> [String] { words(in: title.pieces) }
+
+    private func words(in pieces: [LabelPiece]) -> [String] {
+        pieces.flatMap { layout.lines[$0.line].tokens[$0.tokens] }.filter { $0.kind == .word }.map(\.folded)
     }
 
     // MARK: Values
@@ -161,7 +177,10 @@ struct LabelColumnReader {
             numbers[0].units = [hint]
         }
         let text = [title.pieces, cell.pieces].map(scanner.text).filter { !$0.isEmpty }.joined(separator: " ")
-        let form = LabelLexicon.form(of: nutrient, words: words(of: title))
+        let form = LabelLexicon.form(
+            of: nutrient, words: words(in: title.pieces.filter { piece in !title.source.contains { $0.line == piece.line && $0.tokens == piece.tokens } }),
+            source: words(in: title.source), isSourceWeighed: title.source.contains { $0.number?.units.isEmpty == false }
+        )
         let separators = decimalSeparators
         return numbers.compactMap { number in
             let unit = number.units.first

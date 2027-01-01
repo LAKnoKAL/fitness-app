@@ -83,14 +83,31 @@ struct LabelNumberReader {
             number.units = [.g]
             end += 1
         }
-        if let value = number.value, let measure = measure(at: number.units.isEmpty ? end : end - 1, value) {
+        let next = number.units.isEmpty ? afterEnding(end) : end - 1
+        if let value = number.value, let measure = measure(at: next, value), next <= end || !measure.measure.unit.isWeightOrVolume {
             number.measure = measure.measure
             end = max(end, measure.end)
         }
         return (number, end)
     }
 
+    /// "Дві капсули", "two capsules". A number word counts only in front of something that is counted.
+    func numberInWords(at index: Int) -> (number: PrintedNumber, end: Int)? {
+        guard let (low, high, next) = NumberLexicon.cardinal(tokens, at: index), low == high, low > 0,
+              let counted = measure(at: next, Rational(low)), !counted.measure.unit.isWeightOrVolume else { return nil }
+        return (PrintedNumber(value: Rational(low), written: line.text.sourceText(index..<next), measure: counted.measure), counted.end)
+    }
+
     private func isSymbol(_ index: Int, _ symbol: String) -> Bool { index < tokens.count && tokens[index].isSymbol([symbol]) }
+
+    /// "2-х капсулах", "2х", "1-й": the ending belongs to the number.
+    private func afterEnding(_ index: Int) -> Int {
+        let start = isSymbol(index, "-") && line.text.touchesPrevious(index) ? index + 1 : index
+        guard start < tokens.count, line.text.touchesPrevious(start), Self.endings.contains(tokens[start].text) else { return index }
+        return start + 1
+    }
+
+    static let endings: Set<String> = ["х", "x", "ох", "ьох", "ти", "ма", "ми", "м", "й", "ї", "го", "ої"]
 
     private func unit(at index: Int) -> NutrientUnit? {
         index < tokens.count && tokens[index].kind == .word ? LabelLexicon.unit(tokens[index].text) : nil
@@ -106,8 +123,12 @@ struct LabelNumberReader {
         let token = tokens[index], next = tokens[index + 1]
         if token.isSymbol(["<", "≤"]) { return (.lessThan, index + (next.isSymbol(["="]) ? 2 : 1)) }
         if token.isSymbol(["~", "≈"]) { return (.approximate, index + 1) }
-        if token.isWord(["mniej", "less", "менше", "менш"]) {
-            return (.lessThan, index + (next.isWord(["niz", "than", "ніж", "як"]) ? 2 : 1))
+        let isLess = token.isWord(["mniej", "less", "менше", "менш", "менее"]), isMore = token.isWord(["wiecej", "more", "більше", "більш", "более"])
+        if isLess || isMore {
+            // "Не менше 80 мг" promises 80, and "не більше" is a limit.
+            let isNegated = index > 0 && tokens[index - 1].isWord(["не", "nie", "not", "no"])
+            let end = index + (next.isWord(["niz", "than", "ніж", "як", "чем"]) ? 2 : 1)
+            return (isLess == isNegated ? .equals : .lessThan, end)
         }
         if token.isWord(["ponizej", "poniżej", "below", "under", "до"]) { return (.lessThan, index + 1) }
         if token.isWord(["ok", "ca", "około", "okolo", "about", "approx", "близько", "приблизно"]) {

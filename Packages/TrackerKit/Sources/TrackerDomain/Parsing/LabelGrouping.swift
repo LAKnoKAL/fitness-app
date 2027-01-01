@@ -4,6 +4,7 @@ struct LabelPage: Sendable {
     let barcodes: [String]
     let panels: [PrintedPanel]
     let unreadable: [UnreadableField]
+    let withoutValue: [NutrientMention]
     let claims: [LabelField: [LabelClaim]]
     let calibrations: [SpoonCalibration]
     let dairy: DairyStatus
@@ -24,6 +25,7 @@ struct LabelPage: Sendable {
         let columns = LabelColumnCheck(checks.map(\.panel))
         panels = columns.panels.filter { !$0.facts.isEmpty }
         unreadable = reader.unreadable + checks.flatMap(\.unreadable) + columns.unreadable
+        withoutValue = reader.withoutValue
         claims = statements.claims
         calibrations = statements.calibrations
         self.dairy = dairy.status

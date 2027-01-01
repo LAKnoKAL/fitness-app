@@ -350,7 +350,7 @@ private struct PageReader {
                 return rest <= 0
             }?.slope
         }
-        let near = feet.map(\.height).sorted()[feet.count / 2] * 0.08
+        let near = feet.map(\.height).sorted()[feet.count / 2] * 0.05
         var best: (score: Double, on: [Foot]) = (0, [])
         for pair in pairs {
             let misses = feet.map { $0.y - pair.from.y - pair.slope * ($0.x - pair.from.x) }

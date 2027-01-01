@@ -12,15 +12,24 @@ public struct MenuRanker: Sendable {
 
     /// Extras printed next to a dish never count: nobody has asked for them yet.
     public func advise(_ dishes: [MenuDish], for request: OrderRequest) -> OrderAdvice {
-        let goals = MealGoals(request)
         let exclusions = request.preferences.exclusions.compactMap(DishExclusion.init)
+        let looks = dishes.map { dish in
+            let result = dish.availability == .soldOut ? nil : estimator.estimate(dish), estimate = try? result?.get()
+            let safety = DishSafety(dish, estimate: estimate, preferences: request.preferences, exclusions: exclusions)
+            return (dish: dish, result: result, estimate: estimate, safety: safety)
+        }
+        let isSizeOpen = request.size == nil && request.energyInterval == nil
+        var request = request
+        if request.targets[.energy] == nil, request.energyInterval == nil {
+            request.energyInterval = Self.interval(of: looks.compactMap { look in
+                look.safety.conflict == nil && look.estimate?.isDrink != true ? look.estimate?.range(of: .energy)?.usual : nil
+            }, request.size, request.hoursToNextMeal)
+        }
+        let goals = MealGoals(request)
         let currency = Self.mainCurrency(of: dishes)
         let compared = Self.dimensions(goals, request, hasPrices: currency != nil)
         var setAside: [OrderAdvice.SetAside] = [], unscored: [OrderAdvice.Unscored] = [], candidates: [Candidate] = []
-        for dish in dishes {
-            let result = dish.availability == .soldOut ? nil : estimator.estimate(dish)
-            let estimate = try? result?.get()
-            let safety = DishSafety(dish, estimate: estimate, preferences: request.preferences, exclusions: exclusions)
+        for (dish, result, estimate, safety) in looks {
             if dish.availability == .soldOut {
                 setAside.append(.init(dish: dish, reason: .soldOut))
             } else if let conflict = safety.conflict {
@@ -48,7 +57,6 @@ public struct MenuRanker: Sendable {
         let others = shortlist.dropFirst() + outranked.map(\.candidate)
         // "The same, but smaller" does not help when the kitchen has run out of it.
         let fallback = others.first { $0.name != recommendation?.name } ?? others.first
-        let isSizeOpen = request.size == nil && request.energyInterval == nil
         return OrderAdvice(
             recommendation: recommendation?.ranked, fallback: fallback?.ranked,
             why: recommendation.flatMap { best in fallback.map { best.tradeOffs(against: $0) } } ?? [],
@@ -58,6 +66,22 @@ public struct MenuRanker: Sendable {
             sizeOptions: isSizeOpen ? Self.sizeOptions(shortlist + outranked.map(\.candidate), goals) : [],
             energyInterval: goals.energy, proteinGoal: goals.protein
         )
+    }
+
+    /// Without a daily goal "light" can only mean light for this menu: the lowest third of it. Long gaps to the next meal ask
+    /// for the upper half of that, short ones for the lower. `nil` when nobody said how much.
+    private static func interval(of energies: [Rational], _ size: OrderSize?, _ hours: Rational?) -> ClosedRange<Rational>? {
+        let sorted = energies.sorted()
+        guard size != nil || hours != nil, !sorted.isEmpty, let index = OrderSize.allCases.firstIndex(of: size ?? .regular) else { return nil }
+        let count = OrderSize.allCases.count, first = min(sorted.count * index / count, sorted.count - 1)
+        let third = sorted[first..<max(sorted.count * (index + 1) / count, first + 1)]
+        guard let low = third.first, let high = third.last else { return nil }
+        let middle = (low + high) / 2
+        return switch hours {
+        case let hours? where hours >= 6: middle...high
+        case let hours? where hours <= 2: low...middle
+        default: low...high
+        }
     }
 
     private static func dimensions(

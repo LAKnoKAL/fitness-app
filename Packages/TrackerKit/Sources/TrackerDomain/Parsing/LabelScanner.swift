@@ -65,6 +65,8 @@ struct LabelScanner {
                 add(.symbol(tokens[index].text), index + 1)
             } else if let unit = LabelLexicon.unit(tokens[index].text) {
                 add(.unit(unit), index + 1)
+            } else if let (number, end) = numbers.numberInWords(at: index) {
+                add(.number(number), end)
             } else if let measure = LabelLexicon.measure(tokens, at: index), !measure.isWeightOrVolume {
                 add(.measure(measure.unit), index + measure.length)
             } else {

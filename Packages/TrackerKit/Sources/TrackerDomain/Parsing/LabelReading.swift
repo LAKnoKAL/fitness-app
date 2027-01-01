@@ -56,6 +56,11 @@ public struct UnreadableField: Sendable, Hashable {
     public var unit: NutrientUnit?
 }
 
+public struct NutrientMention: Sendable, Hashable {
+    public var nutrient: NutrientID
+    public var evidence: LabelEvidence
+}
+
 /// Two places that state different values for the same fact. Neither is used.
 public struct LabelConflict: Sendable, Hashable {
     public struct Claim: Sendable, Hashable {
@@ -106,6 +111,9 @@ public struct LabelReading: Sendable, Hashable, Identifiable {
     public var panels: [NutritionPanel]
     public var unreadable: [UnreadableField]
     public var conflicts: [LabelConflict]
+    /// Vitamins and minerals named in a table without a value that could be read. They ask nothing on food. A supplement lists
+    /// them without an amount, or it would seem not to have them.
+    public var withoutValue: [NutrientMention] = []
     /// Where the packaging facts were read.
     public var evidence: [LabelField: LabelEvidence]
 

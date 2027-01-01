@@ -449,13 +449,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "За довідником"
+            "value" : "За вашим записом"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "From the food table"
+            "value" : "From your own record"
           }
         }
       }
@@ -1004,6 +1004,23 @@
         }
       }
     },
+    "order.notApplied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого не змінено: %@. У складі страви цього не видно."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing changed: %@. The dish does not seem to contain it."
+          }
+        }
+      }
+    },
     "order.notCounted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1017,6 +1034,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "not counted: %@"
+          }
+        }
+      }
+    },
+    "order.notInMenu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не враховано: %@. Не знайшли цього серед страв меню."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not counted: %@. It is not among the dishes of this menu."
           }
         }
       }
@@ -1187,6 +1221,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This is a projection. Nothing in the diary has changed."
+          }
+        }
+      }
+    },
+    "order.protein" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скільки білка треба?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much protein do you need?"
+          }
+        }
+      }
+    },
+    "order.proteinFromDay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз за денною ціллю: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now from the daily goal: %@"
           }
         }
       }
@@ -1476,6 +1544,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compared with “%@”"
+          }
+        }
+      }
+    },
+    "order.without" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without: %@"
+          }
+        }
+      }
+    },
+    "order.withoutRemove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати умову: без %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the condition: without %@"
           }
         }
       }

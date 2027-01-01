@@ -181,6 +181,10 @@ struct LabelMerger {
             let isListed = reading.unreadable.contains { $0.field == field.field && $0.unit == field.unit }
             if !isKnown, !isListed { reading.unreadable.append(field) }
         }
+        let known = Set(reading.panels.flatMap(\.facts).map(\.nutrient))
+        for mention in pages.flatMap(\.withoutValue) where !known.contains(mention.nutrient) && !reading.withoutValue.contains(where: { $0.nutrient == mention.nutrient }) {
+            reading.withoutValue.append(mention)
+        }
     }
 
     private mutating func mergeDairy() {
