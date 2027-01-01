@@ -86,11 +86,16 @@ import Testing
         }
     }
 
-    @Test func aGapInRestingEnergyLimitsTheBurnAndNotTheMovement() {
-        let result = make([resting(900, from: "10:00"), active(300), HealthDayTotal(.steps, on: day(date), value: 4000)])
+    /// Resting energy until nine shows that the watch stayed at home after that. The phone went on counting steps.
+    @Test func hoursWithoutTheWatchLimitWhatTheWatchRecords() {
+        let result = make([resting(750, from: "00:00", to: "09:00"), active(90)] + [(HealthMetric.steps, 4000), (.exerciseMinutes, 5)].map {
+            HealthDayTotal($0, on: day(date), value: $1)
+        })
         #expect(result.limits == [.restingGaps])
-        #expect(result[.restingEnergy].coverage == .partial)
-        #expect(result[.activeEnergy].coverage == .usable && result[.steps].coverage == .usable)
+        for metric in [HealthMetric.restingEnergy, .activeEnergy, .exerciseMinutes] {
+            #expect(result[metric].coverage == .partial, "\(metric)")
+        }
+        #expect(result[.steps].coverage == .usable)
         #expect(EnergyMath.burn(resting: result[.restingEnergy], active: result[.activeEnergy]) == nil)
     }
 

@@ -252,6 +252,13 @@ import Testing
             $0.receive(answer, for: source.requestID)
         }
         try add { try $0.discard() }
+        try add {
+            try $0.edit { ($0.laterWords, $0.day) = (["300 г", "вчора"], LocalDate(iso: "2026-12-20")) }
+            var notes = AssistantDraft.OrderNotes()
+            notes.declined = [DeclinedOption(name: "Сібас на грилі", said: "сібас")]
+            (notes.size, notes.hoursToNextMeal, notes.proteinGoal) = (OrderSize.allCases.last, 4, 30)
+            try $0.remember(notes)
+        }
         for draft in states { #expect(try roundTrip(draft) == draft, "\(draft.status)") }
 
         // The rule about late answers holds across a relaunch.
@@ -264,16 +271,27 @@ import Testing
         #expect(edited.receive(answer, for: source.requestID) == .heldForComparison)
     }
 
+    /// Turning a dish down with a tap says nothing about the pictures, so the answer to them is still wanted.
+    @Test func decisionsAboutAMenuAreNoEdit() throws {
+        var draft = try newDraft()
+        let source = provenance()
+        try draft.startAnalysis(source)
+        try draft.remember(AssistantDraft.OrderNotes())
+        #expect(draft.receive(answer, for: source.requestID) == .accepted && draft.order != nil)
+        try draft.discard()
+        #expect(throws: AssistantDraftError.closed) { try draft.remember(AssistantDraft.OrderNotes()) }
+    }
+
     /// Payloads from an older app version miss newer fields. The proposals in them count as the person's work.
     @Test func olderPayloadsStillOpen() throws {
         var draft = try newDraft()
         try draft.edit { $0.proposals = answer }
         var object = try #require(try JSONSerialization.jsonObject(with: RecordCoding.encoder().encode(draft)) as? [String: Any])
-        for key in ["recognized", "baseRevisions", "provenance", "comparison", "attempt", "editCount", "hasEditedProposals"] {
+        for key in ["recognized", "baseRevisions", "provenance", "comparison", "order", "attempt", "editCount", "hasEditedProposals"] {
             object[key] = nil
         }
         var content = try #require(object["content"] as? [String: Any])
-        content["assets"] = nil
+        for key in ["assets", "laterWords", "day"] { content[key] = nil }
         var proposals = try #require(content["proposals"] as? [String: Any])
         proposals["issues"] = nil
         proposals["remarks"] = nil

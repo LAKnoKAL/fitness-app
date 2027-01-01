@@ -105,6 +105,57 @@ import Testing
         #expect(now("22:30", eatenAt: "22:10").balanceSoFar == nil)
     }
 
+    /// Dinner is stored at seven whenever it was eaten. The moment it was logged shows that it came later.
+    @Test func aDinnerLoggedAfterTheLastSampleIsNotSetAgainstTheBurn() {
+        let read = worn(resting: 1600, active: 250, off: 0, to: "19:10", readAt: at(date, "20:05")), now = at(date, "20:10")
+        func result(_ slot: MealSlot, loggedAt logged: String, precision: TimePrecision = .mealSlot) -> DayEnergy {
+            var dinner = ReportDiary.meal(
+                ReportDiary.food(800), at: slot.instant(on: day(date), isPlan: false, now: at(date, logged), in: kyiv)
+            )
+            dinner.timePrecision = precision
+            dinner.confirmedAt = at(date, logged)
+            let lunch = ReportDiary.meal(ReportDiary.food(1500), at: at(date, "13:00"))
+            let intake = IntakeLedger(range: DayRange(day: day(date)), calendar: kyiv, meals: [lunch, dinner], reviews: []).days[0]
+            return DayEnergy(intake: intake, activity: read, now: now, calendar: kyiv)
+        }
+        for slot in MealSlot.allCases {
+            #expect(result(slot, loggedAt: "20:00").ateSince, "\(slot)")
+            #expect(result(slot, loggedAt: "20:00").balanceSoFar == nil, "\(slot)")
+        }
+        #expect(result(.dinner, loggedAt: "19:05").balanceSoFar == 450)
+        #expect(result(.snack, loggedAt: "20:00", precision: .exact).balanceSoFar == 450, "An hour that somebody stated is believed")
+    }
+
+    /// An omega-3 capsule with 9 kcal and no breakfast logged yet. Food nobody logged is not zero.
+    @Test func aCapsuleAloneIsNoBalance() {
+        let morning = worn(resting: 833, active: 60, off: 0, to: "10:00", readAt: at(date, "10:10")), now = at(date, "10:20")
+        let capsule = NutrientTotal(known: 9, knownCount: 1, unknownCount: 0)
+        let before = energy([], complete: false, morning, now: now, supplements: capsule)
+        #expect(before.intake == 9 && before.burnSoFar == 893 && before.balanceSoFar == nil)
+        #expect(energy([300], eatenAt: "08:30", complete: false, morning, now: now, supplements: capsule).balanceSoFar == -584)
+    }
+
+    /// The watch stops at 17:40 and the phone records a run until 19:00. By 17:40 those calories were not burned yet.
+    @Test func theBurnSoFarReachesToTheLastSampleOfEitherPart() {
+        func read(_ watch: String, resting: Rational, active: Rational, to phone: String) -> DayEnergy {
+            let day = day(date), start = kyiv.startOfDay(day)
+            let activity = ActivityDay(date: day, totals: [
+                HealthDayTotal(.restingEnergy, on: day, value: resting, firstSample: start, lastSample: at(date, watch),
+                               covered: at(date, watch).timeIntervalSince(start)),
+                HealthDayTotal(.activeEnergy, on: day, value: active, lastSample: at(date, phone)),
+            ], refreshedAt: at(date, "19:35"), calendar: kyiv)
+            return energy([1900], complete: false, activity, now: at(date, "19:36"))
+        }
+        let run = read("17:40", resting: 1470, active: 900, to: "19:00")
+        #expect(run.recordedUntil == at(date, "19:00"))
+        #expect(run.burnSoFar == 2370 && run.balanceSoFar == -470 && run.gap == 4800, "At least that much by seven")
+        let ride = read("00:10", resting: 14, active: 800, to: "13:00")
+        #expect(ride.burnSoFar == 814 && ride.gap == 46_200)
+        #expect(ride.balanceSoFar == nil && ride.issues.contains(.restingGaps))
+        #expect(read("17:40", resting: 1470, active: 300, to: "17:50").gap == nil, "Both parts never end in the same second")
+        #expect(read("17:40", resting: 1470, active: 300, to: "15:00").recordedUntil == at(date, "17:40"))
+    }
+
     /// The watch lay on its charger for an hour at noon and again from 22:03 on.
     @Test func aDayThatLacksAlmostThreeHoursIsNotWhole() {
         let result = energy([2300], worn(resting: 1750, active: 500, off: 1, to: "22:03"))

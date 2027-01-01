@@ -43,7 +43,7 @@ struct ReplyBlock: View {
             OrderBlock(review: order) { Task { await model.settle(turn, in: app) } }
         case .plate:
             EmptyNote(tr("assistant.plate"), hint: tr("assistant.plateHint")) {
-                HStack(spacing: Space.s) {
+                FlowLayout(spacing: Space.s) {
                     Button(tr("assistant.isLabel")) { Task { await model.ask(turn, as: .label, in: app) } }
                         .accessibilityIdentifier("assistant.isLabel")
                     Button(tr("assistant.isMenu")) { Task { await model.ask(turn, as: .menu, in: app) } }
@@ -214,7 +214,7 @@ private struct ChangeBlock: View {
     private func repeated(_ food: MealComponent) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text(tr("assistant.ask.repeat", food.food.name, app.display.portion(food))).fontWeight(.semibold)
-            HStack(spacing: Space.s) {
+            FlowLayout(spacing: Space.s) {
                 Button(tr("assistant.repeat.same")) { onRepeat(food.id, false) }.accessibilityIdentifier("assistant.repeat.same")
                 Button(tr("assistant.repeat.more")) { onRepeat(food.id, true) }.accessibilityIdentifier("assistant.repeat.more")
             }

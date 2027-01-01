@@ -71,7 +71,7 @@ enum ActivityDemo {
             router.push(.activity(app.today.adding(days: -1)))
         case "activityLate":
             // Dinner is in, and the last hour of the watch is not.
-            await eat(at: app.clock.now, in: app)
+            await logDinner(in: app)
             router.push(.activity(app.today))
         case "activityNight", "activityMorningAfter":
             let evening = app.calendar.instant(on: app.today.adding(days: -2), at: at(23, 30))
@@ -185,13 +185,15 @@ enum ActivityDemo {
         await reconnect(app)
     }
 
-    private static func eat(at instant: Date, in app: AppModel) async {
-        let zoneID = app.calendar.zoneID
+    private static func logDinner(in app: AppModel) async {
+        let zoneID = app.calendar.zoneID, now = app.clock.now
+        let instant = MealSlot.dinner.instant(on: app.today, isPlan: false, now: now, in: app.calendar)
         _ = try? await app.update { _ in
             var transaction = DiaryTransaction(action: .logMeal, isUserVisible: false)
             try transaction.create(MealEntry(
                 slot: .dinner, state: .consumed, instant: instant, zoneID: zoneID,
-                components: [MealComponent(food: DemoData.fish, quantity: EnteredQuantity(300, .gram))]
+                timePrecision: .mealSlot, components: [MealComponent(food: DemoData.fish, quantity: EnteredQuantity(300, .gram))],
+                confirmedAt: now
             ))
             return transaction
         }

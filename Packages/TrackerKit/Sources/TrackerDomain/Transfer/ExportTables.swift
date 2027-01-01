@@ -47,7 +47,9 @@ extension ExportContent {
     private var weightTable: CSVTable {
         CSVTable(columns: ["date", "time", "weight_kg", "weight_source"], rows: weights.map { entry in
             [
-                .date(calendar.localDate(of: entry.instant)), .time(calendar.localTime(of: entry.instant)), .number(entry.kilograms),
+                .date(calendar.localDate(of: entry.instant)),
+                // Nobody is asked for the hour of a typed weight.
+                entry.source == .health ? .time(calendar.localTime(of: entry.instant)) : .empty, .number(entry.kilograms),
                 .code("weight_source", entry.source.rawValue),
             ]
         })

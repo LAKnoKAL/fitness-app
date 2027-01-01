@@ -98,6 +98,41 @@ import TrackerDomain
         #expect(app.health.problem == nil)
     }
 
+    /// The phone was locked while an older day came on screen. Coming back reads only yesterday and today by itself.
+    @Test func aDayThatCouldNotBeReadIsReadOnceHealthAnswers() async throws {
+        let reader = FakeHealthReader(), old = day("2026-12-08")
+        reader.add(.init(.steps, 5000, over: at("2026-12-08", "10:00")...at("2026-12-08", "11:00")))
+        reader.add(.init(.steps, 800, over: at("2026-12-28", "10:00")...at("2026-12-28", "11:00")))
+        let app = try await open(reader)
+        try await app.health.connectActivity(in: app)
+        try await wait { if case .ready = app.health.state { true } else { false } }
+        reader.failure = .deviceLocked
+        await app.health.show(DayRange(day: old))
+        #expect(app.health.state(on: old) == .problem(.locked))
+        reader.failure = nil
+        await app.health.becameActive(in: app)
+        try await wait { if case .ready = app.health.state(on: old) { true } else { false } }
+        #expect(app.health.snapshot?[old]?[.steps].value == 5000)
+    }
+
+    /// "No entries" is an answer. Before Health has given one, the weight screen may not say so.
+    @Test func weightsNobodyHasReadAreNotMissing() async throws {
+        let reader = FakeHealthReader(), month = WeightPeriod.month.rangeToRead(endingOn: day("2026-12-28"))
+        let app = try await open(reader)
+        #expect(app.health.unreadWeights(in: month) == nil, "Health is not asked for weights")
+        #expect(app.health.connection == tr("health.notConnected"))
+        try await app.health.setReadsWeight(true, in: app)
+        #expect(app.health.connection == tr("health.weightOnly"))
+        try await wait { app.health.snapshot?.lastRefresh != nil }
+        #expect(app.health.unreadWeights(in: month) == tr("health.reading"), "So far only a week was read")
+        reader.failure = .failed(code: 3)
+        await app.health.show(month)
+        #expect(app.health.unreadWeights(in: month) == tr("health.notRead"))
+        reader.failure = nil
+        await app.health.show(month)
+        #expect(app.health.unreadWeights(in: month) == nil)
+    }
+
     /// Health wakes the app for what was chosen and for nothing else, and every call gets an answer.
     @Test func healthWakesTheAppForWhatWasChosen() async throws {
         let reader = FakeHealthReader(), app = try await open(reader)
@@ -117,7 +152,7 @@ import TrackerDomain
     // MARK: Words
 
     /// 2,380 kcal of a watch that was off for some hours, and what was eaten that day.
-    private func words(off hours: Double, until: Date, readAt: Date, eaten: Rational, at time: Date, now: Date) -> EnergyWords {
+    private func words(off hours: Double, until: Date, readAt: Date, eaten: Rational?, at time: Date, now: Date) -> EnergyWords {
         let date = kyiv.localDate(of: until.addingTimeInterval(-1)), start = kyiv.startOfDay(date)
         let read = ActivityDay(date: date, totals: [
             HealthDayTotal(.restingEnergy, on: date, value: 1880, firstSample: start, lastSample: until,
@@ -159,9 +194,9 @@ import TrackerDomain
 
     /// Read at 19:35, but the last sample of the watch ended at 17:40.
     @Test func theTimeInTheTitleIsTheTimeOfTheData() {
-        func today(eatenAt time: String) -> EnergyWords {
+        func today(eatenAt time: String, _ eaten: Rational? = 1900) -> EnergyWords {
             words(
-                off: 0, until: at("2026-12-28", "17:40"), readAt: at("2026-12-28", "19:35"), eaten: 1900, at: at("2026-12-28", time),
+                off: 0, until: at("2026-12-28", "17:40"), readAt: at("2026-12-28", "19:35"), eaten: eaten, at: at("2026-12-28", time),
                 now: at("2026-12-28", "19:36")
             )
         }
@@ -170,6 +205,8 @@ import TrackerDomain
         #expect(lunch.balance == -480)
         #expect(dinner.balance == nil && dinner.balanceValue == tr("energy.unknown"))
         #expect(dinner.shortReason == tr("energy.short.ateSince", "17:40"))
+        // No later sample helps when the calories of the lunch are not known.
+        #expect(today(eatenAt: "13:00", nil).shortReason == tr("energy.short.unresolvedFood"))
     }
 
     // MARK: Weight

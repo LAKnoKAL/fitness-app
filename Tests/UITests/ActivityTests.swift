@@ -101,7 +101,7 @@ final class ActivityTests: XCTestCase {
         driver.expect("activity.balance", shows: "невідомо")
         driver.tap("activity.access")
         driver.tap("health.stop")
-        driver.app.buttons.matching(identifier: "Більше не читати").element(boundBy: 1).tap()
+        driver.app.buttons["Так, зупинити"].tap()
         XCTAssertTrue(driver["activity.connect"].waitForExistence(timeout: 8))
         XCTAssertFalse(driver["activity.burn"].exists)
         driver.tap("activity.connect")
@@ -119,7 +119,7 @@ final class ActivityTests: XCTestCase {
         capture("weight-old-found")
     }
 
-    /// The form offers the day that is open and asks for no hour. The list needs one only to tell two entries apart.
+    /// The form offers the day that is open and asks for no hour, so no screen shows one. The first entry of a day counts.
     func testWeightIsLoggedForADayWithoutAClock() {
         let driver = AppDriver().launch(store: "activity", demo: "week", extra: ["-uiTestScreen", "weightEarlierDay"])
         let clocks = driver.app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]:[0-5][0-9].*"))
@@ -127,7 +127,7 @@ final class ActivityTests: XCTestCase {
             driver.app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier == 'weight.entry.manual' AND label CONTAINS %@", weight)).firstMatch
         }
-        for (weight, isSecond) in [("82,9", false), ("83,2", true)] {
+        for weight in ["82,9", "83,2"] {
             driver.tap("weight.log")
             XCTAssertTrue(driver["weight.day"].waitForExistence(timeout: 8))
             XCTAssertTrue(chosenDay(in: driver).hasPrefix("19"), "The day that was open, not today: " + chosenDay(in: driver))
@@ -137,9 +137,10 @@ final class ActivityTests: XCTestCase {
             driver.tap("weight.save")
             scroll(driver, to: row(weight))
             XCTAssertTrue(row(weight).label.contains("19 грудня"), row(weight).label)
-            XCTAssertEqual(row(weight).label.contains("08:00"), isSecond, row(weight).label)
+            XCTAssertEqual(row(weight).label.contains("не входить у середнє"), weight == "83,2", row(weight).label)
         }
-        XCTAssertTrue(row("82,9").label.contains("08:00"), "Two entries of a day show their hours")
+        XCTAssertFalse(row("82,9").label.contains("не входить"), row("82,9").label)
+        XCTAssertEqual(clocks.count, 0, "Nobody stated an hour")
         capture("weight-two-a-day")
     }
 
@@ -178,7 +179,7 @@ final class ActivityTests: XCTestCase {
         XCTAssertFalse(driver["weight.outlookRange"].exists)
         outlook.tap()
         driver.expect("weight.outlookRange", shows: "Середнє через 4 тижні")
-        driver.expect("weight.outlookRange", shows: "80,5–82,5 кг")
+        driver.expect("weight.outlookRange", shows: "80,4–82,4 кг")
         capture("weight-outlook")
     }
 
@@ -195,6 +196,8 @@ final class ActivityTests: XCTestCase {
         let newest = driver["weight.entry.manual"]
         scroll(driver, to: newest)
         driver.expect("weight.entry.manual", shows: "82,6 кг")
+        // The offer to undo leaves after some seconds and would move the list under the finger.
+        XCTAssertTrue(driver["undo.button"].waitForNonExistence(timeout: 15))
         reveal(newest)
         driver.app.buttons["Видалити"].tap()
         driver.expect("weight.entry.manual", shows: "83,0 кг")

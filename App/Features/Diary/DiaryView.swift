@@ -183,9 +183,10 @@ private struct BodySection: View {
     var body: some View {
         let workouts = (app.health.activity?.workouts ?? []).filter { app.calendar.localDate(of: $0.start) == day }
             .sorted { $0.start < $1.start }
-        // The first weighing of a day is the one that counts, as in the trend.
-        let weight = (weights + app.health.weights.filter { app.calendar.localDate(of: $0.instant) == day })
-            .min { $0.instant < $1.instant }
+        // The one that counts in the trend.
+        let weighings = weights + app.health.weights.filter { app.calendar.localDate(of: $0.instant) == day }
+        let counted = WeightTrend(entries: weighings, calendar: app.calendar).days.first?.entryID
+        let weight = weighings.first { $0.id == counted }
         if !workouts.isEmpty || weight != nil {
             LabelSection(tr("diary.body")) {
                 ForEach(workouts) { workout in
@@ -197,7 +198,9 @@ private struct BodySection: View {
                 }
                 if let weight {
                     if !workouts.isEmpty { Rule() }
-                    row(tr("weight.title"), app.display.bodyWeight(weight.kilograms), app.display.time(weight.instant), opens: .weight, id: "diary.weighing")
+                    // Nobody is asked for the hour of a typed weight.
+                    let detail = weight.source == .health ? app.display.time(weight.instant) : tr("weight.source.\(weight.source.rawValue)")
+                    row(tr("weight.title"), app.display.bodyWeight(weight.kilograms), detail, opens: .weight, id: "diary.weighing")
                 }
             }
         }

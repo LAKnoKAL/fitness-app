@@ -42,14 +42,17 @@ struct WeightView: View {
     }
 
     private func entries(_ content: WeightContent) -> some View {
-        // The hour only tells two measurements of one day apart.
-        let repeated = Set(content.trend.days.filter { $0.measurements > 1 }.map(\.date))
+        let repeated = Set(content.trend.days.filter { $0.measurements > 1 }.map(\.date)), counted = Set(content.trend.days.map(\.entryID))
         return ListSection(tr("weight.entries"), note: tr(app.health.readsWeight ? "weight.entriesHintHealth" : "weight.entriesHint")) {
             ForEach(showsAllEntries ? content.items : Array(content.items.prefix(Self.newestEntries))) { item in
-                let day = app.calendar.localDate(of: item.entry.instant), source = tr("weight.source.\(item.entry.source.rawValue)")
+                let day = app.calendar.localDate(of: item.entry.instant)
+                // Only a scale knows the hour, and it only tells two measurements of one day apart.
+                let hour = item.entry.source == .health && repeated.contains(day) ? app.display.time(item.entry.instant) : nil
                 let row = LabelRow(
                     name: app.display.dayTitle(day, today: app.today), value: app.display.bodyWeight(item.entry.kilograms),
-                    detail: repeated.contains(day) ? app.display.time(item.entry.instant) + ", " + source : source,
+                    detail: [
+                        hour, tr("weight.source.\(item.entry.source.rawValue)"), counted.contains(item.id) ? nil : tr("weight.notCounted"),
+                    ].compactMap(\.self).joined(separator: ", "),
                     opens: item.stored != nil
                 )
                 Group {
@@ -102,26 +105,21 @@ private struct NoWeights: View {
     @Binding var period: WeightPeriod
 
     var body: some View {
+        let unread = app.health.unreadWeights(in: period.rangeToRead(endingOn: app.today))
         VStack(alignment: .leading, spacing: Space.l) {
-            if app.health.readsWeight, app.health.isReading {
+            if let unread, app.health.problem == nil {
                 HStack(spacing: Space.m) {
                     ProgressView()
-                    Text(tr("health.reading")).foregroundStyle(.inkSoft)
+                    Text(unread).foregroundStyle(.inkSoft)
                 }
             } else {
-                EmptyNote(title, hint: tr("weight.emptyHint")) {
+                EmptyNote(unread ?? tr(app.health.readsWeight ? "weight.periodEmpty" : "weight.empty"), hint: tr("weight.emptyHint")) {
                     Button(tr("weight.log")) { app.router.present(.weightEntry) }.secondaryActionStyle()
                 }
             }
             if app.health.readsWeight { PeriodButtons(period: $period) }
         }
         .padding(.vertical, Space.m)
-    }
-
-    /// Whether there are entries is known only once Health has answered.
-    private var title: String {
-        guard app.health.readsWeight else { return tr("weight.empty") }
-        return tr(app.health.problem == nil ? "weight.periodEmpty" : "health.notRead")
     }
 }
 
@@ -194,7 +192,7 @@ private struct WeightSummary: View {
             VStack(alignment: .leading, spacing: Space.m) {
                 PeriodButtons(period: $period)
                 if plot.entries.isEmpty {
-                    Text(tr("weight.periodEmpty")).foregroundStyle(.inkSoft)
+                    Text(app.health.unreadWeights(in: period.range(endingOn: app.today)) ?? tr("weight.periodEmpty")).foregroundStyle(.inkSoft)
                 } else {
                     WeightChart(plot: plot)
                 }
@@ -209,7 +207,9 @@ private struct WeightSummary: View {
 
     /// Days behind the number first, then the comparison with the week before.
     private func notes(_ window: WeightWindow) -> [String] {
-        guard window.mean != nil else { return [tr("weight.trendMissing", window.observedDays)] }
+        guard window.mean != nil else {
+            return [app.health.unreadWeights(in: window.range) ?? tr("weight.trendMissing", window.observedDays)]
+        }
         let days = tr("weight.observed", app.display.rangeTitle(window.range), window.observedDays)
         guard let change = content.trend.recentChange(endingOn: app.today) else { return [days, tr("weight.change.unknown")] }
         let text = change.direction == .steady
@@ -228,7 +228,7 @@ private struct HealthWeightSection: View {
     @State private var failure: String?
 
     private var foundNothing: Bool {
-        app.health.readsWeight && !app.health.isReading && app.health.snapshot?.lastRefresh != nil && app.health.weights.isEmpty
+        app.health.readsWeight && app.health.weights.isEmpty && app.health.unreadWeights(in: period.rangeToRead(endingOn: app.today)) == nil
     }
 
     var body: some View {

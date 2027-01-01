@@ -38,12 +38,14 @@ public struct ActivityDay: Sendable, Hashable, Codable, Identifiable {
     public let limits: Set<Limit>
     /// Metrics whose shared history starts after this day began, for people who share only recent data.
     public let historyLimited: Set<HealthMetric>
-    /// How far the burn reaches: to the end of the day, or to the last resting sample when the day was still running.
+    /// How far the burn reaches: to the end of the day, or to the last sample of energy when the day was still running.
     /// Samples arrive late, so that can be well before the read.
     let recordedUntil: Date
     /// Time up to `recordedUntil` without resting energy. All of it when there is none.
     let unrecorded: TimeInterval
     private let readings: [HealthMetric: MetricReading]
+    /// Recorded by a watch on the wrist. A phone counts steps as well.
+    private static let needsTheWatch: Set<HealthMetric> = [.restingEnergy, .activeEnergy, .exerciseMinutes]
 
     public var id: LocalDate { date }
 
@@ -59,7 +61,9 @@ public struct ActivityDay: Sendable, Hashable, Codable, Identifiable {
             uniquingKeysWith: { _, last in last }
         )
         let resting = merged[.restingEnergy], isOver = refreshedAt >= interval.upperBound
-        let end = isOver ? interval.upperBound : min(refreshedAt, resting?.lastSample ?? refreshedAt)
+        // The phone can record a run after the watch has gone quiet. Its calories belong to the hours until its end.
+        let lastSample = [resting, merged[.activeEnergy]].compactMap { $0?.lastSample }.max()
+        let end = isOver ? interval.upperBound : min(refreshedAt, lastSample ?? refreshedAt)
         let window = interval.lowerBound..<max(interval.lowerBound, end)
         let unrecorded = resting?.uncovered(in: window) ?? window.upperBound.timeIntervalSince(window.lowerBound)
 
@@ -79,8 +83,9 @@ public struct ActivityDay: Sendable, Hashable, Codable, Identifiable {
         self.unrecorded = unrecorded
         readings = merged.mapValues { total in
             // Movement counts once the day is over. Health cannot tell a quiet afternoon from a phone left at home,
-            // and waiting for proof would keep everybody without a watch from ever reaching a step goal.
-            let hasGaps = total.metric == .restingEnergy && limits.contains(.restingGaps)
+            // and waiting for proof would keep everybody without a watch from ever reaching a step goal. With a watch,
+            // long gaps in resting energy are the proof that it was off, and its other numbers lack those hours too.
+            let hasGaps = Self.needsTheWatch.contains(total.metric) && limits.contains(.restingGaps)
             return MetricReading(
                 value: total.value,
                 coverage: isOver && !hasGaps && !historyLimited.contains(total.metric) ? .usable : .partial,

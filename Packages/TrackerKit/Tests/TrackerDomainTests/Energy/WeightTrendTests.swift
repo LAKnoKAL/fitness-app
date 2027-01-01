@@ -96,6 +96,22 @@ import Testing
         #expect(WeightEntry.instant(on: day("2026-03-29"), now: evening, in: kyiv) == at("2026-03-29", "08:00"), "The clocks changed at three")
     }
 
+    /// The first weight of a day counts. One that is added later must not push it aside, typed or from a scale.
+    @Test func aWeightAddedToAnEarlierDayComesAfterTheOnesThatAreThere() {
+        let now = at("2026-12-21", "19:40"), friday = day("2026-12-18")
+        func add(_ kilograms: Rational, to others: [WeightEntry]) -> [WeightEntry] {
+            others + [WeightEntry(
+                kilograms: kilograms, instant: WeightEntry.instant(on: friday, now: now, in: kyiv, besides: others), zoneID: kyiv.zoneID
+            )]
+        }
+        let typed = add("84.1", to: add("82.9", to: [entry("83.5", "2026-12-17", "23:30")]))
+        #expect(typed.map(\.instant).dropFirst() == [at("2026-12-18", "08:00"), at("2026-12-18", "08:01")])
+        #expect(WeightTrend(entries: typed, calendar: kyiv)[friday] == "82.9")
+        #expect(WeightTrend(entries: add("84.1", to: [entry("83", "2026-12-18", "09:30")]), calendar: kyiv)[friday] == 83)
+        let midnight = add("84.1", to: [entry("83", "2026-12-18", "23:59")]).last
+        #expect(midnight.map { kyiv.localDate(of: $0.instant) } == friday, "It stays on its day")
+    }
+
     /// 84.3 was typed instead of 83.4.
     @Test func aCorrectionKeepsTheMomentUnlessTheDayChanges() {
         // Typed on a trip. The entry keeps that zone, the day is always one of the diary.
@@ -107,6 +123,30 @@ import Testing
         let moved = typed.corrected(to: "83.4", on: day("2026-12-19"), now: now, in: kyiv)
         #expect(moved.id == typed.id && moved.instant == at("2026-12-19", "08:00") && moved.zoneID == typed.zoneID)
         #expect(typed.corrected(to: "83.4", on: day("2026-12-28"), now: now, in: kyiv).instant == now)
+    }
+
+    // MARK: Pace
+
+    /// 0.1 kg a day for weeks. Which days were weighed must not change what that means.
+    private func losing(_ days: [Int]) -> WeightTrend {
+        WeightTrend(entries: days.map { entry(84 - Rational($0 - 14, 10), "2026-12-\($0)") }, calendar: kyiv)
+    }
+
+    @Test func thePaceIsMeasuredBetweenTheDaysThatWereWeighed() throws {
+        // The means are ten days apart, so one kilogram is 0.7 a week and no "more than 1%".
+        let wide = try #require(losing([14, 15, 16, 17, 24, 25, 26, 27]).recentChange(endingOn: day("2026-12-27")))
+        #expect(wide.kilograms == -1 && wide.weekly == Rational(-7, 10))
+        #expect(!wide.isNoticeable)
+        let daily = try #require(losing(Array(14...27)).recentChange(endingOn: day("2026-12-27")))
+        #expect(daily.kilograms == Rational(-7, 10) && daily.weekly == Rational(-7, 10))
+    }
+
+    @Test func theOutlookKeepsItsPaceWhicheverDaysWereWeighed() throws {
+        // At 0.1 kg a day the mean of 18 to 24 January is 80.2.
+        for days in [[17, 18, 19, 20, 21, 22, 23, 24], Array(14...27), [15, 16, 18, 19, 22, 24, 25, 27]] {
+            let outlook = try #require(losing(days).outlook(endingOn: day("2026-12-27")), "\(days)")
+            #expect((outlook.kilograms.lowerBound + outlook.kilograms.upperBound) / 2 == Rational(802, 10), "\(days)")
+        }
     }
 
     // MARK: Outlook

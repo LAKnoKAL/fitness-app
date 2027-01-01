@@ -50,6 +50,8 @@ struct EnergyWords {
     /// The one thing that matters most, for places with room for a few words.
     var shortReason: String? {
         let first = energy.issues.first
+        // Food without calories hides the balance of a running day, and no later sample brings it back.
+        if first == .dayRunning, energy.issues.contains(.unresolvedFood) { return tr("energy.short.unresolvedFood") }
         if first == .dayRunning, let ateSince { return tr("energy.short.ateSince", ateSince) }
         return first.map { tr("energy.short.\($0.rawValue)") }
     }

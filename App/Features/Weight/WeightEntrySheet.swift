@@ -56,7 +56,7 @@ struct WeightEntrySheet: View {
                 }
                 if let failure { Notice(.problem, failure) }
             }
-            .navigationTitle(tr(typed == nil ? "weight.new" : "weight.title"))
+            .navigationTitle(tr("weight.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { dismiss() } }
@@ -77,14 +77,15 @@ struct WeightEntrySheet: View {
 
     private func save() async {
         guard let kilograms else { return }
-        let now = app.clock.now, calendar = app.calendar, typed = typed
-        let entry = typed?.value.corrected(to: kilograms, on: day, now: now, in: calendar) ?? WeightEntry(
-            kilograms: kilograms, instant: WeightEntry.instant(on: day, now: now, in: calendar), zoneID: app.zoneID
-        )
-        guard entry != typed?.value else { return dismiss() }
-        let subject = app.display.bodyWeight(kilograms)
+        let now = app.clock.now, calendar = app.calendar, zoneID = app.zoneID, day = day, typed = typed
+        let imported = app.health.weights, subject = app.display.bodyWeight(kilograms)
         do {
-            try await app.update { _ in
+            try await app.update { store in
+                let others = try store.fetch(WeightEntry.self).map(\.value) + imported
+                let entry = typed?.value.corrected(to: kilograms, on: day, now: now, in: calendar, besides: others) ?? WeightEntry(
+                    kilograms: kilograms, instant: WeightEntry.instant(on: day, now: now, in: calendar, besides: others), zoneID: zoneID
+                )
+                guard entry != typed?.value else { return nil }
                 var transaction = DiaryTransaction(action: .logWeight, subject: subject)
                 if let typed { try transaction.update(entry, expecting: typed.revision) } else { try transaction.create(entry) }
                 return transaction

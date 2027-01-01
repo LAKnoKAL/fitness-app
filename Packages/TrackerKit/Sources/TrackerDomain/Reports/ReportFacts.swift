@@ -144,8 +144,9 @@ struct ReportFacts: Sendable {
 
     private func training(_ metric: ReportMetric, on date: LocalDate) -> Reading {
         let parts = training[date]?.parts ?? [], day = activity[date]
-        // A day without workouts is zero only when workouts are readable at all and this day was read.
-        guard !parts.isEmpty || (day != nil && !input.workouts.isEmpty) else { return (nil, .unavailable) }
+        // A day without workouts is zero only when workouts are readable at all, and on this day too.
+        let isReadable = day?.historyLimited.contains(.workouts) == false && !input.workouts.isEmpty
+        guard !parts.isEmpty || isReadable else { return (nil, .unavailable) }
         let isWhole = day.map {
             !$0.limits.contains(.readBeforeDayEnded) && !$0.historyLimited.contains(.workouts)
         } ?? false

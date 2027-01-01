@@ -203,13 +203,14 @@ struct MissingFactQuestion: View {
             Rectangle().fill(Theme.clay).frame(width: Space.xs).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.s) {
                 Text(question).fontWeight(.semibold)
-                HStack(spacing: Space.s) {
-                    DecimalField(title: question, value: $value, placeholder: "0")
-                        .textFieldStyle(FilledFieldStyle())
-                        .frame(maxWidth: 120)
-                        .accessibilityIdentifier("question.field")
-                    Text(unit).foregroundStyle(.inkSoft)
-                    Spacer(minLength: Space.s)
+                FlowLayout(spacing: Space.s) {
+                    HStack(spacing: Space.s) {
+                        DecimalField(title: question, value: $value, placeholder: "0")
+                            .textFieldStyle(FilledFieldStyle())
+                            .frame(width: 120)
+                            .accessibilityIdentifier("question.field")
+                        Text(unit).foregroundStyle(.inkSoft)
+                    }
                     Button(tr("common.apply")) { if let value { onAnswer(value) } }
                         .compactActionStyle()
                         .disabled(value?.isPositive != true)
@@ -222,7 +223,7 @@ struct MissingFactQuestion: View {
                 }
                 if let seen { Text(seen).font(.footnote).foregroundStyle(.inkSoft).accessibilityIdentifier("question.seen") }
                 if fact == .amount, let onShare {
-                    HStack(spacing: Space.s) {
+                    FlowLayout(spacing: Space.s) {
                         ForEach([Rational(1), Rational(1, 2), Rational(1, 3), Rational(1, 4)], id: \.self) { share in
                             Button(share == 1 ? tr(seen == nil ? "entry.wholePack" : "entry.whole") : app.display.fraction(share)) { onShare(share) }
                                 .buttonStyle(ChoiceButtonStyle(isChosen: false))

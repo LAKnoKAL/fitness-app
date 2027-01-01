@@ -104,6 +104,17 @@ public struct AssistantDraft: TemporaryRecord, Hashable {
         }
     }
 
+    /// What taps decided about a menu. Words are in `laterWords`. Nothing read from the pictures: dishes are named, not copied.
+    public struct OrderNotes: Sendable, Hashable, Codable {
+        public var declined: [DeclinedOption] = []
+        public var size: OrderSize?
+        public var hoursToNextMeal: Rational?
+        /// Grams.
+        public var proteinGoal: Rational?
+
+        public init() {}
+    }
+
     /// A diary record this draft wants to change, as it was when the person started.
     public struct BaseRevision: Sendable, Hashable, Codable {
         public let key: RecordKey
@@ -139,6 +150,7 @@ public struct AssistantDraft: TemporaryRecord, Hashable {
     /// Who made the current proposals. `nil` when the person did.
     public private(set) var provenance: AnalysisProvenance?
     public private(set) var comparison: Comparison?
+    public private(set) var order: OrderNotes?
     private var attempt: Attempt?
     private var editCount: Int
     private var hasEditedProposals: Bool
@@ -208,6 +220,12 @@ public struct AssistantDraft: TemporaryRecord, Hashable {
         guard isOpen else { throw AssistantDraftError.closed }
         recognized.removeAll { $0.id == image.id }
         recognized.append(image)
+    }
+
+    /// Decisions about a menu are no edit: an answer that is on its way still fills the draft.
+    public mutating func remember(_ notes: OrderNotes) throws {
+        guard isOpen else { throw AssistantDraftError.closed }
+        order = notes
     }
 
     /// The person looked at the newer record and wants to change that one instead.
@@ -376,7 +394,7 @@ extension AssistantDraft.Status: Codable {
 
 extension AssistantDraft {
     private enum CodingKeys: String, CodingKey {
-        case id, origin, createdAt, expiresAt, status, content, recognized, baseRevisions, provenance, comparison
+        case id, origin, createdAt, expiresAt, status, content, recognized, baseRevisions, provenance, comparison, order
         case attempt, editCount, hasEditedProposals
     }
 
@@ -392,6 +410,7 @@ extension AssistantDraft {
         baseRevisions = try container.decodeIfPresent([BaseRevision].self, forKey: .baseRevisions) ?? []
         provenance = try container.decodeIfPresent(AnalysisProvenance.self, forKey: .provenance)
         comparison = try container.decodeIfPresent(Comparison.self, forKey: .comparison)
+        order = try container.decodeIfPresent(OrderNotes.self, forKey: .order)
         attempt = try container.decodeIfPresent(Attempt.self, forKey: .attempt)
         editCount = try container.decodeIfPresent(Int.self, forKey: .editCount) ?? 0
         // Without the flag it is safer to assume the proposals were edited than to let an answer replace them.

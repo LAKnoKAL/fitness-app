@@ -252,6 +252,19 @@ import Testing
         #expect(try bench.exported(.week, [.health], preferences: preferences, health: health).report.modeled.total == 7350)
     }
 
+    /// Only a scale says when somebody stood on it.
+    @Test func aTypedWeightHasNoHour() throws {
+        let bench = Workbench(now: at("2026-12-23", "09:00"))
+        try bench.save(Sample.weight(82, "2026-12-21"), Sample.weight("81.5", "2026-12-22", source: .health))
+        let table = try bench.exported(.week, [.weight]).content.tables.first { $0.id == "weight" }?.table.text(.comma)
+        #expect(table == """
+            date,time,weight_kg,weight_source
+            2026-12-21,,82,manual
+            2026-12-22,08:00,81.5,health
+
+            """.replacingOccurrences(of: "\n", with: "\r\n"))
+    }
+
     /// The profile has kept the goal from the first start, and the goal has changed since.
     @Test func theGoalWeightIsTheOneInForce() throws {
         let bench = Workbench(now: at("2026-12-21", "20:00"))

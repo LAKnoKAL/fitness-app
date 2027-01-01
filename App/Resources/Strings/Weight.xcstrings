@@ -262,13 +262,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тільки читання, і все лишається на цьому iPhone. Витрати енергії під’єднуються окремо."
+            "value" : "Тільки читання, і все лишається на цьому iPhone. Читати щоденник може й тоді, коли закритий. Вимкнути це можна тут: Параметри → Загальні → Фонове оновлювання. Витрати енергії під’єднуються окремо."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read only, and everything stays on this iPhone. Energy is connected separately."
+            "value" : "Read only, and everything stays on this iPhone. The diary may also read while it is closed. You can turn that off in Settings → General → Background App Refresh. Energy is connected separately."
           }
         }
       }
@@ -426,19 +426,19 @@
         }
       }
     },
-    "weight.new" : {
+    "weight.notCounted" : {
       "extractionState" : "manual",
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нова вага"
+            "value" : "не входить у середнє"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New weight"
+            "value" : "not in the average"
           }
         }
       }

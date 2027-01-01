@@ -70,6 +70,8 @@ struct WeightChart: View {
     let plot: WeightPlot
     @State private var touched: Int?
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 220
+    /// Half of the first date stands before its day.
+    @ScaledMetric(relativeTo: .footnote) private var startPadding = Space.l
 
     private var unit: MassDisplayUnit { app.preferences.massUnit }
     private var touchedEntry: WeightPlot.Point? {
@@ -114,7 +116,7 @@ struct WeightChart: View {
                     .accessibilityHidden(true)
             }
         }
-        .chartXScale(domain: plot.range.start.dayNumber...plot.range.last.dayNumber, range: .plotDimension(startPadding: Space.m, endPadding: Space.s))
+        .chartXScale(domain: plot.range.start.dayNumber...plot.range.last.dayNumber, range: .plotDimension(startPadding: startPadding, endPadding: Space.s))
         .chartYScale(domain: plot.scale)
         .chartXAxis {
             AxisMarks(preset: .aligned, values: plot.dayTicks.map(\.dayNumber)) { value in

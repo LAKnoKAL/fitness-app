@@ -528,6 +528,23 @@
         }
       }
     },
+    "health.stopConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так, зупинити"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, stop"
+          }
+        }
+      }
+    },
     "health.stopEffect" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -541,6 +558,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The imported numbers disappear from the diary. Nothing changes in Apple Health."
+          }
+        }
+      }
+    },
+    "health.stopEnergyEffect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ці числа зникнуть зі щоденника, а в Apple Health нічого не зміниться. Вагу щоденник читатиме й далі. Вимкнути це можна на екрані «Вага»."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These numbers disappear from the diary, and nothing changes in Apple Health. Your weight is still read. You can turn that off in the Weight screen."
+          }
+        }
+      }
+    },
+    "health.stopEnergyQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Більше не читати енергію й рух?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop reading energy and movement?"
           }
         }
       }
@@ -609,6 +660,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The diary works without it. You can estimate the burn in Settings → Profile."
+          }
+        }
+      }
+    },
+    "health.weightIsReadDetail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз щоденник її читає. Вимкнути це можна на екрані «Вага»."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The diary reads it now. You can turn that off in the Weight screen."
+          }
+        }
+      }
+    },
+    "health.weightOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "лише вага"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "weight only"
           }
         }
       }

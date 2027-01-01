@@ -2,16 +2,27 @@ import Foundation
 
 extension WeightEntry {
     /// Moment for a weight that names the day and no hour. Today that is now. An earlier day gets eight o'clock, because
-    /// people weigh themselves in the morning.
-    public static func instant(on day: LocalDate, now: Date, in calendar: ReportingCalendar) -> Date {
-        calendar.localDate(of: now) == day ? now : calendar.instant(on: day, at: LocalTime(hour: 8, minute: 0)!)
+    /// people weigh themselves in the morning, or a minute after the last of `others` on that day. The first weight of a
+    /// day counts, and one that is added later must not push it aside.
+    public static func instant(
+        on day: LocalDate, now: Date, in calendar: ReportingCalendar, besides others: [WeightEntry] = []
+    ) -> Date {
+        let interval = calendar.interval(of: day)
+        guard !interval.contains(now) else { return now }
+        let morning = calendar.instant(on: day, at: LocalTime(hour: 8, minute: 0)!)
+        let next = others.map(\.instant).filter(interval.contains).max()?.addingTimeInterval(60) ?? morning
+        return min(max(morning, next), interval.upperBound.addingTimeInterval(-1))
     }
 
     /// The same entry with the right number, and with a new moment only when it moves to another day.
-    public func corrected(to kilograms: Rational, on day: LocalDate, now: Date, in calendar: ReportingCalendar) -> WeightEntry {
+    public func corrected(
+        to kilograms: Rational, on day: LocalDate, now: Date, in calendar: ReportingCalendar, besides others: [WeightEntry] = []
+    ) -> WeightEntry {
         var entry = self
         entry.kilograms = kilograms
-        if calendar.localDate(of: instant) != day { entry.instant = Self.instant(on: day, now: now, in: calendar) }
+        if calendar.localDate(of: instant) != day {
+            entry.instant = Self.instant(on: day, now: now, in: calendar, besides: others)
+        }
         return entry
     }
 }
@@ -37,6 +48,8 @@ public struct WeightWindow: Sendable, Hashable {
     public let observedDays: Int
     /// `nil` with fewer than four observed days. Show the count either way.
     public let mean: Rational?
+    /// Middle of the days behind the mean, as a day number. Four weighings can all lie at one end of the week.
+    let middle: Rational?
 }
 
 /// Two windows that share no day, both with enough measurements.
@@ -53,6 +66,8 @@ public struct WeightChange: Sendable, Hashable {
     public let later: WeightWindow
     /// Later mean minus earlier mean.
     public let kilograms: Rational
+    /// The same as a pace per seven days, by the distance between the days that were weighed.
+    let weekly: Rational
     /// Faster than about one percent of body weight a week.
     public let isNoticeable: Bool
 
@@ -62,14 +77,13 @@ public struct WeightChange: Sendable, Hashable {
     }
 
     init?(from earlier: WeightWindow, to later: WeightWindow) {
-        guard earlier.range.end <= later.range.start, let before = earlier.mean, let after = later.mean else {
-            return nil
-        }
+        guard earlier.range.end <= later.range.start, let before = earlier.mean, let after = later.mean,
+              let start = earlier.middle, let end = later.middle else { return nil }
         self.earlier = earlier
         self.later = later
         kilograms = after - before
-        let weeks = Rational(earlier.range.start.days(until: later.range.start), 7)
-        isNoticeable = kilograms.magnitude > before * Self.noticeablePerWeek * weeks
+        weekly = kilograms * 7 / (end - start)
+        isNoticeable = weekly.magnitude > before * Self.noticeablePerWeek
     }
 }
 
@@ -89,9 +103,12 @@ public struct WeightOutlook: Sendable, Hashable {
     init?(_ change: WeightChange, noise: Rational) {
         let noise = max(noise, Self.smallestNoise)
         // More than about one percent a week is mostly water, salt or another scale.
-        guard let mean = change.later.mean, change.kilograms.magnitude > noise, !change.isNoticeable else { return nil }
-        let weeks = Rational(Self.weeks)
-        kilograms = (mean + (change.kilograms - noise) * weeks)...(mean + (change.kilograms + noise) * weeks)
+        guard let mean = change.later.mean, let middle = change.later.middle, change.kilograms.magnitude > noise,
+              !change.isNoticeable else { return nil }
+        // From the middle of the weighed days to the middle of the week that ends in four weeks.
+        let ahead = Rational(Self.weeks) + (Rational(change.later.range.start.dayNumber) + 3 - middle) / 7
+        let changeAhead = change.weekly * ahead, noiseAhead = noise * (change.weekly / change.kilograms) * ahead
+        kilograms = (mean + changeAhead - noiseAhead)...(mean + changeAhead + noiseAhead)
     }
 }
 
@@ -122,10 +139,13 @@ public struct WeightTrend: Sendable, Hashable {
     /// The seven calendar days that end on `day`.
     public func window(endingOn day: LocalDate) -> WeightWindow {
         let range = DayRange(start: day.adding(days: 1 - Self.windowDays), end: day.adding(days: 1))
-        let values = range.days.compactMap { byDate[$0] }
+        let weighed = range.days.filter { byDate[$0] != nil }, count = Rational(weighed.count)
+        guard weighed.count >= Self.minimumObservedDays else {
+            return WeightWindow(range: range, observedDays: weighed.count, mean: nil, middle: nil)
+        }
         return WeightWindow(
-            range: range, observedDays: values.count,
-            mean: values.count < Self.minimumObservedDays ? nil : values.sum() / Rational(values.count)
+            range: range, observedDays: weighed.count, mean: weighed.compactMap { byDate[$0] }.sum() / count,
+            middle: weighed.map { Rational($0.dayNumber) }.sum() / count
         )
     }
 

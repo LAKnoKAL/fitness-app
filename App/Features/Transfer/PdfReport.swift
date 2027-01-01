@@ -191,8 +191,8 @@ struct PdfReport {
         return PdfSection(
             tr("transfer.table.weight"), columns: header(tr("chart.day"), [tr("weight.title") + ", " + format.unit(for: nil)]),
             rows: zip(details.weights, days).map { entry, day in
-                // The hour only tells two measurements of one day apart.
-                let time = days.count { $0 == day } > 1 ? ", " + display.time(entry.instant) : ""
+                // Only a scale knows the hour, and it only tells two measurements of one day apart.
+                let time = entry.source == .health && days.count { $0 == day } > 1 ? ", " + display.time(entry.instant) : ""
                 return AnyView(PdfRow(
                     name: display.dayText(day, weekday: true).capitalizedFirst + time, cells: [format.number(entry.kilograms)]
                 ))

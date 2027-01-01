@@ -14,10 +14,7 @@ struct PermissionRows: View {
         Section {
             if app.health.isAvailable {
                 Button { isShowingHealth = true } label: {
-                    LabelRow(
-                        name: tr("health.title"), value: tr(app.health.readsActivity ? "health.connected" : "health.notConnected"),
-                        opens: true
-                    )
+                    LabelRow(name: tr("health.title"), value: app.health.connection, opens: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("permissions.health")

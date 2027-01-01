@@ -55,6 +55,8 @@ final class HealthModel: DiaryService {
     @ObservationIgnored private var feed: Task<Void, Never>?
     /// The feed broke. It starts again after a pause, or at once when the app comes to the front.
     @ObservationIgnored private var isFeedBroken = false
+    /// Days on screen that could not be read. They are read as soon as anything else could be.
+    @ObservationIgnored private var missed: Set<DayRange> = []
     /// Answers Health whenever it wakes the app.
     @ObservationIgnored private var listening: Task<Void, Never>?
 
@@ -78,6 +80,15 @@ final class HealthModel: DiaryService {
         if let problem { return .problem(problem) }
         // What was read for an earlier choice says nothing about this one.
         return snapshot?.lastRefresh == nil || snapshot?.basis != basis ? .reading : .nothingReadable
+    }
+
+    /// What is connected, in a word or two.
+    var connection: String { tr(readsActivity ? "health.connected" : readsWeight ? "health.weightOnly" : "health.notConnected") }
+
+    /// Says so while weights of these days may exist that nobody has read. Nothing else can be said about them then.
+    func unreadWeights(in days: DayRange) -> String? {
+        guard readsWeight, snapshot?.basis != basis || days.days.contains(where: { snapshot?[$0] == nil }) else { return nil }
+        return tr(problem == nil ? "health.reading" : "health.notRead")
     }
 
     /// The same for one day. Numbers of other days do not mean that this one has been read.
@@ -192,6 +203,8 @@ final class HealthModel: DiaryService {
         let basis = HealthSnapshot.Basis(zoneID: app.calendar.zoneID, metrics: metrics)
         self.sync = sync
         self.basis = basis
+        // The screens ask again for a new zone or choice.
+        missed = []
         await sync.use(basis)
         follow(sync, startingWith: .launch)
     }
@@ -227,20 +240,30 @@ final class HealthModel: DiaryService {
         basis = nil
         snapshot = nil
         problem = nil
+        missed = []
     }
 
     private func read(_ trigger: HealthSyncTrigger) async {
         guard let sync, basis != nil else { return }
         runningReads += 1
         defer { runningReads -= 1 }
-        await show(from: sync) { try await sync.sync(trigger) }
+        if await !show(from: sync, { try await sync.sync(trigger) }), sync === self.sync {
+            switch trigger {
+            case .show(let range), .refresh(let range): missed.insert(range)
+            case .launch, .foreground, .change: break
+            }
+        }
     }
 
-    private func show(from sync: HealthSync, _ read: () async throws -> HealthSnapshot) async {
+    /// False when reading failed.
+    @discardableResult
+    private func show(from sync: HealthSync, _ read: () async throws -> HealthSnapshot) async -> Bool {
         do {
             accept(.success(try await read()), from: sync)
+            return true
         } catch {
             accept(.failure(error), from: sync)
+            return false
         }
     }
 
@@ -283,6 +306,9 @@ final class HealthModel: DiaryService {
             guard read.basis == basis else { return }
             snapshot = read
             problem = nil
+            let missed = missed
+            self.missed = []
+            for range in missed { Task { await show(range) } }
         case .failure(HealthReadError.accessNotRequested):
             // The phone does not remember the request, for example after a restore. It has to be made again.
             forget()

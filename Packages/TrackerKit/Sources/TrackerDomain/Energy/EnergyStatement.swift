@@ -36,12 +36,12 @@ public struct DayEnergy: Sendable, Hashable, Identifiable {
     public let burnSoFar: Rational?
     /// Intake minus burn up to `recordedUntil`, while the day runs without gaps. Always show it as partial.
     public let balanceSoFar: Rational?
-    /// How far the burn reaches: to the end of the day, or to the last resting sample while the day runs. Samples arrive
+    /// How far the burn reaches: to the end of the day, or to the last sample of energy while the day runs. Samples arrive
     /// late, so that can be well before `refreshedAt`.
     public let recordedUntil: Date?
     /// Hours that `burn` or `burnSoFar` lacks, see `ActivityDay.gap`. The real balance is lower then.
     public let gap: TimeInterval?
-    /// Something was eaten after `recordedUntil`, so eaten and burned so far do not cover the same hours.
+    /// Something was eaten or logged after `recordedUntil`, so eaten and burned so far may not cover the same hours.
     public let ateSince: Bool
     /// Empty exactly when the day has a balance. In the order of `EnergyIssue`.
     public let issues: [EnergyIssue]
@@ -91,7 +91,7 @@ public struct DayEnergy: Sendable, Hashable, Identifiable {
 
         let recordedUntil = activity?.recordedUntil
         // When a supplement was taken is not known here, and its few calories decide nothing.
-        let ateSince = !isOver && day.consumed.contains { meal in recordedUntil.map { meal.instant > $0 } ?? false }
+        let ateSince = !isOver && day.consumed.contains { meal in recordedUntil.map { meal.latestInstant > $0 } ?? false }
         self.recordedUntil = recordedUntil
         self.ateSince = ateSince
         guard let activePart = active.value, let restingPart = resting.value else {
@@ -103,9 +103,16 @@ public struct DayEnergy: Sendable, Hashable, Identifiable {
         gap = activity?.gap
         burnSoFar = burn == nil ? restingPart + activePart : nil
         let coversTheSameHours = !isOver && !isHistoryLimited && limits == [.readBeforeDayEnded] && !ateSince
-        balanceSoFar = coversTheSameHours && !hasUnresolvedFood
+        // A capsule with a few calories on its label is no record of what was eaten.
+        balanceSoFar = coversTheSameHours && !hasUnresolvedFood && day.energy != nil
             ? EnergyMath.balance(intake: intake, burn: burnSoFar) : nil
     }
+}
+
+extension MealEntry {
+    /// A meal names no hour and is stored at a usual one. Then nobody knows more than that it was eaten before it was
+    /// logged.
+    fileprivate var latestInstant: Date { timePrecision == .exact ? instant : max(instant, confirmedAt ?? instant) }
 }
 
 /// Energy for a run of days. Every figure carries its own day count, because they rarely cover the same days.

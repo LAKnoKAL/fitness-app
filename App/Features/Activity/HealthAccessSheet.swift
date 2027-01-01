@@ -25,10 +25,13 @@ struct HealthAccessSheet: View {
         }
         .labelStyles()
         .onAppear { isConnected = app.health.readsActivity }
-        .confirmationDialog(tr("health.stopQuestion"), isPresented: $isStopping, titleVisibility: .visible) {
-            Button(tr("health.stop"), role: .destructive) { change { try await app.health.disconnectActivity(in: app) } }
+        .confirmationDialog(
+            tr(app.health.readsWeight ? "health.stopEnergyQuestion" : "health.stopQuestion"), isPresented: $isStopping,
+            titleVisibility: .visible
+        ) {
+            Button(tr("health.stopConfirm"), role: .destructive) { change { try await app.health.disconnectActivity(in: app) } }
         } message: {
-            Text(tr("health.stopEffect"))
+            Text(tr(app.health.readsWeight ? "health.stopEnergyEffect" : "health.stopEffect"))
         }
     }
 
@@ -68,7 +71,9 @@ struct HealthAccessSheet: View {
                 Rule()
                 fact(tr("health.onPhone"), tr("health.onPhoneDetail"))
                 Rule()
-                fact(tr("health.weightSeparate"), tr("health.weightSeparateDetail"))
+                fact(
+                    tr("health.weightSeparate"), tr(app.health.readsWeight ? "health.weightIsReadDetail" : "health.weightSeparateDetail")
+                )
             }
             if isConnected { stop } else { FootNote(tr("health.nextStep")) }
         }

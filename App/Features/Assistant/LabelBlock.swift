@@ -36,7 +36,7 @@ struct LabelBlock: View {
                 }
             } else {
                 EmptyNote(tr("label.noTable"), hint: tr("label.noTableHint")) {
-                    HStack(spacing: Space.s) {
+                    FlowLayout(spacing: Space.s) {
                         Button(tr("label.byHand")) { readAgain(.log) }.accessibilityIdentifier("label.byHand")
                         Button(tr("assistant.isMenu")) { readAgain(.menu) }.accessibilityIdentifier("label.isMenu")
                     }
@@ -78,7 +78,7 @@ struct LabelBlock: View {
     private var grouping: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text(tr(review.isOneProduct ? "label.askSame" : "label.askSeveral")).fontWeight(.semibold)
-            HStack(spacing: Space.s) {
+            FlowLayout(spacing: Space.s) {
                 Button(tr("label.onePack")) { regroup(asOne: true) }
                     .buttonStyle(ChoiceButtonStyle(isChosen: review.isOneProduct && review.products[0].isGroupingConfirmed))
                     .accessibilityIdentifier("label.onePack")
@@ -246,7 +246,7 @@ private struct QuestionRow: View {
                 switch question {
                 case .basis:
                     Text(tr("label.askBasis")).fontWeight(.semibold)
-                    HStack(spacing: Space.s) {
+                    FlowLayout(spacing: Space.s) {
                         ForEach([Measure.per100g, .per100ml, Measure(1, .serving)], id: \.self) { basis in
                             Button(app.display.measure(basis.amount, basis.unit)) {
                                 product.setBasis(basis)
@@ -261,7 +261,7 @@ private struct QuestionRow: View {
                     entry(unit: field.unit, field: field.field)
                 case .conflict(let conflict):
                     Text(tr("label.conflict", title(of: conflict.field))).fontWeight(.semibold)
-                    HStack(spacing: Space.s) {
+                    FlowLayout(spacing: Space.s) {
                         ForEach(Array(conflict.claims.enumerated()), id: \.offset) { _, claim in
                             if let value = claim.value {
                                 Button(app.display.number(value, places: 1, trimmingZeros: true)) { answer(value, claim.unit) }
@@ -279,13 +279,14 @@ private struct QuestionRow: View {
     }
 
     private func entry(unit: NutrientUnit?, field: LabelField) -> some View {
-        HStack(spacing: Space.s) {
-            DecimalField(title: title(of: field), value: $value, placeholder: "0")
-                .textFieldStyle(FilledFieldStyle())
-                .frame(maxWidth: 110)
-                .accessibilityIdentifier("label.answer")
-            Text(unitText(unit, field)).foregroundStyle(.inkSoft)
-            Spacer(minLength: Space.s)
+        FlowLayout(spacing: Space.s) {
+            HStack(spacing: Space.s) {
+                DecimalField(title: title(of: field), value: $value, placeholder: "0")
+                    .textFieldStyle(FilledFieldStyle())
+                    .frame(width: 120)
+                    .accessibilityIdentifier("label.answer")
+                Text(unitText(unit, field)).foregroundStyle(.inkSoft)
+            }
             Button(tr("common.apply")) { answer(value, unit) }
                 .compactActionStyle()
                 .disabled(value == nil || value?.isNegative == true)
