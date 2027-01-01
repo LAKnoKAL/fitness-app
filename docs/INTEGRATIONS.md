@@ -9,8 +9,8 @@ The app asks for nothing at launch. Each permission is requested when you use th
 | Camera | You take a photo or scan a barcode | Choose photos, paste, or type |
 | Photos | Never. The system picker hands over only the photos you pick | |
 | Apple Health, read only | You tap "Connect" under calories burned | Food budget and diary work. Calories burned stay unknown, or you choose an estimate |
-| Notifications | You add the first reminder | The list of due pills in the app keeps working |
-| Apple Health medications (iOS 26 and later) | You choose to import them, per medication | Your own schedule in the app |
+| Notifications | You save a schedule with reminders, want reminders for an imported diary, or tap "Allow notifications" | The list of due pills in the app keeps working |
+| Apple Health medications (iOS 26 and later) | You tap "Choose medications", once for each. What you allowed is read again when you open that screen | Your own schedule in the app |
 
 Apple Health does not tell an app whether reading was refused. The app therefore says "no readable data" and never claims that access was denied. It writes nothing to Apple Health.
 

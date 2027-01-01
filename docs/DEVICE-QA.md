@@ -32,6 +32,9 @@ The simulator cannot show whether these work. Use invented entries first. Write 
 - [ ] Spend a day without the watch. The app shows what the iPhone counted and does not call the day complete.
 - [ ] Wear the watch away from the phone for a few hours. When it syncs, the hours that were missing fill up.
 - [ ] Type a weight into the Health app. It appears under Weight, once.
+- [ ] Put the watch on its charger for an hour. If that day then says "Без даних близько 1 год", the watch records no resting energy while it charges.
+- [ ] Eat after the last sample and log it. Today shows no balance until newer data arrives.
+- [ ] Turn on only the weight. Settings says "лише вага".
 
 ## 4. Pills and reminders (two days)
 
@@ -42,7 +45,15 @@ The simulator cannot show whether these work. Use invented entries first. Write 
 - [ ] Repeat with airplane mode on, after closing the app, after a restart of the phone, and in a Focus.
 - [ ] Turn notifications off in Settings. The app says so and the due list still works.
 - [ ] Add five products with all three parts of the day. The reminder settings say until when alerts are set. Open the app the day after: the date has moved on.
-- [ ] iOS 26 or later: import one medication from Apple Health. Only the one you chose is read, and the app asks whether both apps should remind you.
+- [ ] iOS 26 or later: import one medication from Apple Health. Only the one you chose is read, and the schedule form says that both apps may remind you. Log a dose in Health, then open "Ліки з Apple Health" on the Pills tab: the dose is offered without choosing the medication again.
+- [ ] Shortly after midnight, with the phone locked, put an evening alert off. A new alert comes. Do the same with yesterday's alert: a quiet notice without a product name says that no reminder was set, and a tap opens the dose.
+- [ ] Show names in alerts, leave one in the notification list and switch names off. The alert disappears.
+- [ ] Switch quick recording on and answer yesterday's alert. Nothing is recorded, the dose opens.
+- [ ] Restart the phone, unlock it once, lock it. Answer a reminder with quick recording on. The dose is there when the app is opened.
+- [ ] Swipe the app away and press "Remind me" on an alert. The new alert still comes.
+- [ ] Leave an evening dose without an answer and open it the next morning. The form starts with yesterday evening and has no clock to set.
+- [ ] In the form of a new supplement tap "Сфотографувати склад" and photograph a real bottle, then choose two photos of it. Compare every line and the serving with the label.
+- [ ] Photograph the same bottle with the camera on Today. The app leads to "Ліки" and offers no food.
 - [ ] Change the phone's time zone by hand. The app shows the new reminder times and asks before it changes them.
 
 ## 5. Goals, reports and export (10 minutes)
@@ -51,7 +62,9 @@ The simulator cannot show whether these work. Use invented entries first. Write 
 - [ ] Day, week and month show the same numbers for the same days.
 - [ ] Export a PDF and a CSV. Pills and weight are in them only if you switched them on.
 - [ ] Export the diary, erase everything, import the file, import it once more. Nothing appears twice.
+- [ ] Import the diary on a second iPhone and switch on "Нагадувати на цьому iPhone". iOS asks for permission once, and the next dose rings.
 - [ ] Set a reminder, then erase everything before it is due. No alert arrives, and a connected server has to be paired again.
+- [ ] Fill the phone, then erase the diary. It is empty afterwards and no old reminder comes.
 
 ## 6. Looks (10 minutes)
 
