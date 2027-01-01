@@ -53,7 +53,7 @@ struct WeightView: View {
                     detail: [
                         hour, tr("weight.source.\(item.entry.source.rawValue)"), counted.contains(item.id) ? nil : tr("weight.notCounted"),
                     ].compactMap(\.self).joined(separator: ", "),
-                    opens: item.stored != nil
+                    opens: item.stored != nil, keepsArrowSpace: content.items.contains { $0.stored != nil }
                 )
                 Group {
                     if let stored = item.stored { Button { corrected = stored } label: { row }.buttonStyle(.plain) } else { row }
@@ -210,7 +210,7 @@ private struct WeightSummary: View {
         guard window.mean != nil else {
             return [app.health.unreadWeights(in: window.range) ?? tr("weight.trendMissing", window.observedDays)]
         }
-        let days = tr("weight.observed", app.display.rangeTitle(window.range), window.observedDays)
+        let days = tr("weight.observed", app.display.period(window.range), window.observedDays)
         guard let change = content.trend.recentChange(endingOn: app.today) else { return [days, tr("weight.change.unknown")] }
         let text = change.direction == .steady
             ? tr("weight.change.steady")
@@ -242,7 +242,7 @@ private struct HealthWeightSection: View {
             } header: {
                 ListTitle(tr("health.title"))
             } footer: {
-                FootNote(tr("weight.healthHint"))
+                ListNote(tr("weight.healthHint"))
             }
         }
     }

@@ -12,7 +12,7 @@ struct CloudSettings: View {
 
     var body: some View {
         LabelList {
-            Section { FootNote(tr("cloud.intro")) }
+            Section { FootNote(tr("cloud.intro")).padding(.vertical, Space.s).listRowSeparator(.hidden) }
             providers
             server
             if app.cloud.capabilities != nil || !agreed.isEmpty { consents }
@@ -20,7 +20,7 @@ struct CloudSettings: View {
                 Section {
                     LabelRow(
                         name: tr("cloud.spent"), value: CloudText.spent(spent, display: app.display),
-                        target: "/ " + CloudText.dollars(limit, display: app.display)
+                        detail: tr("outbound.limit", CloudText.dollars(limit, display: app.display))
                     )
                 }
             }
@@ -75,22 +75,36 @@ struct CloudSettings: View {
     }
 
     private var server: some View {
-        ListSection(tr("cloud.server"), note: tr("cloud.serverHint")) {
-            TextField(tr("cloud.address"), text: $address, prompt: Text(verbatim: "https://food.example.com").foregroundStyle(.inkSoft))
+        ListSection(tr("cloud.server"), note: (isPaired ? tr("cloud.codeKept") + " " : "") + tr("cloud.serverHint")) {
+            FieldRow(tr("cloud.address")) {
+                TextField(
+                    tr("cloud.address"), text: $address, prompt: Text(verbatim: "https://food.example.com").foregroundStyle(.inkSoft), axis: .vertical
+                )
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("cloud.address")
-            SecureField(tr("cloud.code"), text: $code, prompt: Text(tr(app.cloud.address == nil ? "cloud.code" : "cloud.codeSaved")).foregroundStyle(.inkSoft))
+                .filledWords()
+                // It has several lines so that a long address is never cut, and Return would add one more.
+                .onChange(of: address) { _, new in if new.contains(where: \.isNewline) { address = new.filter { !$0.isNewline } } }
+            }
+            FieldRow(tr("cloud.code")) {
+                SecureField(
+                    tr("cloud.code"), text: $code, prompt: Text(isPaired ? tr("cloud.codeSaved") : Display.unknown).foregroundStyle(.inkSoft)
+                )
                 .textContentType(.oneTimeCode)
                 .accessibilityIdentifier("cloud.code")
-            Button(tr(isConnecting ? "cloud.checking" : "cloud.connect")) { Task { await connect() } }
+                .filledWords()
+            }
+            Button(tr(isConnecting ? "cloud.checking" : isPaired ? "cloud.recheck" : "cloud.connect")) { Task { await connect() } }
                 .rowActionStyle()
-                .disabled(address.isEmpty || isConnecting || (code.isEmpty && app.cloud.address == nil))
+                .disabled(address.isEmpty || isConnecting || (code.isEmpty && !isPaired))
                 .accessibilityIdentifier("cloud.connect")
             if let problem { Notice(.problem, problem) }
         }
     }
+
+    private var isPaired: Bool { app.cloud.address != nil }
 
     /// What was agreed to earlier. A server that does not answer is no reason to hide the way to take it back.
     private var agreed: [CloudDisclosure] { CloudService.allCases.compactMap { app.cloud.consents.current($0)?.disclosure } }

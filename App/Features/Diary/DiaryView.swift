@@ -116,6 +116,7 @@ private struct DayCell: View {
                     .foregroundStyle(isSelected ? Theme.paper : isToday ? Theme.accent : day.date > app.today ? Theme.inkSoft : Theme.ink)
                 mark.frame(width: 20, height: Space.xs)
             }
+            .padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(isSelected ? Theme.ink : .clear, in: .rect(cornerRadius: Radius.control))
             .contentShape(.rect)
@@ -156,18 +157,29 @@ private struct DayTotals: View {
     let content: DiaryView.Content
 
     var body: some View {
-        LabelSection(app.display.dayTitle(content.selected.date, today: app.today)) {
-            row(tr("diary.day"), content.selected.eaten[.energy], DayRange(day: content.selected.date), id: "diary.day.tile")
+        LabelSection(tr("today.eaten")) {
+            row(
+                tr("diary.day"), content.selected.eaten[.energy], DayRange(day: content.selected.date),
+                detail: app.display.dayTitle(content.selected.date, today: app.today), id: "diary.day.tile"
+            )
             Rule()
-            row(tr("diary.week"), content.week.eaten[.energy], content.week.range, id: "diary.week.tile")
+            row(tr("diary.week"), content.week, id: "diary.week.tile")
             Rule()
-            row(tr("diary.month"), content.days.eaten[.energy], content.days.range, id: "diary.month.tile")
+            row(tr("diary.month"), content.days, id: "diary.month.tile")
         }
     }
 
-    private func row(_ title: String, _ total: NutrientTotal, _ range: DayRange, id: String) -> some View {
+    /// Says how many of the days are complete, because the sum also holds those that are not.
+    private func row(_ title: String, _ days: IntakeLedger, id: String) -> some View {
+        row(
+            title, days.eaten[.energy], days.range,
+            detail: app.display.period(days.range) + ". " + tr("contributors.completeDays", days.completeDays.count, days.range.count), id: id
+        )
+    }
+
+    private func row(_ title: String, _ total: NutrientTotal, _ range: DayRange, detail: String, id: String) -> some View {
         Button { app.router.push(.contributors(.energy, range)) } label: {
-            LabelRow(name: title, value: app.display.total(.energy, total), detail: app.display.rangeTitle(range), opens: true)
+            LabelRow(name: title, value: app.display.total(.energy, total), detail: detail, opens: true)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
@@ -242,14 +254,14 @@ private struct LatestChange: View {
 
     var body: some View {
         LabelSection(tr("diary.lastChange")) {
-            HStack(spacing: Space.s) {
+            SplitRow(alignment: .center) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(tr("operation.\(change.action.rawValue)"))
                     if let subject = change.subject {
                         Text(subject).font(.footnote).foregroundStyle(.inkSoft).lineLimit(2)
                     }
                 }
-                Spacer(minLength: Space.s)
+            } trailing: {
                 TaskButton(tr("common.undo")) {
                     do { try await app.undo(change.id) } catch { failure = UserMessage.text(for: error) }
                 }

@@ -60,6 +60,27 @@ enum DebugPictures {
         }
     }
 
+    /// The page of one dish, with what can be added to it.
+    static let dish = draw(CGSize(width: 1000, height: 1100)) { size in
+        UIColor.white.setFill()
+        UIRectFill(CGRect(origin: .zero, size: size))
+        text("Скляна курка", 56, .bold, CGRect(x: 50, y: 60, width: 900, height: 80))
+        text("350 г", 36, .regular, CGRect(x: 50, y: 160, width: 300, height: 50))
+        text("Хрустка курка в солодко-гострому соусі, кунжут", 36, .regular, CGRect(x: 50, y: 230, width: 900, height: 60))
+        text("239 ₴", 44, .semibold, CGRect(x: 50, y: 320, width: 400, height: 70))
+        text("Додатково", 46, .bold, CGRect(x: 50, y: 470, width: 600, height: 70))
+        for (index, extra) in [("Подвійна курка", "+60 ₴"), ("Рис", "+45 ₴"), ("Соус теріякі", "+25 ₴")].enumerated() {
+            let y = 580 + 120 * CGFloat(index)
+            text(extra.0, 40, .regular, CGRect(x: 50, y: y, width: 560, height: 60))
+            text(extra.1, 40, .regular, CGRect(x: 700, y: y, width: 250, height: 60), .right)
+        }
+    }
+
+    static let supplement = table(
+        title: "Склад на 2 капсули",
+        rows: [("Вітамін D3", "50 мкг (2000 МО)"), ("Вітамін C", "80 мг"), ("Магній", "100 мг"), ("Цинк", "10 мг"), ("Селен", "55 мкг")]
+    )
+
     /// The top of a delivery app with invented details about a person, for the sheet before sending.
     static let order = draw(CGSize(width: 1000, height: 900)) { size in
         UIColor.white.setFill()

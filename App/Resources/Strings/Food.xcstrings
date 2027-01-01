@@ -58,13 +58,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Бренд (необов’язково)"
+            "value" : "Бренд"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brand (optional)"
+            "value" : "Brand"
           }
         }
       }
@@ -398,13 +398,30 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Склад невідомий"
+            "value" : "Поживні значення невідомі"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nutrition unknown"
+          }
+        }
+      }
+    },
+    "food.optional" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Необов’язково"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional"
           }
         }
       }
@@ -507,6 +524,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "One serving"
+          }
+        }
+      }
+    },
+    "food.source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Джерело"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source"
           }
         }
       }

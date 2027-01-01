@@ -69,6 +69,23 @@
         }
       }
     },
+    "entry.ask.batchYieldVolume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скільки мілілітрів вийшло разом?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How many millilitres did it make in total?"
+          }
+        }
+      }
+    },
     "entry.ask.cookedYield" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -137,6 +154,23 @@
         }
       }
     },
+    "entry.ask.packageNetContentVolume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скільки мілілітрів в упаковці?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How many millilitres are in the pack?"
+          }
+        }
+      }
+    },
     "entry.ask.pieceWeight" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -188,6 +222,23 @@
         }
       }
     },
+    "entry.ask.servingSizeVolume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скільки мілілітрів в одній порції?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How many millilitres is one serving?"
+          }
+        }
+      }
+    },
     "entry.ask.spoon" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -211,13 +262,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Склад: %@"
+            "value" : "Пораховано з %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Values: %@"
+            "value" : "Calculated from %@"
           }
         }
       }
@@ -868,40 +919,6 @@
         }
       }
     },
-    "entry.status" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Стан"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Status"
-          }
-        }
-      }
-    },
-    "entry.time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дата й час"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Date and time"
-          }
-        }
-      }
-    },
     "entry.unit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -942,13 +959,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Без кількості калорії цього продукту залишаться невідомими."
+            "value" : "Без відповіді калорії цього продукту залишаться невідомими."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Without an amount, this food’s calories stay unknown."
+            "value" : "Without an answer, this food’s calories stay unknown."
           }
         }
       }
@@ -966,23 +983,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weighed"
-          }
-        }
-      }
-    },
-    "entry.when" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Коли"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When"
           }
         }
       }

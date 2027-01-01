@@ -58,13 +58,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оцінка Apple Health. Ціль у калоріях рух не змінює."
+            "value" : "Оцінка Apple Health. Рух не змінює ціль у калоріях."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple Health estimate. Movement doesn’t change your calorie target."
+            "value" : "Apple Health estimate. Movement doesn’t change your calorie goal."
           }
         }
       }
@@ -81,7 +81,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recorded part of the burn"
+            "value" : "Burned, recorded part"
           }
         }
       }
@@ -98,7 +98,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The day’s burn is unknown"
+            "value" : "Energy burned is unknown"
           }
         }
       }
@@ -217,7 +217,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This is calculated, not measured. It is never mixed with Apple Health and doesn’t change your calorie target."
+            "value" : "This is calculated, not measured. It is never mixed with Apple Health and doesn’t change your calorie goal."
           }
         }
       }
@@ -381,13 +381,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "виберіть"
+            "value" : "Виберіть"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "choose"
+            "value" : "Choose"
           }
         }
       }
@@ -449,13 +449,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Без даних близько %@ год"
+            "value" : "Без даних близько %@ год"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No data for about %@ h"
+            "value" : "No data for about %@ h"
           }
         }
       }
@@ -942,13 +942,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У спокої %1$@, активна %2$@"
+            "value" : "У спокої %1$@, в русі %2$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "At rest %1$@, active %2$@"
+            "value" : "At rest %1$@, moving %2$@"
           }
         }
       }

@@ -136,7 +136,7 @@ final class ActivityTests: XCTestCase {
             driver.enter(weight, into: "weight.value")
             driver.tap("weight.save")
             scroll(driver, to: row(weight))
-            XCTAssertTrue(row(weight).label.contains("19 грудня"), row(weight).label)
+            XCTAssertTrue(row(weight).label.contains("19\u{00A0}грудня"), row(weight).label)
             XCTAssertEqual(row(weight).label.contains("не входить у середнє"), weight == "83,2", row(weight).label)
         }
         XCTAssertFalse(row("82,9").label.contains("не входить"), row("82,9").label)

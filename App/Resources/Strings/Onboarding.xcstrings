@@ -41,30 +41,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нічого без вашої згоди"
+            "value" : "Записується лише те, що ви підтвердили."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing is saved without you"
-          }
-        }
-      }
-    },
-    "onboarding.confirmDetail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пропозиція стає записом лише після підтвердження."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A suggestion becomes an entry only when you confirm it."
+            "value" : "Only what you confirm is saved."
           }
         }
       }
@@ -194,30 +177,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дані лише на телефоні"
+            "value" : "Дані лишаються на телефоні, без акаунта й реклами."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your data stays on this phone"
-          }
-        }
-      }
-    },
-    "onboarding.privateDetail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Без акаунта, реклами й аналітики."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No account, ads or analytics."
+            "value" : "Your data stays on this phone, no account, no ads."
           }
         }
       }
@@ -234,7 +200,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continue without targets"
+            "value" : "Continue without goals"
           }
         }
       }
@@ -251,7 +217,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set daily targets"
+            "value" : "Set daily goals"
           }
         }
       }
@@ -302,7 +268,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Targets per day"
+            "value" : "Goals per day"
           }
         }
       }
@@ -319,7 +285,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can skip this and set them later. Exercise doesn’t change this target."
+            "value" : "You can skip this and set them later. Exercise doesn’t change this goal."
           }
         }
       }
@@ -330,13 +296,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Про вас"
+            "value" : "Цілі й харчування"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "About you"
+            "value" : "Goals and food"
           }
         }
       }

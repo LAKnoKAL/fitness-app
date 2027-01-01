@@ -200,7 +200,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No target set"
+            "value" : "No goal set"
           }
         }
       }
@@ -268,7 +268,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Over target"
+            "value" : "Over goal"
           }
         }
       }
@@ -388,6 +388,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Write or correct"
+          }
+        }
+      }
+    },
+    "today.quickFieldShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запишіть"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write"
           }
         }
       }
@@ -540,7 +557,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Target"
+            "value" : "Goal"
           }
         }
       }

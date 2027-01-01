@@ -14,7 +14,8 @@ enum Theme {
     static let onAccent = Color(light: 0xFFFFFF, dark: 0x0E110F)
     /// Track of a switch that is on. The white knob needs a darker green than text does.
     static let switchOn = Color(light: 0x1E6B3A, dark: 0x3C9A5B)
-    /// Fired clay: energy that leaves the body, and anything that needs a look. Never a verdict on food.
+    /// Fired clay: energy that leaves the body, anything that needs a look, and a button that removes or stops something.
+    /// Never a verdict on food.
     static let clay = Color(light: 0xA2431B, dark: 0xF0A27A)
 }
 

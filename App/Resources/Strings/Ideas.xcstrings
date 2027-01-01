@@ -58,13 +58,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Це поради. Записує лише ваше підтвердження."
+            "value" : "Це поради. У щоденник потрапить лише те, що ви підтвердите."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These are suggestions. Only your confirmation logs a meal."
+            "value" : "These are suggestions. Only what you confirm goes into the diary."
           }
         }
       }

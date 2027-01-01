@@ -105,8 +105,11 @@ struct Display: Equatable {
     func count(_ value: Int) -> String { style.string(Rational(value)) }
 
     func percent(_ ratio: Rational?) -> String {
-        ratio.map { style.string($0 * 100) + "\u{00A0}%" } ?? Self.unknown
+        ratio.map { style.string($0 * 100) + Self.percentSign } ?? Self.unknown
     }
+
+    /// "95 %" in Ukrainian and "95%" in English.
+    static var percentSign: String { Localizer.language == .english ? "%" : "\u{00A0}%" }
 
     /// Part of a whole in words when it is all of it: "усе", "½".
     func share(_ value: Rational) -> String { value == 1 ? tr("batch.all") : fraction(value) }
@@ -155,7 +158,11 @@ struct Display: Equatable {
 
     /// "300 г", or "300 г − 100 г" when some of it was not eaten.
     func portion(_ component: MealComponent) -> String {
-        if component.portion.problem != nil { return tr("common.amountUnknown") }
+        switch component.portion.problem {
+        case .missing(.amount)?, .notPositive?: return tr("common.amountUnknown")
+        // "2 шт" stays "2 шт" while nobody knows yet what one weighs.
+        default: break
+        }
         let amounts = [component.portion.entered] + component.portion.deductions.map(\.quantity)
         return amounts.map(quantity).joined(separator: " − ")
     }
@@ -180,18 +187,20 @@ struct Display: Equatable {
     /// What was eaten, or the name of the meal when nothing was, as in "no breakfast today".
     static func name(of meal: MealEntry) -> String { meal.displayName.isEmpty ? tr("meal.\(meal.slot.rawValue)") : meal.displayName }
 
-    /// "Сьогодні", "Вчора" or "пн, 21 грудня".
+    /// "Сьогодні", "Вчора" or "Пн, 21 грудня".
     func dayTitle(_ day: LocalDate, today: LocalDate) -> String {
         switch today.days(until: day) {
         case 0: tr("common.today")
         case -1: tr("common.yesterday")
         case 1: tr("common.tomorrow")
-        default: dayText(day, weekday: true, year: day.year != today.year)
+        default: dayText(day, weekday: true, year: day.year != today.year).capitalizedFirst
         }
     }
 
+    /// The number of the day stays on one line with its month.
     func dayText(_ day: LocalDate, weekday: Bool = false, year: Bool = false) -> String {
         format(day, (weekday ? "EEE" : "") + "dMMMM" + (year ? "yyyy" : ""))
+            .replacing(/(\d) (\p{L})/) { "\($0.1)\u{00A0}\($0.2)" }
     }
 
     func monthTitle(_ day: LocalDate) -> String { format(day, "LLLLyyyy").capitalizedFirst }

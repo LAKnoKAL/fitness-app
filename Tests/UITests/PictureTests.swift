@@ -110,6 +110,15 @@ final class PictureTests: XCTestCase {
         XCTAssertFalse(driver["draft.row"].waitForExistence(timeout: 2))
     }
 
+    /// The sentence under the photo that is sent says to tap it.
+    func testPhotoThatIsSentOpensTheEditor() {
+        let driver = AppDriver().launch(store: "outbound", demo: "empty", extra: ["-uiTestScreen", "photoOutbound"])
+        driver.tap("outbound.picture")
+        XCTAssertTrue(driver["picture.cover"].waitForExistence(timeout: 8))
+        driver.tap("picture.close")
+        XCTAssertTrue(driver["outbound.send"].waitForExistence(timeout: 8))
+    }
+
     /// Digits typed from the pack: a wrong digit is refused, an unknown product asks for its table.
     func testBarcodeDigits() {
         let driver = AppDriver().launch(store: "barcode", demo: "empty")

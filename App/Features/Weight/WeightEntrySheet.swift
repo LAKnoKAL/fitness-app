@@ -62,7 +62,7 @@ struct WeightEntrySheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     TaskButton(tr("common.save")) { await save() }
-                        .disabled(kilograms == nil)
+                        .confirms(when: kilograms != nil)
                         .accessibilityIdentifier("weight.save")
                 }
             }

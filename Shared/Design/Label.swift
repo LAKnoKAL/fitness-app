@@ -8,23 +8,44 @@ struct HeroNumber: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // Next to a number of this size a large unit would be cut off.
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: Space.s))
-        layout {
-            Text(text)
-                .font(.system(size: min(size, 132), weight: .heavy).width(.compressed))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .layoutPriority(1)
-            Text(unit).font(.title3.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.5)
+        Group {
+            if typeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .lastTextBaseline, spacing: Space.s) {
+                        number
+                        measure.lineLimit(1)
+                    }
+                    // Next to a long number a large unit would be cut off. The digits leave room under them, and the comma
+                    // needs a part of it.
+                    VStack(alignment: .leading, spacing: 0) {
+                        number.padding(.bottom, -Space.s)
+                        measure.fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.bottom, Space.s)
+            } else {
+                HStack(alignment: .lastTextBaseline, spacing: Space.s) {
+                    number
+                    measure.lineLimit(1).minimumScaleFactor(0.5)
+                }
+            }
         }
         .foregroundStyle(.ink)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text + " " + unit)
     }
+
+    private var number: some View {
+        Text(text)
+            .font(.system(size: min(size, 132), weight: .heavy).width(.compressed))
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .layoutPriority(1)
+    }
+
+    private var measure: Text { Text(unit).font(.title3.weight(.semibold)) }
 }
 
 /// Line across the label. Its weight says how much belongs under it.
@@ -97,9 +118,9 @@ struct SectionTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Rule(weight: .heavy)
-            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                Text(title).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: Space.s)
+            SplitRow {
+                Text(title.clearOfEdge).accessibilityLabel(title).accessibilityAddTraits(.isHeader)
+            } trailing: {
                 if let value { Text(value).monospacedDigit() }
             }
             .font(.headline)
@@ -123,7 +144,11 @@ struct LabelRow: View {
     /// Second line under the number.
     var valueDetail: String?
     var opens = false
+    /// Rows that open nothing, in a list where others do. Their numbers end where those of the others end.
+    var keepsArrowSpace = false
     var isStrong = false
+    /// The value is a word for "nothing here", which must not look like a number.
+    var isMissing = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
@@ -149,7 +174,7 @@ struct LabelRow: View {
                 }
                 .multilineTextAlignment(.trailing)
             }
-            if opens { Disclosure() }
+            if opens { Disclosure() } else if keepsArrowSpace { Disclosure().hidden() }
         }
         .foregroundStyle(.ink)
         .padding(.vertical, Space.m)
@@ -157,10 +182,10 @@ struct LabelRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var title: some View { Text(name).fontWeight(isStrong ? .semibold : .regular) }
+    private var title: some View { Text(name.clearOfEdge).fontWeight(isStrong ? .semibold : .regular).accessibilityLabel(name) }
 
     private var number: some View {
-        (Text(value).fontWeight(.semibold) + Text(target.map { " " + $0 } ?? "").foregroundStyle(.inkSoft)).monospacedDigit()
+        (Text(value).fontWeight(isMissing ? .regular : .semibold).foregroundStyle(isMissing ? .inkSoft : .ink) + Text(target.map { " " + $0 } ?? "").foregroundStyle(.inkSoft)).monospacedDigit()
     }
 
     private func soft(_ text: String) -> some View { Text(text).font(.footnote).foregroundStyle(.inkSoft).monospacedDigit() }
@@ -283,7 +308,7 @@ struct ListSection<Content: View>: View {
         } header: {
             ListTitle(title, value: value)
         } footer: {
-            if let note { FootNote(note) }
+            if let note { ListNote(note) }
         }
     }
 }
@@ -313,8 +338,22 @@ struct FootNote: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.footnote).foregroundStyle(.inkSoft).textCase(nil).fixedSize(horizontal: false, vertical: true)
+        Text(text.clearOfEdge).accessibilityLabel(text).font(.footnote).foregroundStyle(.inkSoft).textCase(nil)
+            .fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// Explanation in the footer of a list section.
+struct ListNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View { FootNote(text).listNote() }
+}
+
+extension String {
+    /// The left dot of "Ї" reaches over the edge of the letter, and at the start of a line it would be cut off.
+    var clearOfEdge: String { first == "Ї" ? "\u{200A}" + self : self }
 }
 
 /// `LabeledContent` set as a label row. At large text sizes the value moves to a line of its own, still on the right,
@@ -334,7 +373,8 @@ struct LabelRowStyle: LabeledContentStyle {
                 configuration.content.fontWeight(.semibold).monospacedDigit().multilineTextAlignment(.trailing).foregroundStyle(.ink)
                     .frame(maxWidth: size.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
             }
-            .padding(.vertical, Space.m)
+            // Switches and menus are taller than a line of text and bring air of their own.
+            .padding(.vertical, size.isAccessibilitySize ? Space.m : Space.s)
             .contentShape(.rect)
         }
     }
@@ -359,6 +399,12 @@ struct FilledFieldStyle: TextFieldStyle {
 }
 
 extension View {
+    /// A list puts a footer in the middle of the height of a row, so the gap above it would depend on its length.
+    func listNote() -> some View { padding(.top, Space.s).frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading) }
+
+    /// A section without a heading goes on with the rows above it, so it needs the line between them.
+    func continuesList() -> some View { listSectionSeparator(.visible, edges: .top).listSectionSeparatorTint(Theme.hairline) }
+
     /// Keeps the one next step at the bottom of a screen.
     func bottomAction(@ViewBuilder _ action: () -> some View) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) {

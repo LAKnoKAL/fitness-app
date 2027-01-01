@@ -20,6 +20,7 @@ struct OutboundSheet: View {
     @State private var leftOut: [String: LeftOut] = [:]
     @State private var preview: OutboundPreview?
     @State private var problem: String?
+    @State private var opened: Picture?
 
     /// Text read on the phone is usually enough for a label or a menu. A plate has none.
     enum Part: String, CaseIterable { case text, picture, nothing }
@@ -40,18 +41,23 @@ struct OutboundSheet: View {
                         Notice(.problem, reason, actionTitle: tr("common.retry")) { Task { await app.cloud.refresh() } }
                             .accessibilityIdentifier("outbound.noServer")
                     }
-                    terms(provider)
-                    ForEach(pictures) { pictureSection($0) }
+                    recipient(provider)
+                    ForEach(Array(pictures.enumerated()), id: \.element.id) { index, picture in
+                        pictureSection(picture, title: pictures.count == 1 ? tr("picture.title") : tr("picture.number", index + 1, pictures.count))
+                    }
                     ListSection(tr("outbound.note")) {
                         TextField(tr("outbound.note"), text: $note, prompt: Text(tr("outbound.note")).foregroundStyle(.inkSoft), axis: .vertical)
+                            .textFieldStyle(FilledFieldStyle())
+                            .listRowSeparator(.hidden)
                             .accessibilityIdentifier("outbound.note")
                         if !personalInNote.isEmpty {
                             Notice(.caution, tr("outbound.notePersonal"), actionTitle: tr("outbound.noteClean"), action: cleanNote)
                                 .accessibilityIdentifier("outbound.notePersonal")
                         }
                     }
+                    details(provider)
                     Section {
-                        FootNote(tr("outbound.never"))
+                        FootNote(tr("outbound.never")).padding(.vertical, Space.s)
                         if let problem { Notice(.problem, problem) }
                     }
                 } else {
@@ -73,6 +79,7 @@ struct OutboundSheet: View {
             .task(id: Subject(
                 parts: parts, note: note, leftOut: leftOut, editions: pictures.map(\.edition), provider: app.cloud.provider
             )) { await prepare() }
+            .fullScreenCover(item: $opened) { PictureEditor(picture: $0, onRemove: nil, onChanged: onEdited) }
         }
     }
 
@@ -95,19 +102,29 @@ struct OutboundSheet: View {
 
     private var isAllowed: Bool { app.cloud.provider.flatMap(CloudDisclosure.init).map(app.cloud.allows) ?? false }
 
-    private func terms(_ provider: ProviderDescriptor) -> some View {
+    /// Who gets it and for how long. The button is also the permission, so this stands before everything else.
+    private func recipient(_ provider: ProviderDescriptor) -> some View {
         let isSample = app.cloud.capabilities?.isSampleData == true
         return Section {
             LabelRow(name: tr("outbound.recipient"), value: provider.recipient?.organization ?? "", detail: isSample ? tr("cloud.sampleData") : nil,
                      valueDetail: provider.recipient.map { tr("outbound.via", $0.host) })
                 .accessibilityIdentifier("outbound.recipient")
+            LabelRow(name: tr("outbound.retention"),
+                     value: provider.retentionDays.map { tr("outbound.days", $0) } ?? tr("outbound.retentionUnknown").capitalizedFirst,
+                     detail: isSample ? nil : tr("outbound.retentionNote") + " " + tr("outbound.retentionFlagged"))
+        }
+    }
+
+    private func details(_ provider: ProviderDescriptor) -> some View {
+        ListSection(tr("outbound.details")) {
             LabelRow(name: tr("outbound.purpose"), value: tr("outbound.purpose.\(mode.rawValue)"))
             LabelRow(name: tr("outbound.language"), value: tr("outbound.language.\(app.preferences.language.rawValue)"))
-            LabelRow(name: tr("outbound.retention"), value: provider.retentionDays.map { tr("outbound.days", $0) } ?? tr("outbound.retentionUnknown"),
-                     detail: isSample ? nil : tr("outbound.retentionNote") + " " + tr("outbound.retentionFlagged"))
             LabelRow(name: tr("outbound.model"), value: provider.model ?? "", detail: provider.price.map { CloudText.price($0, display: app.display) })
             if let spent = app.cloud.capabilities?.spentToday, let limit = app.cloud.capabilities?.dailyLimit {
-                LabelRow(name: tr("cloud.spent"), value: CloudText.spent(spent, display: app.display), target: "/ " + CloudText.dollars(limit, display: app.display))
+                LabelRow(
+                    name: tr("cloud.spent"), value: CloudText.spent(spent, display: app.display),
+                    detail: tr("outbound.limit", CloudText.dollars(limit, display: app.display))
+                )
             }
             if let preview {
                 if let most = provider.price?.most(for: preview.request) {
@@ -119,19 +136,14 @@ struct OutboundSheet: View {
         }
     }
 
-    private func pictureSection(_ picture: Picture) -> some View {
-        Section {
-            HStack(spacing: Space.s) {
-                ForEach(Part.allCases, id: \.self) { part in
-                    if part == .nothing || (part == .text ? hasText(picture) : takesPictures) {
-                        Button(tr("outbound.part.\(part.rawValue)")) { parts[picture.id] = part }
-                            .buttonStyle(ChoiceButtonStyle(isChosen: chosen(picture) == part))
-                            .accessibilityAddTraits(chosen(picture) == part ? .isSelected : [])
-                            .accessibilityIdentifier("outbound.\(picture.id).\(part.rawValue)")
-                    }
-                }
-            }
-            .padding(.vertical, Space.s)
+    private func pictureSection(_ picture: Picture, title: String) -> some View {
+        let possible = Part.allCases.filter { $0 == .nothing || ($0 == .text ? hasText(picture) : takesPictures) }
+        return ListSection(title) {
+            PictureStrip(pictures: [picture], onChanged: onEdited).padding(.vertical, Space.s).listRowSeparator(.hidden)
+            ChoiceRow(
+                options: possible.map(Optional.some), selection: Binding(get: { chosen(picture) }, set: { parts[picture.id] = $0 }),
+                title: { $0.map { tr("outbound.part.\($0.rawValue)") } ?? "" }, id: { "outbound.\(picture.id)." + ($0?.rawValue ?? "") }
+            )
             .listRowSeparator(.hidden)
             switch chosen(picture) {
             case .text:
@@ -142,22 +154,22 @@ struct OutboundSheet: View {
             case .picture:
                 // The very pixels that are sent, taken from the request itself.
                 if let sent = sentPicture(picture) {
-                    Image(uiImage: sent).resizable().scaledToFit().frame(maxHeight: 320)
-                        .clipShape(.rect(cornerRadius: Radius.control))
-                        .accessibilityLabel(tr("outbound.sentPicture", lines(of: picture).wrappedValue.count))
-                        .accessibilityIdentifier("outbound.picture")
+                    Button { opened = picture } label: {
+                        Image(uiImage: sent).resizable().scaledToFit().frame(maxHeight: 320).clipShape(.rect(cornerRadius: Radius.control))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, Space.s)
+                    .accessibilityLabel(tr("outbound.sentPicture", lines(of: picture).wrappedValue.count))
+                    .accessibilityHint(tr("picture.openHint"))
+                    .accessibilityIdentifier("outbound.picture")
+                    .listRowSeparator(.hidden)
                 }
-                Text(tr("outbound.metadata")).font(.footnote).foregroundStyle(.inkSoft)
+                FootNote(tr("outbound.metadata")).padding(.vertical, Space.s)
                 if let reading = picture.reading, !reading.lines.isEmpty {
                     LineChoice(lines: reading.lines.map(\.text), leftOut: lines(of: picture), isPicture: true)
                 }
-            case .nothing: Text(tr("outbound.skipped")).font(.footnote).foregroundStyle(.inkSoft)
+            case .nothing: FootNote(tr("outbound.skipped")).padding(.vertical, Space.s)
             case nil: ProgressView().accessibilityLabel(tr("assistant.working"))
-            }
-        } header: {
-            HStack(alignment: .bottom) {
-                PictureStrip(pictures: [picture], onChanged: onEdited)
-                Spacer(minLength: 0)
             }
         }
     }
@@ -307,6 +319,7 @@ private struct LineChoice: View {
         } label: {
             Text(leftOut.isEmpty ? tr("outbound.lines") : tr(isPicture ? "outbound.linesCovered" : "outbound.linesLeftOut", leftOut.count))
                 .font(.subheadline.weight(.semibold))
+                .padding(.vertical, Space.s)
                 .accessibilityIdentifier("outbound.lines")
         }
         .labelDisclosure()
@@ -315,8 +328,11 @@ private struct LineChoice: View {
 
 /// Plain words for prices, limits and what went wrong.
 enum CloudText {
+    /// With cents, and with a tenth of a cent where a small price needs it.
     static func dollars(_ value: Rational, display: Display) -> String {
-        "$\u{00A0}" + display.number(value, places: value < 1 ? 3 : 2, trimmingZeros: true)
+        let value = value.rounded(places: value < 1 ? 3 : 2)
+        let places = value.isZero ? 0 : value.rounded(places: 2) == value ? 2 : 3
+        return tr("outbound.dollars", display.number(value, places: places))
     }
 
     /// The most something can cost. Rounded up, so it never looks cheaper than it is.

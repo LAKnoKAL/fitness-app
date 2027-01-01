@@ -24,6 +24,7 @@ final class ConversationTests: XCTestCase {
         driver.tap("add.close")
 
         driver.expect("today.energy", shows: "З’їдено 130")
+        XCTAssertEqual(driver.app.keyboards.count, 0, "The field that started the conversation must not take the keyboard back")
         XCTAssertEqual(driver.app.descendants(matching: .any).matching(identifier: "meal.row").count, 1)
     }
 

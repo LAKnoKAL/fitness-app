@@ -58,6 +58,7 @@ struct FoodStarterSection: View {
                     }
                 }
                 .padding(.vertical, Space.s)
+                .listRowSeparator(.hidden)
             }
         }
     }

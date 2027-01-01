@@ -19,7 +19,7 @@ struct LabelBlock: View {
     @State private var added: [String] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.l) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             if review.isReadable {
                 if review.canRegroup { grouping }
                 ForEach(review.products) { product in
@@ -129,11 +129,13 @@ struct LibraryChoice: View {
     @Binding var keeps: Bool
 
     var body: some View {
-        Toggle(tr("label.keep"), isOn: $keeps)
-            .tint(Theme.switchOn)
-            .accessibilityIdentifier("label.keep")
-        ForEach(review.composer.preview?.products.filter(\.changesLibrary) ?? []) { change in
-            FootNote(text(for: change)).accessibilityIdentifier("label.library")
+        VStack(alignment: .leading, spacing: Space.s) {
+            Toggle(tr("label.keep"), isOn: $keeps)
+                .tint(Theme.switchOn)
+                .accessibilityIdentifier("label.keep")
+            ForEach(review.composer.preview?.products.filter(\.changesLibrary) ?? []) { change in
+                FootNote(text(for: change)).accessibilityIdentifier("label.library")
+            }
         }
     }
 
@@ -157,8 +159,8 @@ private struct ProductFacts: View {
             Rule(weight: .heavy)
             TextField(tr("food.name"), text: $product.name, prompt: Text(tr("label.namePrompt")).foregroundStyle(.inkSoft), axis: .vertical)
                 .font(.title3.weight(.bold))
+                .textFieldStyle(FilledFieldStyle())
                 .padding(.top, Space.m)
-                .padding(.bottom, Space.xs)
                 .onChange(of: product.name) { onChanged() }
                 .accessibilityIdentifier("label.name")
             if let food = product.food {
@@ -281,7 +283,7 @@ private struct QuestionRow: View {
     private func entry(unit: NutrientUnit?, field: LabelField) -> some View {
         FlowLayout(spacing: Space.s) {
             HStack(spacing: Space.s) {
-                DecimalField(title: title(of: field), value: $value, placeholder: "0")
+                DecimalField(title: title(of: field), value: $value, placeholder: Display.unknown)
                     .textFieldStyle(FilledFieldStyle())
                     .frame(width: 120)
                     .accessibilityIdentifier("label.answer")

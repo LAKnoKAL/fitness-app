@@ -32,7 +32,10 @@ struct AppDriver {
     /// What stands at the bottom of a screen, over the end of its content.
     private static let bars = [
         "outbound.send", "past.add", "past.read", "import.apply", "export.make", "assistant.field", "undo.button", "add.button",
+        "quantity.done", "food.save", "label.done", "calories.add", "recipe.save", "yield.done", "move.next", "split.next",
         "assistant.mode.log",
+        "goals.save", "dose.save", "entry.save", "ingredient.save", "pause.save", "schedule.save", "product.save", "stock.save", "review.save",
+        "onboarding.finish", "quantity.done", "food.save", "label.done", "calories.add", "recipe.save", "yield.done", "move.next", "split.next",
     ]
     private static let barItems = Set(bars + ["quick.field", "quick.send", "today.photo", "assistant.send"])
 
@@ -40,7 +43,10 @@ struct AppDriver {
     private func scrollAboveBar(_ element: XCUIElement) {
         for _ in 0..<5 {
             guard let top = barTop, let frame = try? element.snapshot().frame, frame.maxY > top - 12 else { return }
-            app.swipeUp(velocity: .slow)
+            guard app.keyboards.count > 0 else { app.swipeUp(velocity: .slow); continue }
+            // A swipe over the whole screen would start on the keyboard and move nothing.
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: top - 24))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)), withVelocity: .slow, thenHoldForDuration: 0.1)
         }
     }
 
@@ -50,7 +56,8 @@ struct AppDriver {
         guard let root = try? app.snapshot() else { return nil }
         var tops: [CGFloat] = [], open = [root as XCUIElementSnapshot]
         while let next = open.popLast() {
-            if Self.bars.contains(next.identifier), next.frame.height > 0, next.frame.minY < root.frame.maxY { tops.append(next.frame.minY) }
+            if Self.bars.contains(next.identifier), next.frame.height > 0,
+               (root.frame.maxY / 3..<root.frame.maxY).contains(next.frame.minY) { tops.append(next.frame.minY) }
             open += next.children
         }
         return tops.min()

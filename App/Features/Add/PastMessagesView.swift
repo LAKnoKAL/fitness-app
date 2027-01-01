@@ -24,7 +24,7 @@ struct PastMessagesView: View {
         Group {
             if let past { review(past) } else { paste }
         }
-        .navigationTitle(tr("past.title"))
+        .navigationTitle(tr("past.field"))
         .navigationBarTitleDisplayMode(.inline)
         // A week of messages, read and corrected, is too much to lose to a slip of the thumb.
         .carefulBack(isUnsaved: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, id: "past.close", close: close)
@@ -46,26 +46,23 @@ struct PastMessagesView: View {
     private var paste: some View {
         LabelList {
             Section {
-                FootNote(tr("past.intro"))
+                FootNote(tr("past.intro")).padding(.vertical, Space.s).listRowSeparator(.hidden)
                 TextField(tr("past.field"), text: $text, prompt: Text(tr("past.placeholder")).foregroundStyle(.inkSoft), axis: .vertical)
                     .lineLimit(8...16)
+                    .textFieldStyle(FilledFieldStyle())
+                    .listRowSeparator(.hidden)
                     .accessibilityIdentifier("past.text")
-                // SwiftUI does not say on which thread it hands over what was pasted.
-                PasteButton(payloadType: String.self) { @Sendable strings in
-                    let added = strings.joined(separator: "\n")
-                    Task { @MainActor in text = text.isEmpty ? added : text + "\n" + added }
+                PasteRow {
+                    // SwiftUI does not say on which thread it hands over what was pasted.
+                    PasteButton(payloadType: String.self) { @Sendable strings in
+                        let added = strings.joined(separator: "\n")
+                        Task { @MainActor in text = text.isEmpty ? added : text + "\n" + added }
+                    }
+                    .accessibilityIdentifier("past.paste")
                 }
-                .accessibilityIdentifier("past.paste")
-                .buttonBorderShape(.roundedRectangle(radius: Radius.control))
-                .tint(Theme.accent)
-                .padding(.vertical, Space.s)
-            }
-            Section {
                 DatePicker(tr("past.day"), selection: $day, in: ...app.clock.now, displayedComponents: .date)
                     .environment(\.timeZone, app.calendar.zone)
                     .environment(\.calendar, app.calendar.pickerCalendar)
-            } footer: {
-                FootNote(tr("past.dayHint"))
             }
             if let problem { Notice(.problem, problem) }
         }

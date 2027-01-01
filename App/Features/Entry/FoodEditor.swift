@@ -204,11 +204,6 @@ struct FoodFormFields<Extra: View>: View {
 
     var body: some View {
         LabelList {
-            Section {
-                TextField(tr("food.name"), text: $draft.name, prompt: Text(tr("food.name")).foregroundStyle(.inkSoft))
-                    .accessibilityIdentifier("food.name")
-                TextField(tr("food.brand"), text: $draft.brand, prompt: Text(tr("food.brand")).foregroundStyle(.inkSoft))
-            }
             valuesSection
             warningsSection
             packageSection
@@ -222,7 +217,7 @@ struct FoodFormFields<Extra: View>: View {
                         Text(tr("food.carbs.unknown")).tag(CarbohydrateConvention.unknown)
                     }
                     Picker(tr("food.state"), selection: $draft.state) {
-                        ForEach(PreparationState.allCases, id: \.self) { Text(tr("state.\($0.rawValue)")).tag($0) }
+                        ForEach(PreparationState.allCases, id: \.self) { Text(tr("state.\($0.rawValue)").capitalizedFirst).tag($0) }
                     }
                     Picker(tr("food.dairy"), selection: $draft.dairy) {
                         ForEach([DairyStatus.unknown, .notListed, .lactoseFree, .possible, .explicit], id: \.self) {
@@ -238,9 +233,17 @@ struct FoodFormFields<Extra: View>: View {
 
     private var valuesSection: some View {
         Section {
+            FieldRow(tr("food.name")) {
+                TextField(tr("food.name"), text: $draft.name, prompt: Text(Display.unknown).foregroundStyle(.inkSoft))
+                    .accessibilityIdentifier("food.name")
+                    .filledWords()
+            }
+            FieldRow(tr("food.brand")) {
+                TextField(tr("food.brand"), text: $draft.brand, prompt: Text(tr("food.optional")).foregroundStyle(.inkSoft)).filledWords()
+            }
             FieldRow(tr("food.valuesPer")) {
                 HStack {
-                    DecimalField(title: tr("food.valuesPer"), value: $draft.basisAmount).frame(maxWidth: 80)
+                    DecimalField(title: tr("food.valuesPer"), value: $draft.basisAmount, placeholder: Display.unknown).filledNumber()
                     Picker(tr("entry.unit"), selection: $draft.basisUnit) {
                         ForEach([MeasureUnit.gram, .milliliter, .serving, .piece, .package], id: \.self) {
                             Text(tr("measure.short.\($0.rawValue)")).tag($0)
@@ -253,8 +256,8 @@ struct FoodFormFields<Extra: View>: View {
             FieldRow(tr("nutrient.energy")) {
                 HStack {
                     DecimalField(title: tr("nutrient.energy"), value: $draft.energy, placeholder: Display.unknown)
-                        .frame(minWidth: 60)
                         .accessibilityIdentifier("food.energy")
+                        .filledNumber()
                     Picker(tr("entry.unit"), selection: $draft.energyUnit) {
                         Text(tr("common.unit.kcal")).tag(NutrientUnit.kcal)
                         Text(tr("common.unit.kJ")).tag(NutrientUnit.kJ)
@@ -264,7 +267,7 @@ struct FoodFormFields<Extra: View>: View {
             }
             ForEach(NutrientID.macros, id: \.self) { valueRow($0) }
         } footer: {
-            FootNote(tr("food.blankMeansUnknown"))
+            ListNote(tr("food.blankMeansUnknown"))
         }
     }
 
@@ -311,7 +314,7 @@ struct FoodFormFields<Extra: View>: View {
         } header: {
             ListTitle(tr("food.package"))
         } footer: {
-            FootNote(tr("food.packageHint"))
+            ListNote(tr("food.packageHint"))
         }
     }
 }
@@ -348,11 +351,13 @@ private struct MeasuresSection: View {
                     }
                 }
             }
+            .menuStyle(.button)
+            .rowActionStyle()
             .accessibilityIdentifier("food.addMeasure")
         } header: {
             ListTitle(tr("food.measures"))
         } footer: {
-            FootNote(tr("food.measuresHint"))
+            ListNote(tr("food.measuresHint"))
         }
     }
 }
@@ -367,7 +372,7 @@ private struct MeasureRow: View {
     var body: some View {
         FieldRow(title) {
             HStack(spacing: Space.s) {
-                DecimalField(title: title, value: $value, placeholder: Display.unknown).frame(minWidth: 60)
+                DecimalField(title: title, value: $value, placeholder: Display.unknown).filledNumber()
                 Picker(tr("entry.unit"), selection: $unit) {
                     ForEach(units.contains(unit) ? units : units + [unit], id: \.self) { Text(tr("measure.short.\($0.rawValue)")).tag($0) }
                 }
@@ -400,15 +405,13 @@ struct FoodValuesSheet: View {
                 .navigationTitle(tr("label.edit"))
                 .navigationBarTitleDisplayMode(.inline)
                 .carefulClose(tr("common.cancel"), isUnsaved: draft != opened, id: "label.cancel") { dismiss() }
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(tr("common.done")) {
-                            onDone(draft)
-                            dismiss()
-                        }
-                        .disabled(draft.snapshot(fallbackName: "-") == nil)
-                        .accessibilityIdentifier("label.done")
+                .bottomAction {
+                    Button(tr("common.done")) {
+                        onDone(draft)
+                        dismiss()
                     }
+                    .disabled(draft.snapshot(fallbackName: "-") == nil)
+                    .accessibilityIdentifier("label.done")
                 }
         }
     }
@@ -457,18 +460,17 @@ struct FoodEditorForm: View {
             Section {
                 Toggle(tr("library.favorite"), isOn: $isFavorite)
             } footer: {
-                if itemID != nil { FootNote(tr("food.pastUnchanged")) }
+                if itemID != nil { ListNote(tr("food.pastUnchanged")) }
             }
+            .continuesList()
             if let failure { Notice(.problem, failure) }
         }
         .navigationTitle(itemID == nil ? tr("entry.newFood") : tr("food.edit"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                TaskButton(tr("common.save")) { await save() }
-                    .disabled(draft.snapshot == nil)
-                    .accessibilityIdentifier("food.save")
-            }
+        .bottomAction {
+            TaskButton(tr("common.save")) { await save() }
+                .disabled(draft.snapshot == nil)
+                .accessibilityIdentifier("food.save")
         }
         .task {
             guard let itemID else { return }
@@ -517,11 +519,18 @@ struct NutrientListSection: View {
 
     var body: some View {
         ListSection(title) {
-            ForEach(shown, id: \.self) { id in
-                AmountRow(
-                    title: app.display.name(id), unit: tr("common.unit.\(id.definition.unit.rawValue)"), sign: draft.sign(id), value: $draft[id]
-                )
-                .accessibilityIdentifier("food.\(id.rawValue)")
+            // One row of the list. As rows of their own they were built anew at the first change, and the keyboard was gone
+            // after one digit.
+            if !shown.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(shown, id: \.self) { id in
+                        if id != shown.first { Rule() }
+                        AmountRow(
+                            title: app.display.name(id), unit: tr("common.unit.\(id.definition.unit.rawValue)"), sign: draft.sign(id), value: $draft[id]
+                        )
+                        .accessibilityIdentifier("food.\(id.rawValue)")
+                    }
+                }
             }
             Menu(tr("food.addNutrient"), systemImage: "plus") {
                 ForEach(Self.groups, id: \.0) { name, ids in
@@ -532,6 +541,8 @@ struct NutrientListSection: View {
                     }
                 }
             }
+            .menuStyle(.button)
+            .rowActionStyle()
         }
         .onAppear { listed.formUnion(draft.values.keys) }
     }

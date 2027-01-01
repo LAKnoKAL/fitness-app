@@ -85,19 +85,23 @@ private struct BurnLabel: View {
                     FootNote(tr("energy.gapMeaning", gap)).padding(.bottom, Space.s).accessibilityIdentifier("activity.gap")
                 }
             }
-            BurnBar(energy: energy, weight: .budget)
-            part(tr("energy.resting"), energy.resting, tint: Theme.ink, id: "activity.resting")
+            // Without a burn there is no bar, and nothing for the squares to explain.
+            let hasBar = words.burn != nil
+            if hasBar { BurnBar(energy: energy, weight: .budget) } else { Rule(weight: .heavy) }
+            part(tr("energy.resting"), energy.resting, tint: hasBar ? Theme.ink : nil, id: "activity.resting")
             Rule()
-            part(tr("energy.active"), energy.active, tint: Theme.clay, id: "activity.active")
+            part(tr("energy.active"), energy.active, tint: hasBar ? Theme.clay : nil, id: "activity.active")
             Rule()
             FootNote(tr("energy.budgetUntouched")).padding(.top, Space.s)
         }
     }
 
-    private func part(_ name: String, _ reading: MetricReading, tint: Color, id: String) -> some View {
+    private func part(_ name: String, _ reading: MetricReading, tint: Color?, id: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Rectangle().fill(tint).frame(width: swatch, height: swatch).accessibilityHidden(true)
-            LabelRow(name: name, value: reading.value.map { app.display.energy($0) } ?? tr("activity.noData"))
+            if let tint { Rectangle().fill(tint).frame(width: swatch, height: swatch).accessibilityHidden(true) }
+            LabelRow(
+                name: name, value: reading.value.map { app.display.energy($0) } ?? tr("activity.noData"), isMissing: reading.value == nil
+            )
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(id)
@@ -114,13 +118,17 @@ private struct BalanceSection: View {
         let words = EnergyWords(energy: energy, display: app.display)
         VStack(alignment: .leading, spacing: 0) {
             Rule(weight: .heavy)
-            LabelRow(name: words.balanceTitle, value: words.balanceValue, detail: words.balanceMeaning, isStrong: true)
-                .accessibilityIdentifier("activity.balance")
+            LabelRow(
+                name: words.balanceTitle, value: words.balanceValue, detail: words.balanceMeaning, isStrong: true,
+                isMissing: words.balance == nil
+            )
+            .accessibilityIdentifier("activity.balance")
             Rule()
             Button { app.router.push(.contributors(.energy, DayRange(day: energy.date))) } label: {
                 LabelRow(
                     name: tr("energy.eaten"), value: energy.intake.map { app.display.energy($0) } ?? tr("energy.unknown"),
-                    detail: supplements.map { tr("energy.withSupplements", app.display.energy($0)) }, opens: true
+                    detail: supplements.map { tr("energy.withSupplements", app.display.energy($0)) }, opens: true,
+                    isMissing: energy.intake == nil
                 )
             }
             .buttonStyle(.plain)
@@ -176,12 +184,16 @@ private struct MovementSection: View {
 
     var body: some View {
         LabelSection(tr("activity.movement")) {
-            LabelRow(name: tr("activity.steps"), value: MovementText.steps(report, app.display), target: target)
-                .accessibilityIdentifier("activity.steps")
-            Rule()
             LabelRow(
-                name: tr("activity.exercise"),
-                value: report[.exerciseMinutes]?.figure.actual.map { MovementText.minutes($0, app.display) } ?? tr("activity.noData")
+                name: tr("activity.steps"), value: MovementText.steps(report, app.display), target: target,
+                isMissing: report[.steps]?.figure.actual == nil
+            )
+            .accessibilityIdentifier("activity.steps")
+            Rule()
+            let exercise = report[.exerciseMinutes]?.figure.actual
+            LabelRow(
+                name: tr("activity.exercise"), value: exercise.map { MovementText.minutes($0, app.display) } ?? tr("activity.noData"),
+                isMissing: exercise == nil
             )
         }
     }
@@ -225,7 +237,8 @@ private struct WorkoutSection: View {
                 value: workout.kilocalories.map { app.display.energy($0) } ?? tr("activity.noData"),
                 detail: MovementText.detail(
                     of: workout, minutes: minutes, goesOn: workout.end > app.calendar.interval(of: report.range).upperBound, app.display
-                )
+                ),
+                isMissing: workout.kilocalories == nil
             )
         } else {
             LabelRow(
@@ -233,7 +246,8 @@ private struct WorkoutSection: View {
                 value: minutes.map { MovementText.minutes($0, app.display) } ?? tr("activity.noData"),
                 detail: tr(
                     "activity.beganOn", app.display.dayText(app.calendar.localDate(of: workout.start)), app.display.time(workout.start)
-                )
+                ),
+                isMissing: minutes == nil
             )
         }
     }

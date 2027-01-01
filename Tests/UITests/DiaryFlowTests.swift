@@ -77,7 +77,7 @@ final class MealNameTests: XCTestCase {
         driver.tap("meal.more")
         driver.tapText("Перенести")
         driver.tap("slot.dinner")
-        driver.app.navigationBars.buttons["Далі"].tap()
+        driver.tap("move.next")
         capture("m1-move")
         driver.tap("review.save")
         XCTAssertTrue(driver.app.staticTexts["Сьогодні, вечеря"].waitForExistence(timeout: 5))
@@ -172,7 +172,7 @@ final class SettingsTests: XCTestCase {
         driver.tap("settings.button")
         driver.tap("settings.erase")
         driver.tap("settings.eraseConfirm")
-        driver.expect("onboarding.start", shows: "Set daily targets")
+        driver.expect("onboarding.start", shows: "Set daily goals")
     }
 }
 

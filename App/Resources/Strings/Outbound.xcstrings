@@ -105,6 +105,40 @@
         }
       }
     },
+    "outbound.details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запит і ціна"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request and price"
+          }
+        }
+      }
+    },
+    "outbound.dollars" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ $"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "$%@"
+          }
+        }
+      }
+    },
     "outbound.language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -128,7 +162,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "англійська"
+            "value" : "Англійська"
           }
         },
         "en" : {
@@ -145,13 +179,30 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "українська"
+            "value" : "Українська"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ukrainian"
+          }
+        }
+      }
+    },
+    "outbound.limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліміт на день %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily limit %@"
           }
         }
       }
@@ -319,13 +370,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не надсилаються дані «Здоров’я», ліки, цілі, профіль і щоденник."
+            "value" : "Не надсилаються дані Apple Health, ліки, цілі, профіль і щоденник."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Health data, medicine, goals, your profile and the diary are not sent."
+            "value" : "Apple Health data, medicine, goals, your profile and the diary are not sent."
           }
         }
       }
@@ -608,13 +659,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Журнали для перевірки зловживань. Скоротити цей час програма не може."
+            "value" : "Сервіс зберігає запити, щоб виявляти зловживання. Скоротити цей час застосунок не може."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logs for abuse checks. The app cannot shorten this."
+            "value" : "The service keeps requests to detect abuse. The app cannot shorten this."
           }
         }
       }

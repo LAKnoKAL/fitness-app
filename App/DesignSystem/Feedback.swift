@@ -33,7 +33,8 @@ struct Notice: View {
                     Text(text).foregroundStyle(.ink).fixedSize(horizontal: false, vertical: true)
                 }
                 if let actionTitle, let action {
-                    Button(actionTitle, action: action).fontWeight(.semibold).frame(minHeight: 44)
+                    Button(action: action) { Text(actionTitle).multilineTextAlignment(.leading) }
+                        .fontWeight(.semibold).foregroundStyle(Theme.accent).frame(minHeight: 44)
                 }
             }
             .font(.subheadline)
@@ -41,6 +42,7 @@ struct Notice: View {
             Spacer(minLength: 0)
         }
         .fixedSize(horizontal: false, vertical: true)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .combine)
     }
 }
@@ -87,13 +89,13 @@ struct UndoBanner: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: Space.s) {
+        SplitRow(alignment: .center) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(failure ?? tr("operation.\(offer.action.rawValue)")).font(.subheadline.weight(.semibold))
                 if failure == nil, let subject = offer.subject { Text(subject).font(.footnote) }
             }
             .lineLimit(typeSize.isAccessibilitySize || failure != nil ? 3 : 1)
-            Spacer(minLength: Space.s)
+        } trailing: {
             if failure == nil {
                 TaskButton(tr("common.undo")) { await undo() }
                     .font(.subheadline.weight(.bold))

@@ -71,7 +71,8 @@ struct WeightChart: View {
     @State private var touched: Int?
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 220
     /// Half of the first date stands before its day.
-    @ScaledMetric(relativeTo: .footnote) private var startPadding = Space.l
+    @ScaledMetric(relativeTo: .footnote) private var startPadding = Space.xl
+    @ScaledMetric(relativeTo: .footnote) private var mark = Space.s
 
     private var unit: MassDisplayUnit { app.preferences.massUnit }
     private var touchedEntry: WeightPlot.Point? {
@@ -121,7 +122,7 @@ struct WeightChart: View {
         .chartXAxis {
             AxisMarks(preset: .aligned, values: plot.dayTicks.map(\.dayNumber)) { value in
                 AxisTick(length: Space.xs, stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(Theme.hairline)
-                AxisValueLabel(collisionResolution: .greedy) {
+                AxisValueLabel(collisionResolution: .greedy, verticalSpacing: Space.s) {
                     if let day = value.as(Int.self) { axisText(shortDate(LocalDate(dayNumber: day))) }
                 }
             }
@@ -159,22 +160,22 @@ struct WeightChart: View {
     }
 
     @ViewBuilder private var legendItems: some View {
-        HStack(spacing: Space.xs) {
-            Circle().fill(Theme.inkSoft).frame(width: Space.s, height: Space.s)
-            Text(tr("weight.legend.entry"))
+        HStack(spacing: Space.s) {
+            Circle().fill(Theme.inkSoft).frame(width: mark, height: mark)
+            Text(tr("weight.legend.entry").capitalizedFirst)
         }
         if !plot.trend.isEmpty {
-            HStack(spacing: Space.xs) {
-                Rectangle().fill(Theme.ink).frame(width: Space.l, height: Rule.Weight.light.rawValue)
-                Text(tr("weight.legend.trend"))
+            HStack(spacing: Space.s) {
+                Rectangle().fill(Theme.ink).frame(width: 2 * mark, height: Rule.Weight.light.rawValue)
+                Text(tr("weight.legend.trend").capitalizedFirst)
             }
         }
         if let goalText {
-            HStack(spacing: Space.xs) {
+            HStack(spacing: Space.s) {
                 HStack(spacing: Space.xs) {
-                    ForEach(0..<2, id: \.self) { _ in Rectangle().fill(Theme.inkSoft).frame(width: Space.s, height: 1.5) }
+                    ForEach(0..<2, id: \.self) { _ in Rectangle().fill(Theme.inkSoft).frame(width: mark, height: 1.5) }
                 }
-                Text(tr(plot.goalHeights.isEmpty ? "weight.legend.goalOutside" : "weight.legend.goal", goalText))
+                Text(tr(plot.goalHeights.isEmpty ? "weight.legend.goalOutside" : "weight.legend.goal", goalText).capitalizedFirst)
             }
         }
     }

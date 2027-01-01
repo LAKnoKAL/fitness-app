@@ -19,7 +19,7 @@ struct OrderBlock: View {
             if review.entries.isEmpty || isAdding {
                 offer
             } else {
-                HStack(spacing: Space.s) {
+                FlowLayout(spacing: Space.s) {
                     Button(tr("order.back")) { review.reconsider() }.accessibilityIdentifier("order.back")
                     Button(tr("order.addDish")) { isAdding = true }.accessibilityIdentifier("order.addDish")
                 }
@@ -27,9 +27,15 @@ struct OrderBlock: View {
             }
         }
         .task(id: review.question(in: app)) { await review.refresh(in: app) }
+        #if DEBUG
+        .onChange(of: review.advice?.recommendation?.id, initial: true) {
+            if DebugScreens.opensDish { opened = review.advice?.recommendation }
+        }
+        #endif
         .sheet(item: $opened) { dish in
             NavigationStack {
-                LabelPage { DishOffer(dish: dish, take: { take(dish) }, decline: { decline(dish) }) }
+                LabelPage { DishOffer(dish: dish, decline: { decline(dish) }) }
+                    .bottomAction { Button(tr("order.take")) { take(dish) }.accessibilityIdentifier("order.take") }
                     .navigationTitle(tr("order.dish"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("common.close")) { opened = nil } } }
@@ -82,8 +88,10 @@ struct OrderBlock: View {
                     hint: tr(review.session.dishes.isEmpty ? "order.noDishesHint" : "order.noAdviceHint")
                 )
             }
-            others(advice)
-            leftOut(advice)
+            VStack(alignment: .leading, spacing: 0) {
+                others(advice)
+                leftOut(advice)
+            }
         } else {
             ProgressView().frame(maxWidth: .infinity)
         }
@@ -101,6 +109,10 @@ struct OrderBlock: View {
     }
 
     private var appetite: some View {
+        LabelSection(tr("order.refine")) { answers.padding(.top, Space.s) }
+    }
+
+    private var answers: some View {
         VStack(alignment: .leading, spacing: Space.l) {
             choices(tr("order.appetite"), OrderSize.allCases, isChosen: { review.size == $0 }) { size in
                 tr("order.size.\(size.rawValue)")
@@ -122,8 +134,8 @@ struct OrderBlock: View {
         choose: @escaping (Value) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Text(title).fontWeight(.semibold)
-            HStack(spacing: Space.s) {
+            Text(title)
+            FlowLayout(spacing: Space.s) {
                 ForEach(values, id: \.self) { value in
                     Button(name(value)) { choose(value) }
                         .buttonStyle(ChoiceButtonStyle(isChosen: isChosen(value)))
@@ -136,6 +148,7 @@ struct OrderBlock: View {
     @ViewBuilder private func others(_ advice: OrderAdvice) -> some View {
         let rest = advice.alternatives + advice.outranked.map(\.dish).filter { $0.id != advice.fallback?.id }
         if !rest.isEmpty {
+            Rule()
             DisclosureGroup {
                 VStack(spacing: 0) {
                     ForEach(rest) { dish in
@@ -144,7 +157,7 @@ struct OrderBlock: View {
                     }
                 }
             } label: {
-                Text(tr("order.others", rest.count)).accessibilityIdentifier("order.others")
+                Text(tr("order.others", rest.count)).padding(.vertical, Space.s).accessibilityIdentifier("order.others")
             }
             .labelDisclosure()
         }
@@ -154,12 +167,14 @@ struct OrderBlock: View {
     @ViewBuilder private func leftOut(_ advice: OrderAdvice) -> some View {
         let count = advice.setAside.count + advice.unscored.count + review.session.declined.count
         if count > 0 || !review.session.cutOff.isEmpty {
+            Rule()
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(review.session.declined, id: \.self) { option in
                         Rule()
-                        HStack {
+                        SplitRow(alignment: .center) {
                             LabelRow(name: option.name, value: "", detail: tr("order.declined"))
+                        } trailing: {
                             Button(tr("order.restore")) { review.restore(option) }.compactActionStyle()
                         }
                     }
@@ -178,7 +193,7 @@ struct OrderBlock: View {
                     }
                 }
             } label: {
-                Text(tr("order.leftOut", count)).accessibilityIdentifier("order.leftOut")
+                Text(tr("order.leftOut", count)).padding(.vertical, Space.s).accessibilityIdentifier("order.leftOut")
             }
             .labelDisclosure()
         }
@@ -204,7 +219,8 @@ private struct DishOffer: View {
     var isShort = false
     var reasons: [OrderTradeOff] = []
     var rival: RankedDish?
-    let take: () -> Void
+    /// The page of a dish has this button at the bottom.
+    var take: (() -> Void)?
     let decline: () -> Void
 
     var body: some View {
@@ -255,7 +271,7 @@ private struct DishOffer: View {
                 if let evidence = dish.dish.evidence.first?.text { FootNote(tr("order.evidence", evidence)) }
             }
             VStack(spacing: Space.s) {
-                Button(tr("order.take"), action: take).primaryActionStyle().accessibilityIdentifier("order.take")
+                if let take { Button(tr("order.take"), action: take).primaryActionStyle().accessibilityIdentifier("order.take") }
                 Button(tr("order.gone"), action: decline).secondaryActionStyle().accessibilityIdentifier("order.gone")
             }
         }
@@ -270,6 +286,7 @@ private struct DishOffer: View {
             }
             FootNote(tr("order.extrasNote"))
         }
+        .padding(.top, Space.m)
     }
 
     private func basis(_ energy: DishRange) -> String {
@@ -305,11 +322,13 @@ private struct Projection: View {
     var body: some View {
         LabelSection(tr("order.projection")) {
             ForEach([NutrientID.energy] + NutrientID.macros, id: \.self) { nutrient in
+                let target = goals?.dailyTarget(.nutrient(nutrient), on: app.selectedDay)
                 if nutrient != .energy { Rule() }
                 LabelRow(
-                    name: app.display.name(nutrient), value: app.display.total(nutrient, dish.projection.withDish[nutrient]),
+                    name: app.display.name(nutrient),
+                    value: app.display.total(nutrient, dish.projection.withDish[nutrient], unit: target == nil),
                     detail: tr("order.eaten", app.display.total(nutrient, dish.projection.eaten[nutrient])),
-                    target: goals?.dailyTarget(.nutrient(nutrient), on: app.selectedDay).map { "/ " + app.display.goal(nutrient, $0) }
+                    target: target.map { "/ " + app.display.goal(nutrient, $0) }
                 )
                 .accessibilityIdentifier("order.projection.\(nutrient.rawValue)")
             }
@@ -329,7 +348,7 @@ private struct ChosenDish: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text(review.composer.meal.displayName).font(.title2.weight(.bold))
             if !review.isSaved {
-                HStack(spacing: Space.s) {
+                FlowLayout(spacing: Space.s) {
                     Button(tr("order.later")) { review.setEaten(false, in: app) }
                         .buttonStyle(ChoiceButtonStyle(isChosen: review.composer.savesAsPlan))
                         .accessibilityAddTraits(review.composer.savesAsPlan ? .isSelected : [])

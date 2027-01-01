@@ -7,13 +7,14 @@ narrow number, names on the left and numbers on the right. Everybody who logs fo
 
 | What | Rule | Where |
 |---|---|---|
-| Colour | Six tokens per theme. Green marks only what can be tapped or is chosen. Clay marks energy that leaves the body and anything that needs a look, never a verdict on food. Data is drawn in ink. | `Theme` |
+| Colour | Six tokens per theme. Green marks only what can be tapped or is chosen. Clay marks energy that leaves the body, anything that needs a look, and a button that removes or stops something, never a verdict on food. Data is drawn in ink. What can be filled in stands on the raised surface. | `Theme`, `filledNumber`, `filledWords` |
 | Type | System font, two cuts: the compressed heavy cut for the one main number, the regular cut for everything else. Nothing smaller than a footnote (13 pt). | `HeroNumber` |
 | Gaps | 4, 8, 12, 16, 24, 40. Nothing else. | `Space` |
 | Corners | 8 for controls, 12 for panels and wide buttons. What sits inside a panel uses the smaller one. | `Radius` |
 | Lines | Hairline between rows, 4 pt above a block, 12 pt for the budget of the day. The heavy line is also the progress bar. | `Rule`, `RuleMeter` |
-| Layout | Left-aligned. No cards. One main button per screen, at the bottom, named after what it does. | `LabelPage`, `LabelList`, `bottomAction` |
-| Icons | SF Symbols only, with a visible word next to them. The gear, the arrows of the day switcher and the back button are the exceptions, and each has a spoken name. | |
+| Layout | Left-aligned. No cards. One main button per screen, at the bottom, named after what it does. At the accessibility text sizes the number moves under its name. | `LabelPage`, `LabelList`, `LabelRow`, `SplitRow`, `bottomAction` |
+| Words in rows | A value that is a word on its own starts with a capital ("Дозволено"), a word in front of a number does not ("близько 2200 ккал"). Notes under a list start 8 below its line. | `ListNote` |
+| Icons | SF Symbols only, with a visible word next to them. The gear, the arrows of the day switcher and the back button are the exceptions, and each has a spoken name. At the accessibility text sizes the camera and the plus of the bottom bar also stand without a word, because the field between them needs the room. | `RowLabelStyle` |
 | Plans and partial days | Told by words and by the shape of a line, never by colour alone. | `MealSections`, `MonthGrid` |
 | Glass | Only what iOS draws by itself: the tab bar and the navigation bar buttons. | |
 

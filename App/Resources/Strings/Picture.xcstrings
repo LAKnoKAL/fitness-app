@@ -464,6 +464,23 @@
         }
       }
     },
+    "picture.pasteCopied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставити скопійоване"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste what you copied"
+          }
+        }
+      }
+    },
     "picture.preparing" : {
       "extractionState" : "manual",
       "localizations" : {

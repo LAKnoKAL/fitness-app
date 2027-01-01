@@ -57,7 +57,7 @@ struct AddSheet: View {
                 conversation = model
                 await model.open(draft: id, in: app)
                 #if DEBUG
-                if UserDefaults.standard.bool(forKey: "uiTestSend") { await model.send(in: app) }
+                if DebugScreens.sendsDraft { await model.send(in: app) }
                 #endif
             case .message(let text):
                 let model = ConversationModel()
@@ -192,7 +192,7 @@ struct AddHome: View {
             if !content.openBatches.isEmpty {
                 ListSection(tr("add.openBatches")) {
                     ForEach(content.openBatches) { batch in
-                        BatchRow(content: batch) { open(.review(app.composer(from: batch))) }.accessibilityIdentifier("add.batch")
+                        BatchRow(content: batch, opens: true) { open(.review(app.composer(from: batch))) }.accessibilityIdentifier("add.batch")
                     }
                 }
             }
@@ -201,7 +201,8 @@ struct AddHome: View {
                     ForEach(content.repeatable) { meal in
                         Button { open(.review(app.composer(repeating: meal))) } label: {
                             LabelRow(
-                                name: meal.title, value: app.display.total(.energy, meal.energy), detail: tr("add.timesEaten", meal.timesEaten)
+                                name: meal.title, value: app.display.total(.energy, meal.energy), detail: tr("add.timesEaten", meal.timesEaten),
+                                opens: true
                             )
                         }
                         .buttonStyle(.plain)
@@ -214,7 +215,8 @@ struct AddHome: View {
                     Button { open(.review(app.composer(preparing: recipe))) } label: {
                         LabelRow(
                             name: recipe.name, value: app.display.total(.energy, recipe.energy),
-                            detail: tr("recipe.ingredientCount", recipe.ingredients.count)
+                            detail: tr("recipe.ingredientCount", recipe.ingredients.count), valueDetail: tr("batch.whole").lowercased(),
+                            opens: true
                         )
                     }
                     .buttonStyle(.plain)
@@ -278,7 +280,7 @@ struct BatchRow: View {
             LabelRow(
                 name: content.batch.value.name,
                 value: app.display.total(.energy, content.batch.value.totals[.energy], share: left),
-                detail: tr("batch.left", app.display.share(left)), opens: opens
+                detail: tr("batch.left", app.display.share(left)).capitalizedFirst, opens: opens
             )
         }
         .buttonStyle(.plain)

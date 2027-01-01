@@ -104,19 +104,29 @@ private struct EnergySummary: View {
     var body: some View {
         let words = EnergyWords(energy: energy, display: app.display)
         VStack(alignment: .leading, spacing: 0) {
-            BurnBar(energy: energy, weight: .heavy)
             if words.burn == nil {
+                Rule(weight: .heavy)
                 recordedPart(words)
             } else {
+                BurnBar(energy: energy, weight: .heavy)
                 LabelRow(
                     name: words.burnTitle, value: words.burnValue + "\u{00A0}" + app.display.energyUnit,
                     detail: [parts, words.gap].compactMap(\.self).joined(separator: "\n"), opens: true, isStrong: true
                 )
                 Rule()
-                LabelRow(name: words.balanceTitle, value: words.balanceValue, detail: words.balanceMeaning ?? words.shortReason)
+                LabelRow(
+                    name: words.balanceTitle, value: words.balanceValue, detail: words.balanceMeaning ?? words.shortReason,
+                    isMissing: words.balance == nil
+                )
             }
             Rule()
-            LabelRow(name: tr("activity.steps"), value: MovementText.steps(report, app.display), detail: workouts)
+            LabelRow(
+                name: tr("activity.steps"), value: MovementText.steps(report, app.display), isMissing: report[.steps]?.figure.actual == nil
+            )
+            if let workouts {
+                Rule()
+                LabelRow(name: tr("activity.workouts"), value: workouts)
+            }
             Rule()
             VStack(alignment: .leading, spacing: Space.s) {
                 if let problem = app.health.problem { Notice(.caution, problem.text) }
@@ -140,7 +150,7 @@ private struct EnergySummary: View {
     }
 
     private var parts: String {
-        tr("energy.parts", app.display.energy(energy.resting.value, unit: false), app.display.energy(energy.active.value, unit: false))
+        tr("energy.parts", app.display.energy(energy.resting.value, unit: false), app.display.energy(energy.active.value))
     }
 
     /// A workout belongs to the day it began, here as in the Diary.

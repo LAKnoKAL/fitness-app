@@ -10,31 +10,32 @@ struct OnboardingView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
+                    // First of all, so that nobody has to read a page in the other language to find it.
+                    ChoiceRow(
+                        options: [AppLanguage.ukrainian, .english], selection: language, title: { $0 == .ukrainian ? "Українська" : "English" },
+                        id: { "onboarding.language." + $0.rawValue }
+                    )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(tr("settings.language"))
                     VStack(alignment: .leading, spacing: Space.s) {
-                        Text(tr("onboarding.title"))
-                            .font(.system(.largeTitle, weight: .heavy).width(.condensed))
-                            .accessibilityAddTraits(.isHeader)
+                        Text(tr("onboarding.title")).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
                         Text(tr("onboarding.subtitle")).font(.title3)
                     }
                     VStack(alignment: .leading, spacing: Space.m) {
-                        Rule(weight: .heavy)
-                        point(tr("onboarding.private"), tr("onboarding.privateDetail"))
                         Rule()
-                        point(tr("onboarding.confirm"), tr("onboarding.confirmDetail"))
+                        Text(tr("onboarding.private"))
                         Rule()
-                        point(tr("onboarding.backup"), tr("onboarding.backupDetail"))
-                        Rule()
+                        Text(tr("onboarding.confirm"))
                     }
-                    Picker(tr("settings.language"), selection: language) {
-                        Text("Українська").tag(AppLanguage.ukrainian)
-                        Text("English").tag(AppLanguage.english)
-                    }
-                    .pickerStyle(.segmented)
+                    // The one thing here that can go wrong.
+                    LabelSection(tr("onboarding.backup")) { Text(tr("onboarding.backupDetail")) }
                 }
                 .padding(.horizontal, Space.l)
-                .padding(.vertical, Space.xl)
+                .padding(.vertical, Space.l)
             }
             .background(Theme.paper)
+            // There is no bar above, and text that scrolls up would run into the clock.
+            .safeAreaInset(edge: .top, spacing: 0) { Theme.paper.frame(height: 0).background(Theme.paper, ignoresSafeAreaEdges: .top) }
             .bottomAction {
                 Button(tr("onboarding.start")) { isSettingTargets = true }.accessibilityIdentifier("onboarding.start")
             }
@@ -46,14 +47,6 @@ struct OnboardingView: View {
         Binding(get: { app.preferences.language }, set: { value in
             Task { try? await app.changePreferences { $0.language = value } }
         })
-    }
-
-    private func point(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Text(title).font(.headline)
-            Text(detail).foregroundStyle(.inkSoft)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -73,7 +66,7 @@ struct StartingValuesView: View {
                         .rowActionStyle()
                         .accessibilityIdentifier("onboarding.preset")
                 } footer: {
-                    FootNote(tr("onboarding.presetHint"))
+                    ListNote(tr("onboarding.presetHint"))
                 }
             }
             Section {
@@ -85,7 +78,7 @@ struct StartingValuesView: View {
             } header: {
                 ListTitle(tr("onboarding.targets"))
             } footer: {
-                FootNote(tr("onboarding.targetsHint"))
+                ListNote(tr("onboarding.targetsHint"))
             }
             ListSection(tr("settings.diet")) {
                 Toggle(tr("settings.lactose"), isOn: $values.isLactoseIntolerant)
@@ -102,7 +95,7 @@ struct StartingValuesView: View {
                 } header: {
                     ListTitle(tr("settings.profile"))
                 } footer: {
-                    FootNote(tr("onboarding.maintenanceHint"))
+                    ListNote(tr("onboarding.maintenanceHint"))
                 }
                 Section {
                     AmountRow(title: tr("onboarding.steps"), unit: "", value: $values.steps).accessibilityIdentifier("onboarding.steps")
@@ -124,7 +117,7 @@ struct StartingValuesView: View {
                 } header: {
                     ListTitle(tr("onboarding.movement"))
                 } footer: {
-                    FootNote(tr("onboarding.movementHint"))
+                    ListNote(tr("onboarding.movementHint"))
                 }
             }
             if let failure { Notice(.problem, failure) }

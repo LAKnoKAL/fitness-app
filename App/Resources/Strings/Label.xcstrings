@@ -296,13 +296,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Таблиці поживності на фото немає."
+            "value" : "Таблиці поживності на фото немає"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There is no nutrition table in the photo."
+            "value" : "There is no nutrition table in the photo"
           }
         }
       }

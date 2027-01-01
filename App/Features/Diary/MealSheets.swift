@@ -64,6 +64,7 @@ struct MoveMealSheet: View {
                 SlotPicker(slot: $slot).listRowSeparator(.hidden)
                 DatePicker(tr("entry.day"), selection: $date, displayedComponents: .date)
                     .datePickerStyle(.graphical)
+                    .labelsHidden()
                     .environment(\.timeZone, app.calendar.zone)
                     .environment(\.calendar, app.calendar.pickerCalendar)
             }
@@ -71,10 +72,11 @@ struct MoveMealSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("common.next")) { isReviewing = true }
-                        .disabled(day == app.calendar.localDate(of: meal.value.instant) && slot == meal.value.slot)
-                }
+            }
+            .bottomAction {
+                Button(tr("today.review")) { isReviewing = true }
+                    .disabled(day == app.calendar.localDate(of: meal.value.instant) && slot == meal.value.slot)
+                    .accessibilityIdentifier("move.next")
             }
             .navigationDestination(isPresented: $isReviewing) {
                 let precision = keepsTime ? TimePrecision.exact : .mealSlot
@@ -102,15 +104,13 @@ struct SplitMealSheet: View {
     var body: some View {
         NavigationStack {
             LabelList {
-                ListSection(tr("split.eaten")) {
+                ListSection(tr("split.eaten"), note: eaten < 1 ? tr("split.planHint") : nil) {
                     FractionPicker(fraction: $eaten)
                     ShareRow(title: tr("split.thisPart"), share: eaten, totals: meal.value.totals)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("split.part")
-                    if eaten < 1 { ShareRow(title: tr("split.rest"), share: 1 - eaten, totals: meal.value.totals) }
-                }
-                if eaten < 1 {
-                    Section {
+                    if eaten < 1 {
+                        ShareRow(title: tr("split.rest"), share: 1 - eaten, totals: meal.value.totals)
                         Toggle(tr("split.planRest"), isOn: $plansRest)
                         if plansRest {
                             SlotPicker(slot: $restSlot)
@@ -118,8 +118,6 @@ struct SplitMealSheet: View {
                                 .environment(\.timeZone, app.calendar.zone)
                                 .environment(\.calendar, app.calendar.pickerCalendar)
                         }
-                    } footer: {
-                        FootNote(tr("split.planHint"))
                     }
                 }
             }
@@ -127,9 +125,9 @@ struct SplitMealSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("common.next")) { isReviewing = true }.accessibilityIdentifier("split.next")
-                }
+            }
+            .bottomAction {
+                Button(tr("today.review")) { isReviewing = true }.accessibilityIdentifier("split.next")
             }
             .navigationDestination(isPresented: $isReviewing) {
                 ChangeReview(plan: plan) { dismiss() }

@@ -143,30 +143,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "День без дати"
+            "value" : "День для повідомлень без дати"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Day without a date"
-          }
-        }
-      }
-    },
-    "past.dayHint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Для повідомлень, у яких немає жодної дати."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For messages that have no date at all."
+            "value" : "Day for undated messages"
           }
         }
       }

@@ -72,19 +72,17 @@ struct PictureSources: View {
             Button(tr("picture.barcode"), systemImage: "barcode.viewfinder") { isScanning = true }
                 .accessibilityIdentifier("picture.barcode")
             Rule()
-            PasteButton(supportedContentTypes: [.image, .plainText]) { @Sendable providers in
-                // SwiftUI does not say on which thread it hands over what was pasted. Nobody else keeps the providers.
-                nonisolated(unsafe) let providers = providers
-                Task {
-                    let pasted = await Self.read(providers)
-                    await take(pasted)
+            PasteRow {
+                PasteButton(supportedContentTypes: [.image, .plainText]) { @Sendable providers in
+                    // SwiftUI does not say on which thread it hands over what was pasted. Nobody else keeps the providers.
+                    nonisolated(unsafe) let providers = providers
+                    Task {
+                        let pasted = await Self.read(providers)
+                        await take(pasted)
+                    }
                 }
-            }
-                .labelStyle(.titleAndIcon)
-                .buttonBorderShape(.roundedRectangle(radius: Radius.control))
-                .tint(Theme.accent)
-                .padding(.vertical, Space.m)
                 .accessibilityIdentifier("picture.paste")
+            }
         }
         .rowActionStyle()
         .disabled(room <= 0)
@@ -102,9 +100,13 @@ struct PictureSources: View {
                 }
             }
         } label: {
-            Image(systemName: "camera")
-                .font(.title3)
-                .frame(width: 48, height: 48)
+            VStack(spacing: 0) {
+                Image(systemName: "camera").accessibilityHidden(true)
+                Text(tr("today.photo")).font(.footnote.weight(.semibold))
+            }
+                .padding(.horizontal, Space.s)
+                .padding(.vertical, Space.xs)
+                .frame(minWidth: 52, minHeight: 52)
                 .foregroundStyle(room > 0 ? Theme.accent : Theme.inkSoft)
                 .background(Theme.raised, in: .rect(cornerRadius: Radius.panel))
         }
@@ -159,6 +161,20 @@ struct PictureSources: View {
             }
         }
         return pasted
+    }
+}
+
+/// iOS writes the word on its paste button in the language of the phone, so the app's own words stand next to it.
+struct PasteRow<Paste: View>: View {
+    @ViewBuilder let button: Paste
+
+    var body: some View {
+        SplitRow(alignment: .center) {
+            Text(tr("picture.pasteCopied"))
+        } trailing: {
+            button.labelStyle(.iconOnly).buttonBorderShape(.roundedRectangle(radius: Radius.control)).tint(Theme.accent)
+        }
+        .padding(.vertical, Space.s)
     }
 }
 
@@ -218,6 +234,8 @@ private struct BarcodeSheet: View {
                     TextField(tr("picture.barcodeDigits"), text: $digits, prompt: Text(verbatim: "4820000000000").foregroundStyle(.inkSoft))
                         .keyboardType(.numberPad)
                         .focused($isTyping)
+                        .textFieldStyle(FilledFieldStyle())
+                        .listRowSeparator(.hidden)
                         .accessibilityIdentifier("barcode.field")
                 }
             }

@@ -14,7 +14,7 @@ struct PermissionRows: View {
         Section {
             if app.health.isAvailable {
                 Button { isShowingHealth = true } label: {
-                    LabelRow(name: tr("health.title"), value: app.health.connection, opens: true)
+                    LabelRow(name: tr("health.title"), value: app.health.connection.capitalizedFirst, opens: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("permissions.health")
@@ -28,7 +28,7 @@ struct PermissionRows: View {
         } header: {
             ListTitle(tr("settings.permissions"))
         } footer: {
-            FootNote(tr("settings.permissionsHint"))
+            ListNote(tr("settings.permissionsHint"))
         }
         .sheet(isPresented: $isShowingHealth) { HealthAccessSheet() }
         // Back from the iPhone's settings with another answer.

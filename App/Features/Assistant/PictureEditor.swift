@@ -33,7 +33,7 @@ struct PictureEditor: View {
                 if tool != .none {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("common.apply")) { Task { await applyTool() } }
-                            .disabled(isWorking || (tool == .crop ? area == nil : covered.isEmpty))
+                            .confirms(when: !isWorking && (tool == .crop ? area != nil : !covered.isEmpty))
                             .accessibilityIdentifier("picture.apply")
                     }
                 }
@@ -156,8 +156,8 @@ struct PictureEditor: View {
     @ViewBuilder private var controls: some View {
         switch tool {
         case .none:
-            VStack(spacing: Space.s) {
-                HStack(spacing: Space.s) {
+            VStack(alignment: .leading, spacing: Space.s) {
+                FlowLayout(spacing: Space.s) {
                     Button(tr("picture.turn")) { Task { await change([.turnRight]) } }.accessibilityIdentifier("picture.turn")
                     Button(tr("picture.crop")) { begin(.crop) }.accessibilityIdentifier("picture.crop")
                     Button(tr("picture.cover")) { begin(.cover) }.accessibilityIdentifier("picture.cover")

@@ -28,6 +28,20 @@ import TrackerDomain
         #expect(display.assumption("Смажено на олії") == "Смажено на олії")
     }
 
+    /// The person's own "2 шт" stood next to "Кількість невідома", only because nobody knew what one weighs.
+    @Test func anAmountIsUnknownOnlyWhenNobodyGaveOne() {
+        let display = Display(preferences: Preferences())
+        let counted = MealComponent(food: powder, quantity: EnteredQuantity(2, .piece))
+        #expect(counted.portion.problem != nil && display.portion(counted).hasPrefix("2\u{00A0}"))
+        #expect(display.portion(MealComponent(food: powder, portion: .unknown(for: powder))) == tr("common.amountUnknown"))
+    }
+
+    @Test func aDayIsNotTornFromItsMonth() throws {
+        let display = Display(preferences: Preferences()), day = try #require(LocalDate(iso: "2026-12-19"))
+        #expect(display.dayText(day, weekday: true).hasSuffix("19\u{00A0}грудня"))
+        #expect(display.dayTitle(day, today: day.adding(days: 5)) == display.dayText(day, weekday: true).capitalizedFirst)
+    }
+
     /// Only a zone of a city has a city.
     @Test func aZoneWithoutACityKeepsItsName() {
         let display = Display(preferences: Preferences())

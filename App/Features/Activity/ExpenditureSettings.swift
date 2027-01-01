@@ -50,7 +50,7 @@ struct ExpenditureSettings: View {
         } header: {
             ListTitle(tr("energy.estimate"))
         } footer: {
-            FootNote(tr(choice == .none ? "energy.modelHint" : "energy.estimateHint"))
+            ListNote(tr(choice == .none ? "energy.modelHint" : "energy.estimateHint"))
         }
     }
 

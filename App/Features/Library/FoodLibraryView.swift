@@ -42,7 +42,8 @@ struct FoodLibraryView: View {
                             Button { app.router.push(.recipe(recipe.id)) } label: {
                                 LabelRow(
                                     name: recipe.name, value: app.display.total(.energy, recipe.energy),
-                                    detail: tr("recipe.ingredientCount", recipe.ingredients.count), opens: true
+                                    detail: tr("recipe.ingredientCount", recipe.ingredients.count),
+                                    valueDetail: tr("batch.whole").lowercased(), opens: true
                                 )
                             }
                             .buttonStyle(.plain)
@@ -152,8 +153,12 @@ struct FoodDetailView: View {
                         Rule()
                     }
                 }
-                LabelSection(tr("meal.composition")) {
-                    ForEach(SourceText.full(food, display: app.display), id: \.self) { Text($0).font(.subheadline) }
+                LabelSection(tr("entry.foodValues")) {
+                    let source = SourceText.full(food, display: app.display)
+                    LabelRow(
+                        name: tr("food.source"), value: source[0], detail: source.count > 1 ? source.dropFirst().joined(separator: ", ") : nil
+                    )
+                    Rule()
                     LabelRow(name: tr("food.dairy"), value: tr("dairy.\(food.dairy.rawValue)"))
                     ForEach(food.calibrations, id: \.self) { calibration in
                         Rule()
@@ -167,7 +172,8 @@ struct FoodDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Rule()
                     Button(tr("food.delete"), role: .destructive) { isConfirmingDelete = true }.rowActionStyle()
-                    FootNote(tr("food.pastUnchanged"))
+                    Rule()
+                    FootNote(tr("food.pastUnchanged")).padding(.top, Space.s)
                 }
             }
             .navigationTitle(tr("food.title"))
@@ -228,17 +234,18 @@ struct RecipeView: View {
             let recipe = stored.value
             LabelList {
                 Section {
-                    LabelRow(name: tr("batch.whole"), value: app.display.total(.energy, recipe.energy))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(tr("batch.whole")).font(.headline)
+                        HeroNumber(text: app.display.total(.energy, recipe.energy, unit: false), unit: app.display.energyUnit)
+                    }
+                    .padding(.vertical, Space.s)
                     if !recipe.ingredients.isEmpty {
                         TaskButton(tr("recipe.prepare"), systemImage: "frying.pan") { await prepare(recipe) }
                             .rowActionStyle()
                             .accessibilityIdentifier("recipe.prepare")
                     }
-                    Toggle(tr("library.favorite"), isOn: Binding(get: { recipe.isFavorite }, set: { value in
-                        Task { await change(stored) { $0.isFavorite = value } }
-                    }))
                 } footer: {
-                    FootNote(tr(recipe.ingredients.isEmpty ? "recipe.newHint" : "recipe.prepareHint"))
+                    ListNote(tr(recipe.ingredients.isEmpty ? "recipe.newHint" : "recipe.prepareHint"))
                 }
                 if let failure { Notice(.problem, failure) }
                 ListSection(tr("recipe.ingredients")) {
@@ -260,8 +267,12 @@ struct RecipeView: View {
                     .buttonStyle(.plain)
                 }
                 Section {
+                    Toggle(tr("library.favorite"), isOn: Binding(get: { recipe.isFavorite }, set: { value in
+                        Task { await change(stored) { $0.isFavorite = value } }
+                    }))
                     Button(tr("recipe.delete"), role: .destructive) { isConfirmingDelete = true }.rowActionStyle()
                 }
+                .continuesList()
             }
             .navigationTitle(recipe.name)
             .sheet(item: $editing) { ingredient in

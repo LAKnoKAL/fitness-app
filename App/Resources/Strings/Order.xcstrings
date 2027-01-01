@@ -636,13 +636,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Прочитано в меню: %@"
+            "value" : "Прочитано в меню:\n%@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read on the menu: %@"
+            "value" : "Read on the menu:\n%@"
           }
         }
       }
@@ -908,13 +908,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чому немає решти: %lld"
+            "value" : "Пропущено: %lld"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Why the rest is missing: %lld"
+            "value" : "Left out: %lld"
           }
         }
       }
@@ -1272,6 +1272,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ to %@"
+          }
+        }
+      }
+    },
+    "order.refine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уточнити пораду"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refine the advice"
           }
         }
       }

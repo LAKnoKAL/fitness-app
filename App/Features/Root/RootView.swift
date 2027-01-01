@@ -29,6 +29,7 @@ struct RootView: View {
             }
         }
         .labelStyles()
+        .keepsFieldsInView()
         .onAppear { app.appearance.apply() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await app.becameActive() } }
@@ -97,6 +98,7 @@ private struct ActionBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var size
     @State private var text = ""
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(spacing: Space.s) {
@@ -104,11 +106,16 @@ private struct ActionBar: View {
                 UndoBanner(offer: offer).transition(.move(edge: .bottom).combined(with: .opacity))
             }
             HStack(alignment: .bottom, spacing: Space.s) {
-                QuickField(text: $text)
+                QuickField(text: $text, isFocused: $isTyping)
                 if text.isEmpty {
                     Button { app.router.present(.add(.menu)) } label: {
-                        // At the largest sizes the word would leave no room for the field next to it.
-                        if size.isAccessibilitySize { Image(systemName: "plus") } else { Text(tr("common.add")) }
+                        // At the largest sizes the word would leave no room for the field next to it. Set as text, the
+                        // symbol grows with the field.
+                        if size.isAccessibilitySize {
+                            Text(Image(systemName: "plus")).padding(.vertical, Space.xs)
+                        } else {
+                            Text(tr("common.add"))
+                        }
                     }
                     .buttonStyle(PrimaryButtonStyle(isWide: false))
                     .accessibilityLabel(tr("common.add"))
@@ -131,6 +138,8 @@ private struct ActionBar: View {
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return }
         text = ""
+        // A field that keeps its focus brings the keyboard back when the conversation closes.
+        isTyping = false
         app.router.present(.add(.message(message)))
     }
 }
@@ -140,11 +149,15 @@ private struct QuickField: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var size
     @Binding var text: String
+    let isFocused: FocusState<Bool>.Binding
+
+    private var prompt: Text { Text(tr(size.isAccessibilitySize ? "today.quickFieldShort" : "today.quickField")).foregroundStyle(.inkSoft) }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: Space.xs) {
-            TextField(tr("today.quickField"), text: $text, prompt: Text(tr("today.quickField")).foregroundStyle(.inkSoft), axis: .vertical)
+            TextField(tr("today.quickField"), text: $text, prompt: prompt, axis: .vertical)
                 .lineLimit(1...4)
+                .focused(isFocused)
                 .padding(.vertical, Space.m)
                 .accessibilityIdentifier("quick.field")
             if text.isEmpty {

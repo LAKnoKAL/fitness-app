@@ -5,6 +5,11 @@ import TrackerDomain
 
 /// Opens one screen directly, so every screen can be looked at in both themes and at every text size.
 enum DebugScreens {
+    /// Drafts wait for the person. A screen that ends in "Answer", such as "photoLabelAnswer", sends its own.
+    private(set) static var sendsDraft = false
+    /// Then the page of the dish that was recommended.
+    private(set) static var opensDish = false
+
     private static func say(_ text: String, _ app: AppModel) { app.router.present(.add(.message(text))) }
 
     /// Leaves pictures and words the way another app would share them, then opens the draft.
@@ -24,7 +29,10 @@ enum DebugScreens {
             .present(host, animated: false)
     }
 
-    static func open(_ name: String, in app: AppModel) async {
+    static func open(_ screen: String, in app: AppModel) async {
+        sendsDraft = screen.hasSuffix("Answer")
+        opensDish = screen == "photoDishAnswer"
+        let name = sendsDraft ? String(screen.dropLast("Answer".count)) : screen
         let router = app.router
         let meals = (try? await app.load { try $0.fetch(MealEntry.self).map(\.value) }) ?? []
         let today = meals.filter { app.calendar.localDate(of: $0.instant) == app.today && $0.state == .consumed }
@@ -72,6 +80,8 @@ enum DebugScreens {
         case "photoLabelOpen": await show(DebugPictures.label, nil, app)
         case "photoHard": await show([DebugPictures.hardLabel], nil, app)
         case "photoMenu": await show(DebugPictures.menu, "Підбери обід", app, as: .menu)
+        case "photoDish": await show([DebugPictures.dish], "Підбери обід", app, as: .menu)
+        case "photoSupplement": await show([DebugPictures.supplement], nil, app)
         case "photoPlate": await show([DebugPictures.plate], nil, app, as: .log)
         case "photoNoTable": await show([DebugPictures.plate], nil, app)
         case "photoDraft": await app.drafts.keep(UUID(), mode: .log, note: nil, pictures: [("img-1", DebugPictures.plate)], in: app)

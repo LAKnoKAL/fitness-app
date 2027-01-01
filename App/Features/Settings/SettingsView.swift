@@ -17,6 +17,8 @@ struct SettingsView: View {
                     PageLink(tr("cloud.title")) { CloudSettings() }.accessibilityIdentifier("settings.cloud")
                     PageLink(tr("settings.profile")) { ProfileSettings() }
                     PageLink(tr("goals.title")) { GoalsView() }
+                } header: {
+                    ListTitle(tr("tab.diary"))
                 }
                 PermissionRows()
                 ReminderSettings()
@@ -24,6 +26,9 @@ struct SettingsView: View {
                 DamagedFilesSection()
                 Section {
                     PageLink(tr("settings.about")) { AboutView() }
+                } header: {
+                    Rule(weight: .heavy).padding(.horizontal, Space.l).padding(.top, Space.l).background(Theme.paper)
+                        .listRowInsets(EdgeInsets())
                 }
             }
             .navigationTitle(tr("settings.title"))
@@ -64,7 +69,7 @@ struct SettingsView: View {
                 LabeledContent(tr("settings.zone"), value: app.display.zone(app.preferences.reportingZoneID))
             }
         } footer: {
-            FootNote(tr("settings.zoneHint"))
+            ListNote(tr("settings.zoneHint"))
         }
     }
 
@@ -78,12 +83,13 @@ struct SettingsView: View {
             PageLink {
                 ExclusionsView(exclusions: app.preferences.diet.exclusions) { list in change { $0.diet.exclusions = list } }
             } label: {
-                LabeledContent(tr("settings.exclusions"), value: app.display.count(app.preferences.diet.exclusions.count))
+                let count = app.preferences.diet.exclusions.count
+                LabeledContent(tr("settings.exclusions"), value: count == 0 ? tr("settings.exclusions.none") : tr("meal.componentCount", count))
             }
         } header: {
             ListTitle(tr("settings.diet"))
         } footer: {
-            FootNote(tr("settings.dietHint"))
+            ListNote(tr("settings.dietHint"))
         }
     }
 
@@ -132,6 +138,7 @@ private struct ZonePicker: View {
                             Image(systemName: "checkmark").foregroundStyle(Theme.accent).accessibilityLabel(tr("common.selected"))
                         }
                     }
+                    .padding(.vertical, Space.m)
                 }
             }
         }
@@ -185,7 +192,7 @@ private struct ExclusionsView: View {
 
     var body: some View {
         LabelList {
-            ForEach(exclusions, id: \.self) { Text($0) }
+            ForEach(exclusions, id: \.self) { Text($0).padding(.vertical, Space.m) }
                 .onDelete { offsets in
                     exclusions.remove(atOffsets: offsets)
                     onChange(exclusions)
@@ -194,11 +201,13 @@ private struct ExclusionsView: View {
                 TextField(tr("settings.addExclusion"), text: $text, prompt: Text(tr("settings.addExclusion")).foregroundStyle(.inkSoft))
                     .onSubmit(add)
                     .accessibilityIdentifier("exclusions.field")
+                    .filledWords()
                 if !text.isEmpty {
                     Button(tr("common.add"), action: add).compactActionStyle()
                         .accessibilityIdentifier("exclusions.add")
                 }
             }
+            .padding(.vertical, Space.s)
         }
         // Whoever types a food and goes back means it.
         .onDisappear(perform: add)
@@ -228,7 +237,7 @@ private struct ProfileSettings: View {
             Section {
                 ProfileFields(profile: $profile)
             } footer: {
-                FootNote(tr("settings.profileHint"))
+                ListNote(tr("settings.profileHint"))
             }
             if let failure { Notice(.problem, failure) }
             ExpenditureSettings(profile: profile)
@@ -277,7 +286,7 @@ private struct DataSettings: View {
         } header: {
             ListTitle(tr("settings.data"))
         } footer: {
-            FootNote(tr("settings.dataHint"))
+            ListNote(tr("settings.dataHint"))
         }
         .confirmationDialog(tr("settings.eraseQuestion"), isPresented: $isConfirming, titleVisibility: .visible) {
             Button(tr("settings.eraseConfirm"), role: .destructive) {

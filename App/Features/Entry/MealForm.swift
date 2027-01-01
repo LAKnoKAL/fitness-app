@@ -32,9 +32,9 @@ struct MealForm: View {
                 ListTitle(tr("entry.foods"))
             } footer: {
                 if composer.hasUnresolvedAmounts {
-                    FootNote(tr("entry.unresolvedHint"))
+                    ListNote(tr("entry.unresolvedHint"))
                 } else if composer.teachesProduct {
-                    FootNote(tr("entry.remembered"))
+                    ListNote(tr("entry.remembered"))
                 }
             }
             when
@@ -61,12 +61,11 @@ struct MealForm: View {
         ListSection(tr("entry.meal"), value: day == app.today ? nil : app.display.dayTitle(day, today: app.today)) {
             SlotPicker(slot: Binding(get: { composer.meal.slot }, set: { composer.setSlot($0, in: app) }))
             if onApply == nil, day <= app.today {
-                Picker(tr("entry.status"), selection: Binding(get: { composer.savesAsPlan }, set: { composer.setPlan($0, in: app) })) {
-                    Text(tr("entry.eaten")).tag(false)
-                    Text(tr("entry.planned")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("entry.status")
+                ChoiceRow(
+                    options: [false, true], selection: Binding(get: { composer.savesAsPlan }, set: { composer.setPlan($0, in: app) }),
+                    title: { tr($0 ? "entry.planned" : "entry.eaten") }, id: { "entry.status." + ($0 ? "plan" : "eaten") }
+                )
+                .padding(.vertical, Space.s)
             }
         }
     }
@@ -208,7 +207,7 @@ struct MissingFactQuestion: View {
                 Text(question).fontWeight(.semibold)
                 FlowLayout(spacing: Space.s) {
                     HStack(spacing: Space.s) {
-                        DecimalField(title: question, value: $value, placeholder: "0")
+                        DecimalField(title: question, value: $value, placeholder: Display.unknown)
                             .textFieldStyle(FilledFieldStyle())
                             .frame(width: 120)
                             .accessibilityIdentifier("question.field")
@@ -244,18 +243,21 @@ struct MissingFactQuestion: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var unit: String { tr("measure.short.\(food.answerUnit(for: fact, entered: entered).rawValue)") }
+    private var answerUnit: MeasureUnit { food.answerUnit(for: fact, entered: entered) }
+    private var unit: String { tr("measure.short.\(answerUnit.rawValue)") }
 
+    /// A weight is not asked for in millilitres.
     private var question: String {
-        switch fact {
+        let isVolume = answerUnit == .milliliter
+        return switch fact {
         case .amount: tr("entry.ask.amount")
-        case .packageNetContent: tr("entry.ask.packageNetContent")
+        case .packageNetContent: tr(isVolume ? "entry.ask.packageNetContentVolume" : "entry.ask.packageNetContent")
         case .piecesPerPackage: tr("entry.ask.piecesPerPackage")
         case .pieceWeight: tr("entry.ask.pieceWeight")
-        case .servingSize: tr("entry.ask.servingSize")
+        case .servingSize: tr(isVolume ? "entry.ask.servingSizeVolume" : "entry.ask.servingSize")
         case .density: tr("entry.ask.density")
         case .cookedYield: tr("entry.ask.cookedYield")
-        case .batchYield: tr("entry.ask.batchYield")
+        case .batchYield: tr(isVolume ? "entry.ask.batchYieldVolume" : "entry.ask.batchYield")
         case .spoonCalibration(let unit, let fill):
             tr("entry.ask.spoon", tr("measure.fill.\(fill.rawValue)"), tr("measure.one.\(unit.rawValue)"))
         }
@@ -297,17 +299,20 @@ struct ImpactRow: View {
         .accessibilityIdentifier("impact.row")
     }
 
-    /// An empty day before the change reads as nothing logged, not as zero eaten.
-    private var energyChange: String {
-        let change = app.display.energy(impact.change(in: .energy), signed: true)
-        guard impact.before.componentCount > 0 else { return change }
-        return tr("diff.was", app.display.total(.energy, impact.before[.energy], unit: false)) + ", " + change
+    /// An empty day before the change reads as nothing logged, not as zero eaten. An unknown change is left out: the row above
+    /// already says what is missing.
+    private var energyChange: String? {
+        let change = impact.change(in: .energy), wasEmpty = impact.before.componentCount == 0
+        let before = wasEmpty ? nil : tr("diff.was", app.display.total(.energy, impact.before[.energy], unit: change == nil))
+        let parts = [before, change.map { app.display.energy($0, signed: true) }].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     /// "Білки +10,4 г, жири +16,2 г, вуглеводи +16,6 г"
-    private var macros: String {
-        NutrientID.macros.map { id in
-            app.display.name(id).lowercased() + " " + app.display.nutrient(id, impact.change(in: id), signed: true)
+    private var macros: String? {
+        guard NutrientID.macros.contains(where: { impact.change(in: $0) != nil }) else { return nil }
+        return NutrientID.macros.map { id in
+            app.display.name(id).lowercased() + "\u{00A0}" + app.display.nutrient(id, impact.change(in: id), signed: true)
         }.joined(separator: ", ").capitalizedFirst
     }
 }

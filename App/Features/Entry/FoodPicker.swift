@@ -111,7 +111,7 @@ struct FoodPickerList: View {
                 } header: {
                     ListTitle(tr("library.reference"))
                 } footer: {
-                    FootNote(tr("library.referenceFooter"))
+                    ListNote(tr("library.referenceFooter"))
                 }
             }
             onlineResults
@@ -133,7 +133,7 @@ struct FoodPickerList: View {
                     ForEach(online.foods, id: \.id) { food in
                         FoodRow(food: food) { Task { await pick(food) } }.disabled(isSearchingOnline)
                     }
-                    if online.foods.isEmpty { FootNote(tr("lookup.englishOnly")) }
+                    if online.foods.isEmpty { FootNote(tr("lookup.englishOnly")).padding(.vertical, Space.m) }
                 } else {
                     if let words = englishWords {
                         Button(tr(isSearchingOnline ? "lookup.searching" : "lookup.search", words), systemImage: "magnifyingglass") {
@@ -143,7 +143,9 @@ struct FoodPickerList: View {
                         .disabled(isSearchingOnline)
                         .accessibilityIdentifier("picker.online")
                     }
-                    if englishWords != query { FootNote(tr("lookup.englishOnly")).accessibilityIdentifier("picker.englishOnly") }
+                    if englishWords != query {
+                        FootNote(tr("lookup.englishOnly")).padding(.vertical, Space.m).accessibilityIdentifier("picker.englishOnly")
+                    }
                 }
             } header: {
                 ListTitle("USDA FoodData Central")
@@ -232,7 +234,7 @@ struct FoodRow: View {
     private var detail: String {
         let energy = app.display.energy(food.nutrients[.energy]?.value)
             + " / " + app.display.measure(food.basis.amount, food.basis.unit)
-        return [food.brand, energy, isFavorite ? tr("library.favorite").lowercased() : nil].compactMap(\.self).joined(separator: " · ")
+        return [food.brand, energy, isFavorite ? tr("library.favorite").lowercased() : nil].compactMap(\.self).joined(separator: ", ")
     }
 }
 
@@ -248,23 +250,24 @@ struct CaloriesOnlyForm: View {
     var body: some View {
         LabelList {
             Section {
-                TextField(tr("food.name"), text: $name, prompt: Text(tr("food.name")).foregroundStyle(.inkSoft))
-                    .focused($nameIsFocused)
-                    .accessibilityIdentifier("calories.name")
+                FieldRow(tr("food.name")) {
+                    TextField(tr("food.name"), text: $name, prompt: Text(tr("food.optional")).foregroundStyle(.inkSoft))
+                        .focused($nameIsFocused)
+                        .accessibilityIdentifier("calories.name")
+                        .filledWords()
+                }
                 AmountRow(title: tr("nutrient.energy"), unit: tr("common.unit.kcal"), value: $energy)
                 AmountRow(title: tr("nutrient.protein"), unit: tr("common.unit.g"), value: $protein)
             } footer: {
-                FootNote(tr("entry.caloriesOnlyHint"))
+                ListNote(tr("entry.caloriesOnlyHint"))
             }
         }
         .navigationTitle(tr("entry.caloriesOnly"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(tr("common.add"), action: add)
-                    .disabled(energy == nil)
-                    .accessibilityIdentifier("calories.add")
-            }
+        .bottomAction {
+            Button(tr("common.add"), action: add)
+                .disabled(energy == nil)
+                .accessibilityIdentifier("calories.add")
         }
         .onAppear { nameIsFocused = true }
     }

@@ -58,7 +58,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "За фото меню, під ваш день"
+            "value" : "За фото меню, з урахуванням з’їденого за день"
           }
         },
         "en" : {
@@ -857,7 +857,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скан етикетки"
+            "value" : "Сканувати етикетку"
           }
         },
         "en" : {
@@ -1027,13 +1027,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«%@» немає в останніх записах"
+            "value" : "Не знайдено: «%@»"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” is not in recent entries"
+            "value" : "Not found: “%@”"
           }
         }
       }
@@ -1044,13 +1044,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Можна записати це як нову їжу."
+            "value" : "В останніх записах такого немає. Можна записати це як нову їжу."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can log it as new food."
+            "value" : "It is not in recent entries. You can log it as new food."
           }
         }
       }
@@ -1180,7 +1180,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Їжу на фото iPhone сам не впізнає. Напишіть, наприклад: «180 г курки і рис»."
+            "value" : "iPhone сам не впізнає їжу на фото. Напишіть, наприклад: «180 г курки і рис»."
           }
         },
         "en" : {

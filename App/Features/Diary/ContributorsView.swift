@@ -58,7 +58,7 @@ struct ContributorsView: View {
                     }
                 }
                 ListSection(tr("contributors.items")) {
-                    if content.known.isEmpty { Text(tr("contributors.none")).foregroundStyle(.inkSoft) }
+                    if content.known.isEmpty { Text(tr("contributors.none")).foregroundStyle(.inkSoft).padding(.vertical, Space.m) }
                     ForEach(content.known) { row in rowView(row, total: content.total.known) }
                 }
                 if !content.supplements.isEmpty {
@@ -95,7 +95,7 @@ struct ContributorsView: View {
             LabelRow(
                 name: row.dose.label.name, value: app.display.amount(nutrient, row.amount),
                 detail: [range.count > 1 ? app.display.dayText(row.day) : nil, app.display.units(row.dose.units, of: row.dose.label)]
-                    .compactMap(\.self).joined(separator: " · "),
+                    .compactMap(\.self).joined(separator: ", "),
                 valueDetail: row.amount.qualifier == .lessThan ? nil : row.amount.value.divided(by: total).map(app.display.percent),
                 opens: true
             )
@@ -107,13 +107,13 @@ struct ContributorsView: View {
     private func detail(_ row: Row) -> String {
         var parts = [app.display.portion(row.component), tr("source.\(row.component.food.source.kind.rawValue)")]
         if range.count > 1 { parts.insert(app.display.dayText(row.day), at: 0) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     private func period(_ content: Content) -> String {
         range.count == 1
             ? app.display.dayText(range.start, weekday: true)
-            : app.display.rangeTitle(range) + ". " + tr("contributors.completeDays", content.completeDays, range.count)
+            : app.display.period(range) + ". " + tr("contributors.completeDays", content.completeDays, range.count)
     }
 
     private func load() async {

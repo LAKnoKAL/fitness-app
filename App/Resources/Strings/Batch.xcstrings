@@ -160,7 +160,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Решту викинуто"
+            "value" : "Списати решту"
           }
         },
         "en" : {
@@ -200,7 +200,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ left"
+            "value" : "Left: %@"
           }
         }
       }
@@ -228,13 +228,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "не зважено"
+            "value" : "Не зважено"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "not weighed"
+            "value" : "Not weighed"
           }
         }
       }

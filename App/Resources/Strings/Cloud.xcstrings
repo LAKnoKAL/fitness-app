@@ -58,13 +58,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ніколи не надсилаються: дані «Здоров’я», ліки, цілі, профіль і щоденник."
+            "value" : "Не надсилаються дані Apple Health, ліки, цілі, профіль і щоденник."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Never sent: Health data, medicine, goals, your profile or the diary."
+            "value" : "Never sent: Apple Health data, medicine, goals, your profile or the diary."
           }
         }
       }
@@ -143,13 +143,30 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Код підключення"
+            "value" : "Код під’єднання"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pairing code"
+          }
+        }
+      }
+    },
+    "cloud.codeKept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код збережено."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code is saved."
           }
         }
       }
@@ -177,13 +194,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Код збережено. Введіть новий, щоб замінити."
+            "value" : "Новий код"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Code saved. Type a new one to replace it."
+            "value" : "New code"
           }
         }
       }
@@ -194,7 +211,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Підключити"
+            "value" : "Під’єднати"
           }
         },
         "en" : {
@@ -211,7 +228,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Підключено"
+            "value" : "Під’єднано"
           }
         },
         "en" : {
@@ -398,7 +415,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цей спосіб недоступний для програми."
+            "value" : "Цей спосіб недоступний для застосунку."
           }
         },
         "en" : {
@@ -602,7 +619,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер не прийняв код підключення."
+            "value" : "Сервер не прийняв код під’єднання."
           }
         },
         "en" : {
@@ -738,13 +755,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Опишіть їжу словами або перевірте сервер у Параметрах."
+            "value" : "Опишіть їжу словами або перевірте сервер: Налаштування → Хмарна допомога."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Describe the food in words, or check the server in Settings."
+            "value" : "Describe the food in words, or check the server: Settings → Cloud help."
           }
         }
       }
@@ -823,7 +840,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OpenAI не дозволяє приватним програмам використовувати підписку ChatGPT."
+            "value" : "OpenAI не дозволяє приватним застосункам використовувати підписку ChatGPT."
           }
         },
         "en" : {
@@ -915,6 +932,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Who reads photos"
+          }
+        }
+      }
+    },
+    "cloud.recheck" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірити й зберегти"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check and save"
           }
         }
       }

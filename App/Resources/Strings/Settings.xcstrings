@@ -160,13 +160,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "дозволено"
+            "value" : "Дозволено"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "allowed"
+            "value" : "Allowed"
           }
         }
       }
@@ -177,13 +177,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "не дозволено"
+            "value" : "Не дозволено"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "not allowed"
+            "value" : "Not allowed"
           }
         }
       }
@@ -194,13 +194,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "спитає перед першим фото"
+            "value" : "Спитає перед першим фото"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "asks before the first photo"
+            "value" : "Asks before the first photo"
           }
         }
       }
@@ -228,13 +228,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "жіночий (−161)"
+            "value" : "Жіночий (−161)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "female (−161)"
+            "value" : "Female (−161)"
           }
         }
       }
@@ -245,13 +245,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "чоловічий (+5)"
+            "value" : "Чоловічий (+5)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "male (+5)"
+            "value" : "Male (+5)"
           }
         }
       }
@@ -262,13 +262,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "не рахувати"
+            "value" : "Не рахувати"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "don’t estimate"
+            "value" : "Don’t estimate"
           }
         }
       }
@@ -432,7 +432,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваші початкові значення, вбудовані в цю збірку програми, лишаться, доки ви не видалите саму програму."
+            "value" : "Ваші початкові значення, вбудовані в цю збірку застосунку, лишаться, доки ви не видалите сам застосунок."
           }
         },
         "en" : {
@@ -473,6 +473,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Don’t suggest"
+          }
+        }
+      }
+    },
+    "settings.exclusions.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing"
           }
         }
       }
@@ -636,7 +653,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Без жодного з них щоденник працює далі."
+            "value" : "Щоденник працює і без цих дозволів."
           }
         },
         "en" : {
@@ -653,13 +670,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "калорії"
+            "value" : "Калорії"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "calories"
+            "value" : "Calories"
           }
         }
       }
@@ -670,13 +687,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ціна"
+            "value" : "Ціна"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "price"
+            "value" : "Price"
           }
         }
       }
@@ -687,13 +704,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "білок"
+            "value" : "Білок"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "protein"
+            "value" : "Protein"
           }
         }
       }

@@ -73,7 +73,15 @@ struct ReplyBlock: View {
             DaySummaryBlock(day: day)
         case .needsMenu:
             MealIdeasBlock(words: turn.message.text) { model.take($0, for: turn, in: app) } rest: { hasIdeas in
-                EmptyNote(tr(hasIdeas ? "assistant.orMenu" : "assistant.needsMenu"), hint: tr("assistant.needsMenuHint")) { sources }
+                if hasIdeas {
+                    // The ideas answer what was asked. This is only another way.
+                    LabelSection(tr("assistant.orMenu")) {
+                        Text(tr("assistant.needsMenuHint")).foregroundStyle(.inkSoft).padding(.bottom, Space.s)
+                        sources
+                    }
+                } else {
+                    EmptyNote(tr("assistant.needsMenu"), hint: tr("assistant.needsMenuHint")) { sources }
+                }
             }
         case .needsPicture:
             EmptyNote(tr("assistant.needsPicture"), hint: tr("assistant.needsPictureHint")) { sources }
@@ -352,6 +360,7 @@ private struct DaySummaryBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let overview {
+                Text(app.display.dayTitle(day, today: app.today)).foregroundStyle(.inkSoft).padding(.bottom, Space.xs)
                 BudgetLabel(overview: overview, opensContributors: false)
             } else {
                 ProgressView().accessibilityLabel(tr("assistant.working"))

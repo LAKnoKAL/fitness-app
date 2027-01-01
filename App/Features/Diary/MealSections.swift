@@ -54,11 +54,11 @@ struct MealRow: View {
         .accessibilityIdentifier("meal.row")
     }
 
-    /// "Обід · 200 г"
+    /// "Обід, 200 г"
     private var detail: String {
         let what = meal.components.count == 1
             ? app.display.portion(meal.components[0]) : tr("meal.componentCount", meal.components.count)
-        return tr("meal.\(meal.slot.rawValue)") + " · " + what
+        return tr("meal.\(meal.slot.rawValue)") + ", " + what
     }
 }
 
@@ -70,7 +70,7 @@ private struct PlannedMealRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             MealRow(meal: meal)
-            HStack(spacing: Space.s) {
+            FlowLayout(spacing: Space.s) {
                 Button(tr("meal.confirmPlan")) { Task { await confirm() } }.accessibilityIdentifier("plan.confirm")
                 Button(tr("meal.change")) { app.router.present(.editMeal(meal.id)) }
             }

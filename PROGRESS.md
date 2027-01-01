@@ -1,58 +1,64 @@
 # Progress
 
-State on 2026-12-29, 07:00. Work stopped in the middle because a usage limit was reached. The app builds and runs in the simulator. It is not on the iPhone yet.
+State on 2027-01-01. All five milestones are built, and the app runs in the simulator. It is not on an iPhone yet. What only a real phone can show is open, see the last column.
 
-## Where each milestone stands
+## Requirements
 
-| Milestone | State |
-|---|---|
-| 1. Offline diary, exact arithmetic, undo | Works |
-| 2. Chat, photos, labels, menus, barcode, optional server, old messages | Works in the simulator. A review found 37 things to fix in the chat and 20 in the server part, see below |
-| 3. Apple Health, energy balance, weight | Works with invented data, also against the real Health store of a simulator. Never run with a watch |
-| 4. Pills, schedules, reminders, stock, vitamins | Works with invented data, with morning, midday and evening. Two serious findings about importing schedules are open |
-| 5. Goals, reports, CSV, PDF, export and import | Works with invented data |
-| Install on the iPhone | Not started |
+Each row is in one of three states. **Tested**: automated tests cover it on this Mac. **Manual check pending**: the code is there and was tested with stand-ins, and somebody has to look at it on the iPhone. **Blocked**: it cannot be finished here, with the reason.
 
-## What the user asked for last
+| Requirement | State | Where |
+|---|---|---|
+| Diary: add, change, undo, relaunch; day, week and month agree | Tested | Domain tests, `DiaryFlowTests`, cases N01 to N09 |
+| Portions, packs, spoons, raw and cooked, leftovers, dishes divided over days | Tested | `QuantityTests`, `BatchUndoTests`, cases S04, S07, S18 |
+| Sentences in Ukrainian, English and Polish, corrections in words | Tested | `SentenceTests`, `ChatTests`, `ConversationTests` |
+| Old messages from another chat | Tested | `PastMessagesTests` |
+| Labels and menus from photos | Tested on drawn pictures, manual check pending on real ones | `PictureTests`, [docs/EVALUATION.md](docs/EVALUATION.md) |
+| Barcode with the camera | Manual check pending | The simulator has no camera |
+| Share extension | Tried by hand in the simulator, manual check pending on a locked phone | [docs/DEVICE-QA.md](docs/DEVICE-QA.md), section 2 |
+| Cloud analysis, USDA and Open Food Facts through your server | Tested with made-up answers, blocked for the live services | Needs a server with HTTPS and your own keys |
+| ChatGPT subscription | Blocked | OpenAI does not offer it to private iPhone apps, see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
+| Energy from Apple Health, once and without double counting | Tested with invented data, also against the Health store of a simulator. Manual check pending with a watch | Cases E01 to E07, S09, S10 |
+| Reading Health in the background | Manual check pending | The signing profile of a free account allows it |
+| Weight, trend, estimate without Health | Tested | `WeightTrendTests`, `ActivityTests` |
+| Schedules, trips, clock changes, repeated and old alerts | Tested | Cases P01 to P03, S11 to S13 |
+| Alerts on a locked phone, in a Focus, after a restart | Manual check pending | [docs/DEVICE-QA.md](docs/DEVICE-QA.md), section 4 |
+| Medications from Apple Health | Tested with invented data, manual check pending | iOS 26 or later |
+| Stock, vitamins and minerals from food and pills, supplement labels | Tested, labels only on drawn pictures | Cases V01, V02, S14 |
+| Goals for day, week and month, exceptions, reports | Tested | Cases G01 to G03, R01, R02 |
+| CSV, PDF, export, import, erasing | Tested, manual check pending for alerts and the Keychain after erasing | Cases S16, S17 |
+| Light, dark, English, the largest text | Every screen looked at in the simulator, key screens also on the smallest iPhone | [docs/DESIGN.md](docs/DESIGN.md) |
+| VoiceOver | Names and order checked in the simulator, manual check pending | |
+| Accuracy on real food | Blocked | Takes weighed meals, and labels and menus photographed with consent |
 
-1. Bring in the rest of the fixes: health, reports, export and import, pills, and the way sentences are read are in. Chat and menus are not.
-2. Run all tests: not done as a whole. What ran is below.
-3. Check every screen against the ten signs of generic design: only the pills screens, light and Ukrainian.
-4. Update the documents: begun.
+[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) names the test behind every supplied acceptance case.
+
+## Decisions of the user after the specification
+
+- Meals have a name (breakfast, lunch, dinner, snack) and a day. No screen asks for or shows an hour.
+- Pills have a part of the day: morning, midday, evening. The three hours are set once in the reminder settings.
+- A dark theme, and a check of every screen against the ten signs of generic design.
 
 ## Checks that ran on this state
 
-| Check | Result |
-|---|---|
-| `swift test --package-path Packages/TrackerKit` | 1152 passed. One of them only after a corrected number, repeated together with its suite |
-| `Tests/AppTests` (70 tests) | passed |
-| UI: Activity (11), Conversation (4), Picture (6), Reports (3), Goals (3), Transfer (2), TransferScreens (2), FirstStart (2) | passed, five of them at the second attempt after a repair |
-| `scripts/strings.py check`, `scripts/design-check.py`, `scripts/acceptance.py check` | fine |
+RESULTS
 
-Not run on this state: the UI tests of pills, doses, products, diary, old messages, the damaged diary and the server, and `cd backend && npm test`.
+The simulators ran iOS 27.0. The app is built for iOS 17.0 and later and has not run on anything older than 27.0.
 
-`scripts/verify.sh` and `scripts/install.sh` have never been tried. The simulators ran iOS 27.0, nothing older.
+## Open risks
 
-## Known problems, worst first
+- Reminders are only as reliable as iOS. Keep your present reminder next to the app for at least a week.
+- A free Apple account signs the app for seven days. After that it does not open until it is installed again. The entries stay.
+- There is no copy of the diary anywhere else. A lost phone is a lost diary, unless you export it now and then.
+- Calories guessed from a dish name, a menu or a photo can be far off. The app shows a range and says that it is an estimate.
+- On a strongly creased pack a value can still come from the next row. Compare the numbers with the pack before you save.
 
-1. Importing a newer version of a schedule leaves the doses it dropped ringing for up to 35 days, so the phone can ask for two tablets instead of one (time-1).
-2. An import with every choice left as it is can end the schedule that runs on this phone (last entry in `third/fix-transfer.md`).
-3. A supplement label can be read with doubled or lost amounts: «у 2-х капсулах», a salt in brackets, "5,000 IU" typed as printed (panel-1, 2, 3, 11).
-4. A product corrected in the library is still logged with its old numbers (food-1).
-5. Words written after a photo do not reach the draft, so a reopened draft lands on another day (talk-draft-words).
+## Known limits
 
-## Unfinished work
+- One workout recorded by two apps counts as two in the number of workouts. Burned energy is not affected.
+- Words typed on a page inside the settings, such as the address of the server, are lost when an alert is opened at that moment.
+- Copying Ukrainian text out of the PDF gives a wrong "к". It looks right on paper.
+- Dishes of a menu that the server read do not say which model read them. Entries from photos do.
 
-Everything is in `docs/pending`, only on this Mac.
+## Next
 
-- `fix-talk.patch` and `fix-menu.patch` hold the chat and the menus, nearly finished. `fix-store.patch` holds raw and cooked weights and own measures. `fix-reports.patch` and `fix-transfer.patch` hold the hours without data and the day note in reports and exports. The other patches are small leftovers. Nobody has reviewed them.
-- `third/` holds the confirmed findings of the review, one file per part. The files that begin with `lead-` are about the chat, the server, food entry and the start of the app. `health-unconfirmed.md` still needs a second reader. Reports, export and the way sentences are read have not been reviewed.
-
-To go on:
-
-1. Finish and bring in the chat, the menus and the store, one at a time, with their tests.
-2. Fix the findings in `third/`, beginning with the known problems above.
-3. Run `scripts/verify.sh --ui`. `WORKERS=3` makes it faster.
-4. Look at every screen in light, dark, English and the largest text, against `docs/DESIGN.md`.
-5. Finish the documents. A draft of this file with one row per requirement is `docs/pending/PROGRESS-draft.md`.
-6. Install on the iPhone with `scripts/install.sh`. The phone has to be unlocked.
+Install it with `scripts/install.sh` and go through [docs/DEVICE-QA.md](docs/DEVICE-QA.md). The phone has to be unlocked. Fill in `App/Private/PrivateProfile.json` first if the first start should offer your own values, see [README.md](README.md).

@@ -24,7 +24,7 @@ struct HabitsView: View {
                     }
                     .onDelete { offsets in forget(offsets.map { habits[$0] }) }
                 } footer: {
-                    FootNote(tr("habits.hint"))
+                    ListNote(tr("habits.hint"))
                 }
                 Section {
                     Button(tr("habits.forgetAll"), role: .destructive) { isForgettingAll = true }
@@ -44,7 +44,7 @@ struct HabitsView: View {
 
     private func detail(_ habit: FoodHabit) -> String {
         [habit.food.name + (habit.food.brand.map { ", " + $0 } ?? ""),
-         tr(habit.isRecurring ? "habits.confirmed" : "habits.once", habit.timesConfirmed)].joined(separator: " · ")
+         tr(habit.isRecurring ? "habits.confirmed" : "habits.once", habit.timesConfirmed)].joined(separator: ", ")
     }
 
     private func load() async {

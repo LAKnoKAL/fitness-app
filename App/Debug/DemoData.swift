@@ -76,7 +76,7 @@ nonisolated enum DemoData {
         state: .asSold, carbohydrateConvention: .available, dairy: .explicit, source: FoodSource(kind: .label)
     )
     static let milk = FoodSnapshot(
-        name: "Молоко безлактозне 0,2 %", basis: .per100ml,
+        name: "Молоко безлактозне 0,2\u{00A0}%", basis: .per100ml,
         nutrients: NutrientVector(energy: 36, protein: "3.4", fat: "0.2", carbohydrate: 5),
         packaging: Packaging(netVolume: 1000), state: .asSold, carbohydrateConvention: .available,
         dairy: .lactoseFree, source: FoodSource(kind: .label)

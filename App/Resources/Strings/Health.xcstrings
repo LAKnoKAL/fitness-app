@@ -109,13 +109,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Показуються поруч і калорій не додають."
+            "value" : "Показуються окремо від калорій і нічого до них не додають."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shown alongside. They add no calories."
+            "value" : "Shown apart from calories and add nothing to them."
           }
         }
       }
@@ -160,13 +160,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple Health повернув помилку %lld. Спробуйте ще раз."
+            "value" : "Apple Health не відповів (код %lld). Спробуйте ще раз."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple Health returned error %lld. Try again."
+            "value" : "Apple Health didn’t respond (code %lld). Try again."
           }
         }
       }

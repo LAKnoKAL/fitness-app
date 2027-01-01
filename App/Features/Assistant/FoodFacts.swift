@@ -30,7 +30,7 @@ struct FoodFacts: View {
                     .accessibilityIdentifier("label.edit")
             }
         } label: {
-            Text(tr("label.allValues")).accessibilityIdentifier("label.all")
+            Text(tr("label.allValues")).padding(.vertical, Space.s).accessibilityIdentifier("label.all")
         }
         .labelDisclosure()
     }

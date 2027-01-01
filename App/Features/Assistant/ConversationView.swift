@@ -219,7 +219,7 @@ private struct OutcomeLine: View {
     }
 }
 
-/// Text field with the four kinds of request always in sight.
+/// Text field with the four kinds of request above it.
 private struct ConversationComposer: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var size
@@ -231,7 +231,7 @@ private struct ConversationComposer: View {
             ScrollViewReader { scroll in
                 ScrollView(.horizontal) {
                     HStack(spacing: Space.s) {
-                        ForEach([AssistantMode.log, .menu, .label, .correction], id: \.self) { mode in
+                        ForEach(modes, id: \.self) { mode in
                             Button(tr("assistant.mode.\(mode.rawValue)")) { model.mode = model.mode == mode ? nil : mode }
                                 .buttonStyle(ChoiceButtonStyle(isChosen: mode == shownMode))
                                 .accessibilityAddTraits(mode == shownMode ? .isSelected : [])
@@ -240,10 +240,11 @@ private struct ConversationComposer: View {
                     }
                 }
                 .scrollIndicators(.hidden)
-                // A suggested mode has to be readable, not half behind the edge.
-                .onChange(of: shownMode, initial: true) { _, mode in
-                    withAnimation { scroll.scrollTo(mode ?? .log, anchor: mode == nil ? .leading : .center) }
-                }
+                // Runs to both edges of the screen, where a cut chip says that more follow.
+                .contentMargins(.horizontal, Space.l, for: .scrollContent)
+                .padding(.horizontal, -Space.l)
+                .animation(.smooth, value: shownMode)
+                .onChange(of: shownMode) { withAnimation { scroll.scrollTo(modes[0], anchor: .leading) } }
             }
             if !model.attachments.isEmpty {
                 PictureStrip(pictures: model.attachments, onRemove: { picture in Task { await model.detach(picture, in: app) } }) {
@@ -286,6 +287,7 @@ private struct ConversationComposer: View {
         TextField(tr("assistant.field"), text: $model.text, prompt: Text(prompt).foregroundStyle(.inkSoft), axis: .vertical)
             .lineLimit(1...5)
             .padding(Space.m)
+            .frame(minHeight: 52)
             .background(Theme.raised, in: .rect(cornerRadius: Radius.panel))
             .focused(isFocused)
             .accessibilityIdentifier("assistant.field")
@@ -303,5 +305,11 @@ private struct ConversationComposer: View {
     }
 
     private var shownMode: AssistantMode? { model.mode ?? model.suggestedMode }
+
+    /// The chosen or suggested one stands first. Further back it would be cut by an edge, or cut another one.
+    private var modes: [AssistantMode] {
+        let all: [AssistantMode] = [.log, .menu, .label, .correction]
+        return all.filter { $0 == shownMode } + all.filter { $0 != shownMode }
+    }
     private var prompt: String { tr("assistant.prompt.\(shownMode?.rawValue ?? "log")") }
 }

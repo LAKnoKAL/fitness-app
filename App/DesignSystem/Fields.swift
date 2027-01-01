@@ -13,11 +13,13 @@ struct DecimalField: View {
     /// Text the field set itself. It may be rounded, and reading it back would change the value just by showing it.
     @State private var shown: String?
     @FocusState private var isFocused: Bool
+    @Environment(\.taps) private var taps
 
     var body: some View {
         TextField(title, text: $text, prompt: Text(placeholder).foregroundStyle(.inkSoft))
             .keyboardType(.decimalPad)
             .focused($isFocused)
+            .onChange(of: taps) { isFocused = true }
             .onChange(of: isFocused) { _, focused in
                 // The next digit replaces the old amount instead of joining it.
                 guard focused, !text.isEmpty else { return }
@@ -76,6 +78,42 @@ struct FieldRow<Content: View>: View {
     }
 }
 
+extension View {
+    /// The surface of everything that can be filled in, behind a number of a row.
+    func filledNumber() -> some View { modifier(FilledSurface(isNumber: true)) }
+    /// The same as wide as the row allows, for the one number a form is about.
+    func filledAmount() -> some View { modifier(FilledSurface(isNumber: false)) }
+    /// The same for a few words, which are read and not compared like numbers.
+    func filledWords() -> some View { fontWeight(.regular).multilineTextAlignment(.leading).modifier(FilledSurface(isNumber: false)) }
+}
+
+extension EnvironmentValues {
+    /// Counts the taps next to a number field, on its surface or its row, that are meant for it.
+    @Entry fileprivate var taps = 0
+}
+
+private struct FilledSurface: ViewModifier {
+    let isNumber: Bool
+    @ScaledMetric private var numberWidth: CGFloat = 96
+    @Environment(\.taps) private var tapsOnRow
+    @State private var taps = 0
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.taps, tapsOnRow + taps)
+            .padding(.horizontal, Space.s)
+            .padding(.vertical, Space.xs)
+            .frame(minWidth: 72, maxWidth: isNumber ? numberWidth : .infinity, minHeight: 36)
+            .background {
+                // The field itself is only as tall as its text, so the surface takes the taps around it.
+                RoundedRectangle(cornerRadius: Radius.control).fill(Theme.raised)
+                    .contentShape(Rectangle().inset(by: -Space.xs))
+                    .onTapGesture { taps += 1 }
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
 /// Label on the left, amount and fixed unit on the right.
 struct AmountRow: View {
     let title: String
@@ -83,15 +121,39 @@ struct AmountRow: View {
     /// "<" or "≈", as it is printed. It goes with the number it belongs to.
     var sign: String?
     @Binding var value: Rational?
+    @State private var taps = 0
 
     var body: some View {
         FieldRow(title) {
             HStack(spacing: Space.s) {
                 if let sign { Text(sign).foregroundStyle(.inkSoft) }
                 DecimalField(title: unit.isEmpty ? title : title + ", " + unit, value: $value, placeholder: Display.unknown)
-                    .frame(minWidth: 60)
+                    .filledNumber()
                 Text(unit).layoutPriority(1).foregroundStyle(.inkSoft).accessibilityHidden(true)
             }
         }
+        // There is nothing else to tap here, so the whole row leads to its field.
+        .onTapGesture { taps += 1 }
+        .environment(\.taps, taps)
+    }
+}
+
+extension View {
+    /// iOS moves a field above the keyboard, but not above the button that stands on it, where nobody could read what is
+    /// being typed.
+    func keepsFieldsInView() -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            UIApplication.shared.sendAction(#selector(UIResponder.scrollAboveBar), to: nil, from: nil, for: nil)
+        }
+    }
+}
+
+private extension UIResponder {
+    /// Sent to whatever is being typed into.
+    @objc func scrollAboveBar() {
+        guard let field = self as? UIView,
+              let page = sequence(first: field, next: \.superview).dropFirst().first(where: { $0 is UIScrollView }) as? UIScrollView
+        else { return }
+        page.scrollRectToVisible(field.convert(field.bounds.insetBy(dx: 0, dy: -Space.l), to: page), animated: true)
     }
 }

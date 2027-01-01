@@ -39,7 +39,8 @@ struct MealIdeasBlock<Rest: View>: View {
         if let protein = idea.meal.totals[.protein].completeValue {
             lines.insert(tr("nutrient.protein") + " " + app.display.nutrient(.protein, protein), at: 0)
         }
-        return lines.joined(separator: ". ") + (idea.notices.contains(where: OrderText.isCaution) ? ". " + tr("ideas.check") : "")
+        if idea.notices.contains(where: OrderText.isCaution) { lines.append(tr("ideas.check")) }
+        return lines.joined(separator: "\n")
     }
 
     private func load() async {

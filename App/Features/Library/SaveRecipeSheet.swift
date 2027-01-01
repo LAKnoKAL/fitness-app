@@ -34,11 +34,14 @@ struct SaveRecipeSheet: View {
         NavigationStack {
             LabelList {
                 Section {
-                    TextField(tr("recipe.name"), text: $name, prompt: Text(tr("recipe.name")).foregroundStyle(.inkSoft))
-                        .focused($isNaming)
-                        .accessibilityIdentifier("recipe.name")
+                    FieldRow(tr("food.name")) {
+                        TextField(tr("recipe.name"), text: $name, prompt: Text(Display.unknown).foregroundStyle(.inkSoft))
+                            .focused($isNaming)
+                            .accessibilityIdentifier("recipe.name")
+                            .filledWords()
+                    }
                 } footer: {
-                    if ingredients.isEmpty { FootNote(tr("recipe.newHint")) }
+                    if ingredients.isEmpty { ListNote(tr("recipe.newHint")) }
                 }
                 if !ingredients.isEmpty {
                     ListSection(tr("recipe.ingredients")) {
@@ -51,11 +54,11 @@ struct SaveRecipeSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    TaskButton(tr("common.save")) { await save() }
-                        .disabled(trimmed.isEmpty)
-                        .accessibilityIdentifier("recipe.save")
-                }
+            }
+            .bottomAction {
+                TaskButton(tr("common.save")) { await save() }
+                    .disabled(trimmed.isEmpty)
+                    .accessibilityIdentifier("recipe.save")
             }
         }
         .onAppear { isNaming = ingredients.isEmpty }

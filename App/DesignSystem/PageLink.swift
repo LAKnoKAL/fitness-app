@@ -13,7 +13,7 @@ struct PageLink<Destination: View, Label: View>: View {
 
     var body: some View {
         NavigationLink(destination: destination) {
-            HStack(spacing: Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 label().frame(maxWidth: .infinity, alignment: .leading)
                 Disclosure()
             }
@@ -22,8 +22,15 @@ struct PageLink<Destination: View, Label: View>: View {
     }
 }
 
-extension PageLink where Label == Text {
+extension PageLink where Label == PageTitle {
     init(_ title: String, @ViewBuilder destination: @escaping () -> Destination) {
-        self.init(destination: destination) { Text(title) }
+        self.init(destination: destination) { PageTitle(text: title) }
     }
+}
+
+/// Name of a page with the air of any other row.
+struct PageTitle: View {
+    let text: String
+
+    var body: some View { Text(text).padding(.vertical, Space.m) }
 }

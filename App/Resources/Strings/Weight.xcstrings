@@ -30,7 +30,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ less than over the previous 7 days"
+            "value" : "%@ less than in the previous 7 days"
           }
         }
       }
@@ -81,7 +81,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ more than over the previous 7 days"
+            "value" : "%@ more than in the previous 7 days"
           }
         }
       }
@@ -466,7 +466,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, дні із записами: %2$lld з 7"
+            "value" : "%1$@, днів із записами: %2$lld з 7"
           }
         },
         "en" : {

@@ -5,6 +5,7 @@ import TrackerDomain
 struct MealDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var size
     let mealID: UUID
     @State private var state = LoadState<Content>.loading
     @State private var failure: String?
@@ -103,7 +104,9 @@ struct MealDetailView: View {
     private var planActions: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text(tr("meal.plannedHint")).foregroundStyle(.inkSoft)
-            HStack(spacing: Space.s) {
+            // Side by side the words would break at the largest text.
+            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
+            layout {
                 Button(tr("meal.confirmPlan")) {
                     Task { await run { try $0.confirmPlan(mealID: mealID) } }
                 }
@@ -155,7 +158,7 @@ private struct MealTotal: View {
             Text(when).foregroundStyle(.inkSoft).padding(.top, Space.xs)
             if let energy = meal.totals[.energy].knownValue {
                 HeroNumber(
-                    text: (meal.totals[.energy].coverage == .partial ? "≥" : "") + app.display.energy(energy, unit: false),
+                    text: (meal.totals[.energy].coverage == .partial ? "≥\u{00A0}" : "") + app.display.energy(energy, unit: false),
                     unit: app.display.energyUnit
                 )
                 .accessibilityIdentifier("meal.total.energy")
@@ -218,7 +221,7 @@ private struct ComponentSection: View {
                 if let contribution = component.contribution { MacroLine(vector: contribution).padding(.top, Space.xs) }
             }
             if isEditable {
-                HStack(spacing: Space.s) {
+                FlowLayout(spacing: Space.s) {
                     Button(tr("entry.changeAmount")) { isEditing = true }
                         .accessibilityHint(tr("entry.editAmountHint"))
                         .accessibilityIdentifier("component.amount")
@@ -240,7 +243,7 @@ private struct ComponentSection: View {
 
     private var sources: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            fact(tr("meal.composition"), SourceText.full(component.food, display: app.display).joined(separator: ", "))
+            fact(tr("food.source"), SourceText.full(component.food, display: app.display).joined(separator: ", "))
             fact(tr("meal.amountFrom"), tr("evidence.\(component.portion.evidence.source.rawValue)"))
             if let note = component.portion.evidence.note { fact(tr("meal.note"), note) }
             ForEach(component.portion.deductions, id: \.self) { deduction in
@@ -288,7 +291,8 @@ struct MacroLine: View {
     let vector: NutrientVector
 
     var body: some View {
-        Text(NutrientID.macros.map { app.display.name($0).lowercased() + " " + app.display.nutrient($0, vector[$0]?.value) }
+        // A number never starts a line without its name.
+        Text(NutrientID.macros.map { app.display.name($0).lowercased() + "\u{00A0}" + app.display.nutrient($0, vector[$0]?.value) }
             .joined(separator: ", ").capitalizedFirst)
             .font(.footnote).foregroundStyle(.inkSoft).monospacedDigit()
     }
@@ -368,8 +372,10 @@ struct MealChangeRow: View {
         VStack(alignment: .leading, spacing: 0) {
             Text((change.after ?? change.before).map(Display.name) ?? "").fontWeight(.semibold)
             if let after = change.after {
+                // A state that changes has a row of its own below.
+                let keepsState = change.before.map { $0.state == after.state } ?? true
                 Text(app.display.dayTitle(app.calendar.localDate(of: after.instant), today: app.today)
-                    + ", " + tr("meal.state.\(after.state.rawValue)").lowercased())
+                    + (keepsState ? ", " + tr("meal.state.\(after.state.rawValue)").lowercased() : ""))
                     .font(.footnote).foregroundStyle(.inkSoft).padding(.top, Space.xs)
             }
             MealDiffRows(rows: MealDiff.rows(from: change.before, to: change.after, display: app.display))
@@ -384,6 +390,7 @@ struct MealDiffRows: View {
 
     var body: some View {
         ForEach(rows, id: \.self) { row in
+            Rule()
             LabelRow(name: row.name, value: row.value, detail: row.detail, valueDetail: row.earlier.map { tr("diff.was", $0) })
         }
     }

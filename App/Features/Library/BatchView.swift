@@ -62,7 +62,11 @@ struct BatchView: View {
                         ShareBar(ledger: content.ledger)
                     }
                     .padding(.vertical, Space.s)
-                    LabelRow(name: tr("batch.whole"), value: app.display.total(.energy, batch.totals[.energy]))
+                    // The bar ends the block, and a line right under it would look like a second one.
+                    .listRowSeparator(.hidden)
+                    if content.ledger.available < 1 {
+                        LabelRow(name: tr("batch.whole"), value: app.display.total(.energy, batch.totals[.energy]))
+                    }
                     if content.ledger.available.isPositive {
                         Button(tr("batch.takePortion"), systemImage: "fork.knife") {
                             app.router.present(.add(.batchPortion(batchID)))
@@ -102,10 +106,10 @@ struct BatchView: View {
                 } header: {
                     ListTitle(tr("recipe.ingredients"))
                 } footer: {
-                    FootNote(tr("batch.editHint"))
+                    ListNote(tr("batch.editHint"))
                 }
                 ListSection(tr("batch.portions")) {
-                    if content.ledger.allocations.isEmpty { Text(tr("batch.noPortions")).foregroundStyle(.inkSoft) }
+                    if content.ledger.allocations.isEmpty { Text(tr("batch.noPortions")).foregroundStyle(.inkSoft).padding(.vertical, Space.m) }
                     ForEach(content.ledger.allocations, id: \.componentID) { allocation in
                         Button { app.router.push(.meal(allocation.mealID)) } label: {
                             LabelRow(
@@ -252,29 +256,34 @@ struct YieldSheet: View {
         NavigationStack {
             LabelList {
                 Section {
-                    HStack {
-                        DecimalField(title: tr("batch.yield"), value: $amount).accessibilityIdentifier("yield.value")
-                        Picker(tr("entry.unit"), selection: $unit) {
-                            ForEach([MeasureUnit.gram, .milliliter, .piece, .serving], id: \.self) {
-                                Text(tr("measure.short.\($0.rawValue)")).tag($0)
+                    FieldRow(tr("entry.amount")) {
+                        HStack {
+                            DecimalField(title: tr("batch.yield"), value: $amount, placeholder: Display.unknown)
+                                .accessibilityIdentifier("yield.value")
+                                .filledNumber()
+                            Picker(tr("entry.unit"), selection: $unit) {
+                                ForEach([MeasureUnit.gram, .milliliter, .piece, .serving], id: \.self) {
+                                    Text(tr("measure.short.\($0.rawValue)")).tag($0)
+                                }
                             }
+                            .labelsHidden()
                         }
-                        .labelsHidden()
                     }
                 } footer: {
-                    FootNote(tr("batch.yieldHint"))
+                    ListNote(tr("batch.yieldHint"))
                 }
             }
             .navigationTitle(tr("batch.yield"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("common.done")) {
-                        onSave(amount.map { BatchYield(Measure($0, unit), isMeasured: true) } ?? .undivided)
-                        dismiss()
-                    }
+            }
+            .bottomAction {
+                Button(tr("common.done")) {
+                    onSave(amount.map { BatchYield(Measure($0, unit), isMeasured: true) } ?? .undivided)
+                    dismiss()
                 }
+                .accessibilityIdentifier("yield.done")
             }
         }
         .presentationDetents([.medium])

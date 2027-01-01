@@ -105,7 +105,7 @@ struct MealReviewBlock: View {
             Text(when).font(.headline)
             if let energy = composer.meal.totals[.energy].knownValue {
                 HeroNumber(
-                    text: (composer.meal.totals[.energy].coverage == .partial ? "≥" : "") + app.display.energy(energy, unit: false),
+                    text: (composer.meal.totals[.energy].coverage == .partial ? "≥\u{00A0}" : "") + app.display.energy(energy, unit: false),
                     unit: app.display.energyUnit
                 )
                 .accessibilityIdentifier("assistant.energy")

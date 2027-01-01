@@ -7,13 +7,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "містить молочне"
+            "value" : "Є"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "contains dairy"
+            "value" : "Yes"
           }
         }
       }
@@ -24,13 +24,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "безлактозне"
+            "value" : "Безлактозне"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "lactose-free"
+            "value" : "Lactose-free"
           }
         }
       }
@@ -41,13 +41,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "не вказано у складі"
+            "value" : "Не вказано у складі"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "not listed"
+            "value" : "Not listed"
           }
         }
       }
@@ -143,13 +143,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "може містити"
+            "value" : "Може містити"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "may contain"
+            "value" : "May contain"
           }
         }
       }
@@ -160,13 +160,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "невідомо"
+            "value" : "Невідомо"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "unknown"
+            "value" : "Unknown"
           }
         }
       }

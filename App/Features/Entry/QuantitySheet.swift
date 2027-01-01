@@ -84,14 +84,12 @@ struct QuantityForm: View {
                 .rowActionStyle()
             }
         }
-        .navigationTitle(food.name)
+        .navigationTitle(tr("entry.amount"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(doneTitle) { if let result = draft.result { onSave(result) } }
-                    .disabled(portion == nil || portion?.problem == .deductionsExceedServed)
-                    .accessibilityIdentifier("quantity.done")
-            }
+        .bottomAction {
+            Button(doneTitle) { if let result = draft.result { onSave(result) } }
+                .disabled(portion == nil || portion?.problem == .deductionsExceedServed)
+                .accessibilityIdentifier("quantity.done")
         }
         .onAppear { amountIsFocused = draft.value == nil }
         .sheet(isPresented: $isCheckingValues) {
@@ -120,17 +118,21 @@ struct QuantityForm: View {
 
     private var amountSection: some View {
         Section {
+            Text(food.name).font(.title2.weight(.bold)).padding(.vertical, Space.s).accessibilityAddTraits(.isHeader)
+                .listRowSeparator(.hidden)
             HStack {
-                DecimalField(title: tr("entry.amount"), value: shown($draft.value, in: draft.unit))
+                DecimalField(title: tr("entry.amount"), value: shown($draft.value, in: draft.unit), placeholder: Display.unknown)
                     .font(.system(.largeTitle, weight: .heavy).width(.compressed))
                     .focused($amountIsFocused)
                     .accessibilityIdentifier("quantity.value")
+                    .filledAmount()
                 Picker(tr("entry.unit"), selection: Binding(get: { draft.unit }, set: { draft.choose($0, size: app.display.size) })) {
                     ForEach(units, id: \.self) { Text(app.display.unitName($0)).tag($0) }
                 }
                 .labelsHidden()
                 .accessibilityIdentifier("quantity.unit")
             }
+            .listRowSeparator(.hidden)
             if draft.unit == .package, let drained = food.packaging.drainedWeight {
                 // The pack counts with its liquid until the person says that only the fish was eaten.
                 Button(tr("entry.withoutLiquid", app.display.measure(drained, .gram))) {
@@ -148,7 +150,7 @@ struct QuantityForm: View {
             if food.state == .cooked || food.isListedUncooked,
                draft.unit == .gram || (draft.state == otherState && draft.unit.changesInCooking) { weighedRow }
         } footer: {
-            FootNote(tr("entry.basis", basisText))
+            ListNote(tr("entry.basis", basisText))
         }
     }
 
@@ -163,7 +165,7 @@ struct QuantityForm: View {
     private var weighedRow: some View {
         let isOther = Binding(get: { draft.state == otherState }, set: { draft.state = $0 ? otherState : .unknown })
         func name(_ isOther: Bool) -> String {
-            tr("state.\((isOther ? otherState : food.state == .unknown ? .asSold : food.state).rawValue)")
+            tr("state.\((isOther ? otherState : food.state == .unknown ? .asSold : food.state).rawValue)").capitalizedFirst
         }
         return MenuRow(title: tr("entry.weighed"), value: name(isOther.wrappedValue)) {
             Picker(tr("entry.weighed"), selection: isOther) { ForEach([false, true], id: \.self) { Text(name($0)).tag($0) } }
@@ -210,15 +212,20 @@ struct QuantityForm: View {
             }))
             .accessibilityIdentifier("quantity.hasLeftovers")
             ForEach($draft.leftovers) { $leftover in
-                HStack {
-                    DecimalField(title: tr("entry.leftoverAmount"), value: shown($leftover.value, in: leftover.unit))
+                FieldRow(tr("entry.leftoverAmount")) {
+                    HStack {
+                        DecimalField(
+                            title: tr("entry.leftoverAmount"), value: shown($leftover.value, in: leftover.unit), placeholder: Display.unknown
+                        )
                         .accessibilityIdentifier("quantity.leftover")
-                    Picker(tr("entry.unit"), selection: $leftover.unit) {
-                        ForEach(food.convertibleUnits, id: \.self) { Text(app.display.unitName($0)).tag($0) }
-                    }
-                    .labelsHidden()
-                    .onChange(of: leftover.unit) { old, new in
-                        leftover.value = leftover.value.map { $0 / app.display.size(of: old) * app.display.size(of: new) }
+                        .filledNumber()
+                        Picker(tr("entry.unit"), selection: $leftover.unit) {
+                            ForEach(food.convertibleUnits, id: \.self) { Text(app.display.unitName($0)).tag($0) }
+                        }
+                        .labelsHidden()
+                        .onChange(of: leftover.unit) { old, new in
+                            leftover.value = leftover.value.map { $0 / app.display.size(of: old) * app.display.size(of: new) }
+                        }
                     }
                 }
                 Picker(tr("entry.leftoverReason"), selection: $leftover.reason) {
@@ -234,8 +241,9 @@ struct QuantityForm: View {
                 }
             }
         } footer: {
-            FootNote(tr("entry.leftoverHint"))
+            ListNote(tr("entry.leftoverHint"))
         }
+        .continuesList()
     }
 }
 
@@ -246,17 +254,12 @@ struct FractionPicker: View {
     private let common: [Rational] = [1, Rational(3, 4), Rational(2, 3), Rational(1, 2), Rational(1, 3), Rational(1, 4)]
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Space.s) {
-                ForEach(options, id: \.self) { option in
-                    Button(option == 1 ? tr("entry.whole") : app.display.fraction(option)) { fraction = option }
-                        .buttonStyle(ChoiceButtonStyle(isChosen: option == fraction))
-                        .accessibilityAddTraits(option == fraction ? .isSelected : [])
-                        .accessibilityIdentifier("fraction.\(option.canonicalText)")
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
+        ChoiceRow(
+            options: options, selection: $fraction, title: { $0 == 1 ? tr("entry.whole") : app.display.fraction($0) },
+            id: { "fraction.\($0.canonicalText)" }
+        )
+        .padding(.vertical, Space.s)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("entry.fraction"))
     }
 

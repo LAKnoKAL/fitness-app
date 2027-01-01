@@ -29,7 +29,9 @@ final class FoodFormTests: XCTestCase {
         let driver = AppDriver().launch(store: "vitamin", demo: "fish", extra: ["-uiTestScreen", "library"])
         driver.tap("library.starter.eggs")
         driver.enter("0,3", into: "food.iron")
-        XCTAssertEqual(driver["food.iron"].value as? String, "0,3")
+        // A busy Mac shows the last digits a moment after they were typed.
+        expectation(for: NSPredicate(format: "value == %@", "0,3"), evaluatedWith: driver["food.iron"])
+        waitForExpectations(timeout: 8)
         capture("vitamin-decimal")
     }
 }
