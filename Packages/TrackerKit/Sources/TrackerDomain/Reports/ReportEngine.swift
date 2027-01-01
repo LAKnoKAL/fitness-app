@@ -160,7 +160,7 @@ public struct ReportEngine: Sendable {
             guard let target = explicit ?? goals.dailyTarget(goal, on: lastDay) else { return nil }
             let comparison = TargetComparison(target: target, days: range.count, actual: figure.actual)
             return TargetReport(
-                rolled: nil, rolledDays: 0, explicit: explicit, full: comparison, elapsed: nil, completeDays: nil,
+                rolled: nil, rolledDays: 0, dayStatuses: [:], explicit: explicit, full: comparison, elapsed: nil, completeDays: nil,
                 remaining: nil, status: endpointStatus(metric, target, figure: figure, isOver: isOver)
             )
         }
@@ -185,11 +185,27 @@ public struct ReportEngine: Sendable {
             status = fullTarget.status(low: actual, high: isFinal ? actual + bound : nil, for: metric, isOver: isOver)
         }
         return TargetReport(
-            rolled: rolled, rolledDays: targeted.count, explicit: explicit, full: full, elapsed: elapsedComparison,
+            rolled: rolled, rolledDays: targeted.count,
+            dayStatuses: isReference ? [:] : statuses(of: targeted.filter { elapsed.contains($0.date) }, metric, facts: facts),
+            explicit: explicit, full: full, elapsed: elapsedComparison,
             completeDays: compare(targeted.filter { $0.coverage == .usable }),
             remaining: isReference ? nil : remaining(fullTarget, actual: total.actual, isOver: isOver),
             status: isReference ? nil : status
         )
+    }
+
+    /// Each day against its own target. A day with gaps is neither met nor missed.
+    private func statuses(of days: [DayPoint], _ metric: ReportMetric, facts: ReportFacts) -> [GoalStatus: Int] {
+        days.reduce(into: [:]) { counts, day in
+            guard let target = day.target else { return }
+            let isOver = day.date < facts.today
+            var status = isOver ? GoalStatus.unknown : .undecided
+            if let value = day.value {
+                let high = day.coverage == .usable ? value + facts.lessThanBound(metric, on: [day.date]) : nil
+                status = target.status(low: value, high: high, for: metric, isOver: isOver)
+            }
+            counts[status, default: 0] += 1
+        }
     }
 
     /// Values and targets of exactly the same days.

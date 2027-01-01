@@ -76,7 +76,7 @@ public struct ResolvedPortion: Sendable, Hashable, Codable {
 public struct ConversionStep: Sendable, Hashable, Codable {
     public enum Basis: String, Sendable, Hashable, Codable {
         case packageWeight, packageVolume, piecesPerPackage, servingsPerPackage, servingSize, pieceWeight
-        case density, calibration, labelCalibration, cookedYield
+        case density, calibration, labelCalibration, ordinarySpoon, cookedYield
     }
 
     public var from: MeasureUnit
@@ -90,7 +90,8 @@ public struct ConversionStep: Sendable, Hashable, Codable {
 /// Converts an entered quantity to the unit the nutrition facts use.
 ///
 /// Only facts attached to the food are used. If the facts do not connect the two units, the answer is a
-/// `MissingFact`: a piece is never assumed to weigh 100 g and a spoon is never assumed to hold 5 g.
+/// `MissingFact`: a piece is never assumed to weigh 100 g and a spoon is never assumed to hold 5 g. Only a liquid of the built-in
+/// table knows what an ordinary spoon of it weighs, from its volume and its own density.
 public enum QuantityResolver {
     public static func resolve(
         _ entered: EnteredQuantity, deductions: [PortionDeduction] = [], for food: FoodSnapshot
@@ -200,8 +201,12 @@ public enum QuantityResolver {
         // A slice is only a name for one of the equal pieces.
         connect(.slice, .piece, 1, .piecesPerPackage)
         for calibration in food.calibrations where calibration.fill == fill && calibration.unit != calibration.equals.unit {
-            connect(calibration.unit, calibration.equals.unit, calibration.equals.amount,
-                    calibration.origin == .label ? .labelCalibration : .calibration, estimate: true)
+            let basis: ConversionStep.Basis = switch calibration.origin {
+            case .weighedByUser: .calibration
+            case .label: .labelCalibration
+            case .acceptedEstimate: .ordinarySpoon
+            }
+            connect(calibration.unit, calibration.equals.unit, calibration.equals.amount, basis, estimate: true)
         }
         return edges
     }

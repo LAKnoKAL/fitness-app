@@ -215,6 +215,30 @@ private func range(_ from: String, _ to: String) -> DayRange { DayRange(start: d
         #expect(try status(.atMost, 100, eaten: nil, complete: true, .over) == .met, "A stated fast is a real zero")
     }
 
+    /// energy-6: each day against its own target. A day with gaps is neither met nor missed.
+    @Test func daysWithinTheTargetAreCounted() throws {
+        var diary = ReportDiary(now: at("2026-12-23", "20:00"))
+        diary.input.goals = GoalBook(revisions: [
+            ReportDiary.goal(.nutrient(.protein), .atLeast, 100), ReportDiary.goal(.totalBurnReference, .about, 2700),
+        ], overrides: [])
+        diary.eat(1000, protein: 120, on: "2026-12-21")
+        diary.eat(1000, protein: 90, on: "2026-12-22")
+        diary.eat(1000, protein: 50, on: "2026-12-23")
+        func days(_ metric: ReportMetric = .nutrient(.protein)) throws -> [GoalStatus: Int] {
+            try #require(diary.report(.week, "2026-12-23")[metric]?.target).dayStatuses
+        }
+        #expect(try days() == [.met: 1, .unknown: 1, .undecided: 1])
+        diary.markComplete("2026-12-22")
+        #expect(try days() == [.met: 1, .below: 1, .undecided: 1])
+        // A lower target from the 22nd on, and only for days of its own.
+        diary.input.goals = GoalBook(revisions: [
+            ReportDiary.goal(.nutrient(.protein), .atLeast, 100), ReportDiary.goal(.nutrient(.protein), .atLeast, 80, from: "2026-12-22"),
+            ReportDiary.goal(.totalBurnReference, .about, 2700),
+        ], overrides: [])
+        #expect(try days() == [.met: 2, .undecided: 1])
+        #expect(try days(.totalBurn).isEmpty, "Nobody is meant to reach a planning reference")
+    }
+
     /// Next to a mean stands what the target asks of a day, also when it changed on the way.
     @Test func aTargetCanBeReadPerDay() throws {
         var diary = ReportDiary(now: at("2026-12-28", "09:00"))

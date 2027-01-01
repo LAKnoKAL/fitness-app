@@ -69,6 +69,23 @@
         }
       }
     },
+    "conversion.ordinarySpoon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "звичайна ложка, приблизно"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "an ordinary spoon, approximate"
+          }
+        }
+      }
+    },
     "conversion.packageVolume" : {
       "extractionState" : "manual",
       "localizations" : {

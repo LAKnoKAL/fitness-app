@@ -80,9 +80,13 @@ struct MealDetailView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu(tr("diary.more")) {
-                Button(tr("meal.repeat"), systemImage: "arrow.counterclockwise") { app.router.present(.add(.copyMeal(mealID))) }
+                // A meal that was left out without a plan holds nothing to eat again or to divide.
+                let hasFood = !meal.value.components.isEmpty
+                if hasFood {
+                    Button(tr("meal.repeat"), systemImage: "arrow.counterclockwise") { app.router.present(.add(.copyMeal(mealID))) }
+                }
                 Button(tr("meal.move"), systemImage: "calendar") { sheet = .move(meal) }
-                if meal.value.components.allSatisfy({ $0.link?.batchID == nil }) {
+                if hasFood, meal.value.components.allSatisfy({ $0.link?.batchID == nil }) {
                     Button(tr("meal.split"), systemImage: "chart.pie") { sheet = .split(meal) }
                     Button(tr("meal.saveRecipe"), systemImage: "book.closed") { sheet = .recipe(meal.value) }
                 }
@@ -305,7 +309,7 @@ struct QuantityChangeSheet: View {
                 }
                 .navigationDestination(item: $changed) { component in
                     ChangeReview(plan: { [mealID] editor in
-                        try editor.replaceComponent(mealID: mealID, with: component)
+                        try editor.replaceComponent(mealID: mealID, with: component).remembering(reader: editor.reader)
                     }) { dismiss() }
                 }
         }
@@ -325,7 +329,7 @@ struct ChangeReview: View {
     var body: some View {
         LabelList {
             if let preview {
-                ListSection(tr("entry.changes")) {
+                ListSection(tr("entry.changes"), note: preview.products.isEmpty ? nil : tr("entry.remembered")) {
                     ForEach(Array(preview.meals.enumerated()), id: \.offset) { _, change in MealChangeRow(change: change) }
                 }
             }

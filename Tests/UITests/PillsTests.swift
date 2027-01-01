@@ -315,6 +315,23 @@ final class PillsTests: XCTestCase {
         _ = week("pills-form", screen: "alertDuringCheck", shows: "dose.save")
     }
 
+    /// The form of a medicine from Apple Health stands on a list that holds nothing. Closing the list took the form along.
+    func testAnAlertWaitsForAFormOnAnotherSheet() {
+        for screen in ["alertAboveAppleMeds", "alertAboveSettings"] {
+            let isList = screen == "alertAboveAppleMeds"
+            let driver = week("pills-form-above", screen: screen, shows: isList ? "appleMeds.choose" : "settings.done")
+            if !isList { reveal("reminder.appleMeds", in: driver).tap() }
+            driver.tap("appleMeds.choose")
+            reveal("appleMeds.create", in: driver).tap()
+            XCTAssertTrue(driver["product.name"].waitForExistence(timeout: 8))
+            XCTAssertFalse(driver["dose.save"].waitForExistence(timeout: 4), "\(screen): the dose covers the form")
+            XCTAssertTrue(driver["product.name"].exists, "\(screen): the form is gone")
+            driver.app.buttons["Скасувати"].firstMatch.tap()
+            XCTAssertTrue(driver["dose.save"].waitForExistence(timeout: 8), "\(screen): the dose is lost")
+            driver.app.terminate()
+        }
+    }
+
     /// Recording from the alert happens only after it was switched on.
     func testAlertRecordsDirectlyWhenAllowed() {
         let driver = week("pills-direct", screen: "alertDirect", shows: "pills.next")

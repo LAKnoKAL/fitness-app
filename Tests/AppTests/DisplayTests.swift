@@ -16,6 +16,18 @@ import TrackerDomain
         #expect(display.energy(of: MealComponent(food: food, quantity: EnteredQuantity(200, .gram))).hasPrefix("≈"))
     }
 
+    /// diary-35: "approximate" stood in a Ukrainian review. Whatever the app assumes by itself is stored as a key.
+    @Test func everyAssumptionHasWords() {
+        let display = Display(preferences: Preferences())
+        let keys = ProposedItem.Assumption.allCases.map(\.rawValue) + DishAssumption.allCases.map(\.rawValue) + ["approximate"]
+        for key in keys {
+            let words = display.assumption(key)
+            #expect(words != key && !words.contains("⟦"), "\(key)")
+        }
+        #expect(display.assumption("approximate") == tr("meal.assumed.approximate"))
+        #expect(display.assumption("Смажено на олії") == "Смажено на олії")
+    }
+
     /// Only a zone of a city has a city.
     @Test func aZoneWithoutACityKeepsItsName() {
         let display = Display(preferences: Preferences())

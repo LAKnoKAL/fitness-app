@@ -76,7 +76,7 @@ private struct MetricChart: View {
 
     private var report: Report { content.report }
     private var weight: WeightContent {
-        WeightContent(items: [], trend: content.weight, goal: line.target?.full.target.value)
+        WeightContent(items: [], trend: content.weight, goal: line.target?.full.target)
     }
 
     var body: some View {
@@ -161,6 +161,13 @@ private struct MetricGoal: View {
                         }
                     }
                     if let status { LabelRow(name: tr("report.status"), value: status) }
+                    if report.scope != .day, judgedDays > 0 {
+                        LabelRow(
+                            name: tr("report.daysMet"), value: tr("dose.history.of", target.dayStatuses[.met] ?? 0, judgedDays),
+                            detail: target.dayStatuses[.unknown].map { tr("report.days", $0) + ": " + tr("report.status.unknown") }
+                        )
+                        .accessibilityIdentifier("metric.daysMet")
+                    }
                 }
                 let current = goalInForce(goal)
                 Button(GoalText.changeTitle(of: goal, isSet: line.target != nil)) { onEdit(current) }
@@ -184,6 +191,9 @@ private struct MetricGoal: View {
             }
         }
     }
+
+    /// Days that are over, and today once nothing can change its answer.
+    private var judgedDays: Int { line.target?.dayStatuses.filter { $0.key != .undecided }.values.reduce(0, +) ?? 0 }
 
     private var dailyName: String {
         format.isReference ? tr("goals.per.day") : tr(line.metric == .weight ? "report.goal" : "goals.perDay")

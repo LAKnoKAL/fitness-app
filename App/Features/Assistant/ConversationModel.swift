@@ -308,6 +308,8 @@ final class ConversationModel {
             if let found = try await product(barcode, for: turn, in: app) {
                 if !turn.pictures.isEmpty { for words in turn.subject.words { try await apply(words, to: found, of: turn, in: app) } }
                 turn.reply = .entries([found])
+                // Found after all, so the next label is of another pack.
+                if scannedBarcode == barcode { scannedBarcode = nil }
             } else {
                 turn.reply = unknown(barcode, turn)
             }
@@ -384,7 +386,7 @@ final class ConversationModel {
         )
         let turn = Turn(ConversationMessage(text: words, mode: mode), about: subject)
         text = ""
-        if !attachments.isEmpty { scannedBarcode = nil }
+        scannedBarcode = nil
         attachments = []
         (problem, draftID, mode, suggestedMode, takenAt) = (nil, nil, nil, nil, nil)
         return turn
@@ -474,13 +476,14 @@ final class ConversationModel {
         await keep(turn, in: app)
     }
 
-    /// The first photo of a label was blurred. The code is for the next one.
+    /// The first photo of a label was blurred. The code is for the next one, until a label has used it.
     private func giveBackCode(of turn: Turn) {
-        guard scannedBarcode == nil, let code = turn.subject.scannedBarcode else { return }
+        guard let code = turn.subject.scannedBarcode, scannedBarcode == nil || scannedBarcode == code else { return }
         switch turn.reply {
         case .plate, .nothing, .failed: scannedBarcode = code
         case .label(let label) where !label.isReadable: scannedBarcode = code
-        default: break
+        case .unknownBarcode: break
+        default: scannedBarcode = nil
         }
     }
 
@@ -984,6 +987,8 @@ final class ConversationModel {
     /// Called after something was saved. The next message can refer to it.
     func settle(_ turn: Turn, _ text: String, operationIDs: [UUID], mealID: UUID? = nil, in app: AppModel) async {
         turn.outcome = Outcome(text: text, operationIDs: operationIDs)
+        // The code went with what was saved, also when an answer from the server used it.
+        if scannedBarcode == turn.subject.scannedBarcode { scannedBarcode = nil }
         if let mealID { focusedMealID = mealID }
         await remember(
             .assistant, text, id: Self.lineID(of: turn), draftID: turn.draftID, in: app

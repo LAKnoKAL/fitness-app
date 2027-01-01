@@ -59,6 +59,28 @@ final class ConversationTests: XCTestCase {
         driver.expect("today.energy", shows: "З’їдено —")
     }
 
+    /// "Не снідав", said by mistake. The row in the diary led nowhere, and only other words could take it back.
+    func testASkippedMealOpensAndCanBeDeleted() {
+        let driver = AppDriver().launch(store: "talk-skip", demo: "fish", extra: ["-uiTestScreen", "chat"])
+        driver.type("не снідав", into: "assistant.field")
+        driver.tap("assistant.send")
+        driver.tap("assistant.saveChange")
+        XCTAssertTrue(driver["assistant.undo"].waitForExistence(timeout: 8))
+        driver.tap("add.close")
+        driver.tap("meal.skippedRow")
+        driver.tap("meal.more")
+        let delete = driver.app.buttons["Видалити"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        for missing in ["Поділити на частини", "Повторити"] { XCTAssertFalse(driver.app.buttons[missing].exists, "It holds no food") }
+        capture("m2-skipped")
+        delete.tap()
+        // The question has a button of the same name, and the menu is gone by then.
+        XCTAssertTrue(driver.app.staticTexts["Видалити цей запис?"].waitForExistence(timeout: 5))
+        driver.app.buttons["Видалити"].firstMatch.tap()
+        XCTAssertTrue(driver["meal.more"].waitForNonExistence(timeout: 8))
+        XCTAssertFalse(driver["meal.skippedRow"].waitForExistence(timeout: 2))
+    }
+
     /// Asking for a pill never records one, and a question about the day saves nothing.
     func testPillsAndQuestionsSaveNothing() {
         let driver = AppDriver().launch(store: "talk2", demo: "fish")

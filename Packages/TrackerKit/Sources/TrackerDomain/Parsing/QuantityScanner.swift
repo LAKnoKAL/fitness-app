@@ -33,6 +33,8 @@ struct QuantityScanner {
     private var found: [FoundQuantity] = []
     private var facts: [Fact] = []
     private var bareNumbers: [Range<Int>] = []
+    /// "Б 5 г, Ж 1 г, В 56 г", by the place of the letter.
+    private var letters: [Int: NutrientID] = [:]
     private var reading = QuantityReading()
 
     private var text: TokenizedText { context.text }
@@ -46,6 +48,7 @@ struct QuantityScanner {
             reading.weightsWithBones.append(text.sourceRange(index..<index + 2))
             context.use(index..<index + 2)
         }
+        findLetters()
         var index = 0
         while index < tokens.count { index = context.isMoment[index] || context.isUsed[index] ? index + 1 : step(at: index) }
 
@@ -317,7 +320,8 @@ struct QuantityScanner {
     /// The nutrient named at `index`, when the words around it are about nutrition: it follows a food, and "протеїн 40 г" counts
     /// only next to another value, because it is also a powder.
     private func nutrient(at index: Int, amount: Amount, end: Int) -> NutrientID? {
-        guard index >= 0, index < tokens.count, !context.isUsed[index], let nutrient = FoodWords.nutrient(context.word(index)) else { return nil }
+        guard index >= 0, index < tokens.count, !context.isUsed[index],
+              let nutrient = letters[index].map({ (id: $0, isAlsoFood: false) }) ?? FoodWords.nutrient(context.word(index)) else { return nil }
         let start = min(index, amount.start), isFollowed = startsNutrient(after: end)
         guard isFollowed || (0..<start).contains(where: { context.isName($0) || context.isMoment[$0] }) || !facts.isEmpty else { return nil }
         guard nutrient.isAlsoFood else { return nutrient.id }
@@ -331,6 +335,36 @@ struct QuantityScanner {
         return isFollowed && (0..<start).contains(where: context.isName) || isNextToValue ? nutrient.id : nil
     }
 
+    /// The short form of Ukrainian diaries: a letter and its number, at least two different ones in a row. "В 100 г" alone is no
+    /// carbohydrate, and a single "Б" can be anything.
+    private mutating func findLetters() {
+        let meanings: [String: NutrientID] = ["б": .protein, "ж": .fat, "в": .carbohydrate, "у": .carbohydrate]
+        var run: [Int: NutrientID] = [:], index = 0
+        /// "Б 25 г, Ж 27 г в 100 г": what the values are for.
+        func isBasis(_ letter: Int, _ amount: Amount, isWeighed: Bool) -> Bool {
+            meanings[context.word(letter)] == .carbohydrate && isWeighed && amount.value == 100 && !context.isSymbol(letter - 1, [",", ";", "/", "\n"])
+                && text.sourceText(letter..<letter + 1) == context.word(letter)
+        }
+        func keepRun() { if Set(run.values).count > 1 { letters.merge(run) { first, _ in first } } }
+        while index < tokens.count {
+            let value = context.isSymbol(index + 1, [":", "-"]) ? index + 2 : index + 1
+            if let nutrient = meanings[context.word(index)], !context.isMoment[index], let amount = number(at: value), !amount.isShare {
+                let unit = unit(at: amount.end)
+                if unit.map({ $0.measure.unit == .gram && $0.measure.factor == 1 }) ?? true, !isBasis(index, amount, isWeighed: unit != nil) {
+                    run[index] = nutrient
+                    index = unit?.end ?? amount.end
+                    continue
+                }
+            }
+            if !isSeparator(index) {
+                keepRun()
+                run = [:]
+            }
+            index += 1
+        }
+        keepRun()
+    }
+
     private func isSeparator(_ index: Int) -> Bool {
         context.isSymbol(index, [",", ";", ".", "/", "(", ")", ":", "-", "\n"]) || FoodWords.function.contains(context.word(index))
     }
@@ -339,7 +373,9 @@ struct QuantityScanner {
     private func startsNutrient(after index: Int) -> Bool {
         var next = index
         while next < tokens.count, isSeparator(next) { next += 1 }
-        func isNutrient(_ index: Int) -> Bool { FoodWords.nutrient(context.word(index)).map { !$0.isAlsoFood } ?? false }
+        func isNutrient(_ index: Int) -> Bool {
+            letters[index] != nil || FoodWords.nutrient(context.word(index)).map { !$0.isAlsoFood } ?? false
+        }
         if isNutrient(next) { return true }
         guard let number = number(at: next), !number.isShare, let unit = unit(at: number.end), unit.measure.unit == .gram else { return false }
         return isNutrient(context.isWord(unit.end, ["of"]) ? unit.end + 1 : unit.end)
@@ -367,7 +403,8 @@ struct QuantityScanner {
 
     /// "На 100 г", "/100 г", "per 100 ml", "на порцію", "за штуку"
     private func basis(at index: Int) -> (measure: Measure, end: Int)? {
-        guard context.isWord(index, Self.per) || context.isSymbol(index, ["/"]), index + 1 < tokens.count, !context.isMoment[index] else { return nil }
+        guard context.isWord(index, Self.per) || context.isSymbol(index, ["/"]), index + 1 < tokens.count, !context.isMoment[index],
+              letters[index] == nil else { return nil }
         let count = number(at: index + 1)
         guard count?.isShare != true, let unit = unit(at: count?.end ?? index + 1) else { return nil }
         return (Measure((count?.value ?? 1) * unit.measure.factor, unit.measure.unit), unit.end)

@@ -141,7 +141,8 @@ struct ComponentRow: View {
             }
             if asks, case .missing(let fact) = component.portion.problem {
                 MissingFactQuestion(
-                    food: component.food, fact: fact, entered: component.portion.entered.unit, seen: seen, onShare: onShare
+                    food: component.food, fact: fact, entered: component.portion.entered.unit, seen: seen, onShare: onShare,
+                    onDrained: component.withoutLiquid.map { changed in { onAnswer(changed) } }
                 ) { answer(fact, $0) }
                     // The next question must not start with the number that answered this one.
                     .id(fact)
@@ -195,6 +196,8 @@ struct MissingFactQuestion: View {
     var seen: String?
     /// Offered below the field when it is known how much the whole is.
     var onShare: ((Rational) -> Void)?
+    /// Offered next to the whole pack when it says what it weighs without its liquid.
+    var onDrained: (() -> Void)?
     let onAnswer: (Rational) -> Void
     @State private var value: Rational?
 
@@ -230,6 +233,11 @@ struct MissingFactQuestion: View {
                                 .accessibilityIdentifier("question.share.\(share.canonicalText)")
                         }
                     }
+                }
+                if fact == .amount, let onDrained, let drained = food.packaging.drainedWeight {
+                    Button(tr("entry.withoutLiquid", app.display.measure(drained, .gram)), action: onDrained)
+                        .buttonStyle(ChoiceButtonStyle(isChosen: false))
+                        .accessibilityIdentifier("question.drained")
                 }
             }
         }

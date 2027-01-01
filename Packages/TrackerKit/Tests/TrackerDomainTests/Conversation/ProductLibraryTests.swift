@@ -165,6 +165,31 @@ import Testing
         #expect(saved.snapshot.nutrients[.iron] == nil, "Iron of the old recipe says nothing about the new one")
     }
 
+    /// photos-21: one code, two recipes. A label bought in Ukraine took the place of the product saved in Poland.
+    @Test func oneCodeInTwoCountriesIsTwoProducts() throws {
+        func label(_ kcal: Rational, _ market: String?) -> FoodSnapshot {
+            var food = self.label("Йогурт", kcal, barcode: "4820000000017")
+            food.source.market = market
+            return food
+        }
+        try keep(label(98, "PL"))
+        try keep(label(120, "UA"))
+        #expect(try energies() == [98, 120])
+        for (market, kcal) in [("PL", Rational(98)), ("UA", 120)] {
+            let known = try #require(try KnownProduct.find("4820000000017", market: market, before: bench.clock.now, in: bench.engine))
+            #expect(known.food.nutrients[.energy]?.value == kcal && known.otherMarket == nil)
+        }
+        // Each of them goes on with its own labels.
+        try keep(label(99, "PL"))
+        try keep(label(121, "UA"))
+        #expect(try energies() == [99, 121])
+        // A third country is one more product. A label that names none updates a product and leaves it its country.
+        try keep(label(140, "DE"))
+        #expect(try energies() == [99, 121, 140])
+        try keep(label(141, nil))
+        #expect(try Set(library().map(\.snapshot.source.market)) == ["PL", "UA", "DE"])
+    }
+
     /// The energy could not be read this time, and vitamins are on another side of the pack.
     @Test func aPoorPhotoLosesNothing() throws {
         var mine = label("Йогурт", 60, barcode: "4820000000017")
@@ -296,6 +321,23 @@ import Testing
         moved.slot = .snack
         let move = try bench.editor.replace(moved, expecting: 2).remembering(reader: bench.engine)
         #expect(move.products.isEmpty)
+    }
+
+    /// diary-5: the same answer given in the conversation. Only that entry learned it, and the next pick of the powder asked again.
+    @Test func aMeasureAnsweredInTheConversationIsKnownToTheProduct() throws {
+        let powder = FoodItem(snapshot: Sample.powder)
+        try bench.save(powder)
+        let first = entry(powder.snapshot, EnteredQuantity(2, .scoop), of: powder)
+        try bench.commit(try first.preview(with: bench.editor))
+        let saved = try #require(try bench.engine.find(MealEntry.self, first.meal.id))
+        var part = saved.value.components[0]
+        part.setFood(try #require(part.food.answering(.spoonCalibration(.scoop, .level), with: 32)))
+        let change = try DiaryCommand.replaceComponent(meal: RecordVersion(saved), part).preview(with: bench.editor, operationID: UUID())
+        #expect(change.products.map(\.before) == [powder], "The review can say so")
+        let receipt = try bench.commit(change)
+        #expect(try product(powder.id)?.snapshot.calibrations.map(\.equals.amount) == [32])
+        try bench.engine.undo(receipt.operation.id)
+        #expect(try product(powder.id) == powder)
     }
 
     /// What was found out later about a product is no reason to keep an entry that was wrong.

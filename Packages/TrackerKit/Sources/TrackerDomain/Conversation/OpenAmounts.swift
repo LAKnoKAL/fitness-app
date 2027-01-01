@@ -9,9 +9,10 @@ extension Portion {
         return portion
     }
 
-    /// The amount in the picture. An amount nobody knows anything about is written as one gram, and that is no offer.
+    /// The amount in the picture. An amount nobody knows anything about is written as one gram or one serving, and that is no
+    /// offer.
     public var offer: EnteredQuantity? {
-        problem == .missing(.amount) && !(entered.isMeasured && entered.value == 1) ? entered : nil
+        problem == .missing(.amount) && evidence.source != .unknown && !(entered.isMeasured && entered.value == 1) ? entered : nil
     }
 }
 
@@ -40,6 +41,15 @@ extension MealComponent {
         var copy = self
         copy.setPortion(offer.eating(share), evidence: portion.evidence)
         return copy
+    }
+
+    /// Only the fish of a tin, by the weight that is printed for it. `nil` when there is no such weight, when the pack counts
+    /// without its liquid anyway, or when a picture shows how much there was.
+    public var withoutLiquid: MealComponent? {
+        guard portion.evidence.source != .visualEstimate, food.state != .drained, let drained = food.packaging.drainedWeight else { return nil }
+        var copy = self
+        copy.setPortion(EnteredQuantity(drained, .gram))
+        return copy.portion.resolved == nil ? nil : copy
     }
 }
 

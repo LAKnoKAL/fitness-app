@@ -219,6 +219,13 @@ import TrackerDomain
         #expect(try line(.totalBurn, patchy).value == "—")
     }
 
+    /// reports-4: the activity screen named only the lower end of "8 000 to 12 000".
+    @Test func aTargetWithTwoEndsNamesBoth() {
+        let steps = MetricFormat(metric: .steps, display: Display(preferences: Preferences()))
+        func text(_ target: GoalTarget) -> String { steps.target(target).replacing("\u{00A0}", with: "") }
+        #expect(text(GoalTarget(.range, 8000, upper: 12_000)) == "8000–12000" && text(GoalTarget(.atLeast, 8000)) == "8000")
+    }
+
     // MARK: Supplements and weight
 
     @Test func calorieFreeDaysDoNotPullTheMeanDown() throws {

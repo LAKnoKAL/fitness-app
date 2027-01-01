@@ -187,7 +187,7 @@ private struct MovementSection: View {
     }
 
     private var target: String? {
-        report[.steps]?.target.map { "/ " + app.display.number($0.full.target.value) }
+        report[.steps]?.target.map { "/ " + MetricFormat(metric: .steps, display: app.display).target($0.full.target) }
     }
 }
 

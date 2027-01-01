@@ -18,6 +18,9 @@ enum UserMessage {
         case DiaryError.exceedsBatch(_, _, let available):
             available.isPositive
                 ? tr("error.exceedsBatch", Display(preferences: Preferences()).percent(available)) : tr("error.batchFinished")
+        case DiaryError.reservedByPlan(_, let free):
+            free.isPositive
+                ? tr("error.batchPartlyReserved", Display(preferences: Preferences()).percent(free)) : tr("error.batchReserved")
         case DiaryError.batchPortionUnresolved: tr("error.batchPortionUnresolved")
         case DiaryError.invalidTransition: tr("error.invalidTransition")
         case DiaryError.undoExceedsBatch: tr("error.undoExceedsBatch")

@@ -18,6 +18,8 @@ struct Display: Equatable {
     func assumption(_ stored: String) -> String {
         if let known = DishAssumption(rawValue: stored) { return tr("order.assumption.\(known.rawValue)") }
         if let known = ProposedItem.Assumption(rawValue: stored) { return tr("meal.assumed.\(known.rawValue)") }
+        // "Десь 200 г" is marked with a key of its own.
+        if stored == "approximate" { return tr("meal.assumed.approximate") }
         return stored
     }
 

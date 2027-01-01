@@ -52,6 +52,23 @@
         }
       }
     },
+    "error.batchPartlyReserved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вільно тільки %@, решту вже заплановано. Зменште порцію або змініть той план."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only %@ is free, the rest is already planned. Take less, or change that plan."
+          }
+        }
+      }
+    },
     "error.batchPortionUnresolved" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65,6 +82,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Say what part of the whole this is."
+          }
+        }
+      }
+    },
+    "error.batchReserved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Решту вже заплановано. Перенесіть або видаліть той план."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rest is already planned. Move or delete that plan."
           }
         }
       }

@@ -35,6 +35,22 @@ import Testing
         #expect(problem(EnteredQuantity(1, .package), unknownWeight) == .missing(.packageNetContent))
     }
 
+    /// diary-32: a tin of 185 g holds 130 g of fish. "All of it" counted the liquid as fish.
+    @Test func aTinCanBeCountedWithoutItsLiquid() throws {
+        var tin = Sample.food("Тунець", [116, 26, 1, 0], packaging: Packaging(netWeight: 185, drainedWeight: 130))
+        func eaten() -> Rational? { MealComponent(food: tin, portion: .unknown(for: tin)).withoutLiquid?.portion.resolved?.amount }
+        #expect(eaten() == 130)
+        // Values for a serving of 65 g: two of them, and not 130.
+        tin.basis = Measure(1, .serving)
+        tin.packaging.servingSize = Measure(65, .gram)
+        #expect(eaten() == 2)
+        #expect(Portion.unknown(for: tin).offer == nil, "Nobody saw one serving, so \"all of it\" is the whole tin")
+        tin.state = .drained
+        #expect(eaten() == nil)
+        (tin.state, tin.packaging.drainedWeight) = (.asSold, nil)
+        #expect(eaten() == nil)
+    }
+
     /// S07: teaspoons, not tablespoons. The old conversion must not carry over.
     @Test func spoonsNeedTheirOwnCalibration() throws {
         var cocoa = Sample.food("Какао", [350, 20, 12, 50])

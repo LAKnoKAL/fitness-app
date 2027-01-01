@@ -494,6 +494,9 @@ public struct DiaryEditor {
             if ledger.unreserved.isNegative {
                 // Eating into a plan is fine and only flagged. Planning more than exists is not.
                 guard ledger.planned <= previous.planned else {
+                    if previous.planned.isPositive {
+                        throw DiaryError.reservedByPlan(batchID: batch.id, free: max(0, previous.unreserved))
+                    }
                     throw DiaryError.exceedsBatch(
                         batchID: batch.id, requested: ledger.planned - previous.planned,
                         available: max(0, previous.unreserved)

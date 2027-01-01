@@ -211,6 +211,19 @@ import TrackerDomain
 
     // MARK: Weight
 
+    /// health-4: "from 70 to 75 kg" was drawn as one line at 70, and somebody at 73 looked three kilograms off.
+    @Test func aWeightGoalWithTwoEndsShowsBoth() {
+        let days = (22...28).map { day("2026-12-\($0)") }
+        let entries = days.map { WeightEntry(kilograms: 73, instant: kyiv.instant(on: $0, at: .noon), zoneID: kyiv.zoneID) }
+        func lines(_ goal: GoalTarget?) -> [Double] {
+            let content = WeightContent(items: [], trend: WeightTrend(entries: entries, calendar: kyiv), goal: goal)
+            return WeightPlot(content, over: WeightPeriod.month.range(endingOn: days[6]), unit: .metric).goalHeights
+        }
+        #expect(lines(GoalTarget(.range, 70, upper: 75)) == [70, 75])
+        #expect(lines(GoalTarget(.about, 72)) == [72])
+        #expect(lines(GoalTarget(.atMost, 40)).isEmpty && lines(nil).isEmpty, "Too far away to draw")
+    }
+
     /// The mean of the first day on the chart is as good as that of the last one.
     @Test func theFirstDaysOfTheChartHaveTheirWholeWeek() {
         for period in WeightPeriod.allCases {

@@ -38,6 +38,9 @@ public struct TargetReport: Sendable, Hashable {
     public let rolled: GoalTarget?
     /// Days of the period that had a daily target.
     public let rolledDays: Int
+    /// How the days that have started stand against their own daily targets. Empty without daily targets, for a planning
+    /// reference, and for weight and adherence.
+    public let dayStatuses: [GoalStatus: Int]
     /// Independent target for the whole period. When set it replaces the rolled one. They are never added.
     public let explicit: GoalTarget?
     /// The target for the whole period: the explicit one, otherwise the rolled one. While the period runs,

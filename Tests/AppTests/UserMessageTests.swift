@@ -33,6 +33,18 @@ import TrackerStore
         #expect(UserMessage.text(for: DatabaseError.unknownKind("mood")) == tr("error.newerVersion"))
     }
 
+    /// diary-33: half of a shake is there, but a plan holds it. "Nothing is left, make a new one" was wrong advice.
+    @Test func aReservedPortionIsNotAFinishedOne() {
+        let id = UUID()
+        let errors: [DiaryError] = [
+            .reservedByPlan(batchID: id, free: 0), .reservedByPlan(batchID: id, free: Rational(1, 4)),
+            .exceedsBatch(batchID: id, requested: 1, available: 0), .exceedsBatch(batchID: id, requested: 1, available: Rational(1, 4)),
+        ]
+        let texts = errors.map { UserMessage.text(for: $0) }
+        #expect(Set(texts).count == errors.count && !texts.contains { $0.contains("⟦") || $0 == tr("error.unexpected") })
+        #expect(texts[1].contains("25"))
+    }
+
     @Test func everyReasonToRefuseAnUndoSaysWhatToDo() {
         let id = UUID()
         let errors: [any Error] = [

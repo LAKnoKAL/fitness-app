@@ -272,6 +272,8 @@ public enum DiaryError: Error, Sendable, Hashable {
     case emptyMeal
     /// More of a batch was requested than is left.
     case exceedsBatch(batchID: UUID, requested: Rational, available: Rational)
+    /// A new plan asks for what another plan already holds. `free` is the part that no plan holds.
+    case reservedByPlan(batchID: UUID, free: Rational)
     case batchPortionUnresolved(PortionProblem)
     case componentNotFound(UUID)
     case nothingToChange

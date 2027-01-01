@@ -20,7 +20,11 @@ struct MealSections: View {
                 }
                 ForEach(intake.skipped) { meal in
                     if !intake.consumed.isEmpty || meal.id != intake.skipped.first?.id { Rule() }
-                    LabelRow(name: tr("meal.\(meal.slot.rawValue)"), value: tr("meal.skipped"))
+                    Button { app.router.push(.meal(meal.id)) } label: {
+                        LabelRow(name: tr("meal.\(meal.slot.rawValue)"), value: tr("meal.skipped"), opens: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("meal.skippedRow")
                 }
             }
         }

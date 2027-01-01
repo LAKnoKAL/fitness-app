@@ -91,6 +91,10 @@ import Testing
         }
         #expect(throws: DiaryError.self) { _ = try bench.editor.add(portion(3, 4, .proposed), as: .planned) }
         try bench.commit(try bench.editor.add(portion(1, 4, .proposed), as: .planned))
+        // The rest is there, but a plan holds some of it.
+        #expect(throws: DiaryError.reservedByPlan(batchID: batch.id, free: Rational(1, 4))) {
+            _ = try bench.editor.add(portion(1, 2, .proposed), as: .planned)
+        }
         // Eating into the reservation is allowed and flagged.
         #expect(try bench.editor.add(portion(1, 2, .proposed), as: .consumed).overReserved == Rational(1, 4))
         // Spoiled leftovers count against the whole.

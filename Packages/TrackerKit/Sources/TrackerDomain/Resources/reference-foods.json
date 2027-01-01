@@ -65,7 +65,8 @@
    "copper_mg": "0.006",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "30.75"
  },
  {
   "slug": "egg_hard_boiled",
@@ -854,7 +855,8 @@
    "copper_mg": "0.002",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "29.6"
  },
  {
   "slug": "tea_black_brewed",
@@ -926,7 +928,8 @@
    "copper_mg": "0.01",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "29.6"
  },
  {
   "slug": "sunflower_oil",
@@ -998,7 +1001,8 @@
    "copper_mg": "0.0",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "27.25"
  },
  {
   "slug": "yogurt_plain_whole",
@@ -3380,7 +3384,8 @@
    "copper_mg": "0.007",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "30.7"
  },
  {
   "slug": "couscous_cooked",
@@ -4233,7 +4238,8 @@
    "copper_mg": "0.011",
    "epa_g": "0.009",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "29.8"
  },
  {
   "slug": "herring_pickled",
@@ -4374,7 +4380,8 @@
    "copper_mg": "0.036",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "42.375"
  },
  {
   "slug": "hummus",
@@ -4783,7 +4790,8 @@
    "copper_mg": "0.016",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "30.5"
  },
  {
   "slug": "lentils_cooked",

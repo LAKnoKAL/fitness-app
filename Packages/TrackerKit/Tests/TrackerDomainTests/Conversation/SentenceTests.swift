@@ -274,6 +274,8 @@ import Testing
         "sandwich 350 kcal, protein 20 g, fat 12 g, carbs 40 g", "sandwich 350 kcal, 20 g protein, 12 g fat, 40 g carbohydrates",
         "sandwich 350 kcal, 20 g of protein, 12 g of fat and 40 g of carbs", "kanapka 350 kcal, białko 20 g, tłuszcz 12 g, węglowodany 40 g",
         "сендвіч 350 ккал, протеїн 20 г, жири 12 г, вуглеводи 40 г", "сендвіч 350 ккал, білки 20, жири 12, вуглеводи 40",
+        "сендвіч 350 ккал, Б 20 г, Ж 12 г, В 40 г", "сендвіч 350 ккал Б 20 Ж 12 У 40", "сендвіч 350 ккал Б: 20 г Ж: 12 г В: 40 г",
+        "сендвіч 350 ккал (б 20, ж 12, в 40)", "сендвіч, Б - 20 г, Ж - 12 г, В - 40 г, 350 ккал",
     ])
     func nutrientsAreFactsOfTheFood(_ text: String) throws {
         let foods = resolve(text, in: context(Self.library))
@@ -281,6 +283,19 @@ import Testing
         #expect(foods.count == 1, "\(text): \(read(text, library: Self.library))")
         #expect([NutrientID.energy, .protein, .fat, .carbohydrate].map { food.contribution?[$0]?.value } == [350, 20, 12, 40], "\(text)")
         #expect(food.food.energyOrigin == .stated)
+    }
+
+    /// photos-28: the short form of Ukrainian diaries. "В 56 г" alone could be anything.
+    @Test func lettersForProteinFatAndCarbohydrate() throws {
+        let rice = resolve("Рис 200 г, Б 5 г, Ж 1 г, В 56 г", in: context())
+        #expect(rice.map(\.food.name) == ["Рис"])
+        let eaten = try #require(rice.first?.component.contribution)
+        #expect([NutrientID.protein, .fat, .carbohydrate].map { eaten[$0]?.value } == [5, 1, 56])
+
+        func nutrients(_ text: String) -> [NutrientID] { QuantityParser.parse(text).nutrients.map(\.fact.nutrient) }
+        #expect(nutrients("плов 900 ккал, Б 30 г Ж 40 г В 100 г") == [.energy, .protein, .fat, .carbohydrate])
+        #expect(nutrients("сир 50 г, Б 25 г, Ж 27 г в 100 г") == [.protein, .fat], "The 100 g are what the values are for")
+        #expect(nutrients("сир 50 г, 350 ккал в 100 г") == [.energy] && nutrients("вітамін Б 5 г у 100 г").isEmpty)
     }
 
     @Test func aStatedNutrientReplacesOneValueOfAKnownFood() throws {
@@ -429,9 +444,31 @@ import Testing
         #expect(read("пиво 0,5") == ["пиво: 502.14 g, 216 kcal"] && read("пиво 500 мл") == ["пиво: 502.14 g, 216 kcal"])
     }
 
-    @Test(arguments: ["молоко 200 мл", "апельсиновий сік 250 мл", "кола 330 мл", "кава 200 мл"])
-    func otherDrinksAskForTheirDensity(_ text: String) {
-        #expect(resolve(text, in: context()).map(\.component.portion.problem) == [.missing(.density)], "\(text)")
+    @Test(arguments: [
+        ("молоко 200 мл", "молоко: 207.96 g, 104 kcal"), ("кава 200 мл", "кава: 200.18 g, 2 kcal"), ("чай 250 мл", "чай: 250.22 g, 3 kcal"),
+        ("кола 330 мл", "кола: 342.57 g, 144 kcal"), ("вершки 36% 50 мл", "вершки: 50.38 g, 171 kcal"),
+        ("лимонний сік 30 мл", "лимонний сік: 30.94 g, 7 kcal"), ("мед 10 мл", "мед: 14.33 g, 44 kcal"),
+        ("соняшникова олія 10 мл", "соняшникова олія: 9.21 g, 81 kcal"),
+    ])
+    func drinksAndOtherLiquidsAreCountedInMillilitres(text: String, expected: String) {
+        #expect(read(text) == [expected])
+    }
+
+    /// diary-32: the weight of the tin and the weight without the liquid are one food.
+    @Test func aTinWithItsDrainedWeightIsOneFood() {
+        #expect(resolve("тунець 185 г банка, без рідини 130 г", in: context()).map(\.component.portion.resolved?.amount) == [130])
+    }
+
+    /// A level spoon holds 15 or 5 ml, and the density makes a weight of it. The result is an estimate, and a heap or a powder
+    /// is still a question.
+    @Test func aSpoonOfALiquidHasAWeight() throws {
+        #expect(read("1 ст. л. меду") == ["меду: 21.49 g, 65 kcal"])
+        #expect(read("2 ч. л. меду") == ["меду: 14.33 g, 44 kcal"])
+        #expect(read("1 столова ложка соняшникової олії") == ["соняшникової олії: 13.82 g, 122 kcal"])
+        #expect(resolve("1 ст. л. меду", in: context()).first?.component.portion.resolved?.isEstimate == true)
+        #expect(resolve("1 ст. л. меду з гіркою", in: context()).map(\.component.portion.problem)
+            == [.missing(.spoonCalibration(.tablespoon, .heaped))])
+        #expect(resolve("1 ст. л. цукру", in: context()).map(\.component.portion.problem) == [.missing(.spoonCalibration(.tablespoon, .level))])
     }
 
     // MARK: Words around the food

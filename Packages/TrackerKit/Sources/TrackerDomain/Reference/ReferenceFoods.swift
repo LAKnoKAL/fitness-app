@@ -94,9 +94,17 @@ public enum ReferenceFoods {
         let gramsPerFluidOunce: Rational?
         /// Grams per millilitre, where no portion is needed to know it.
         let density: Rational?
+        /// Only what is poured has one of the two.
+        var isLiquid: Bool { gramsPerFluidOunce != nil || density != nil }
     }
 
     private static let millilitersPerFluidOunce: Rational = "29.5735295625"
+
+    /// What a level spoon of a liquid holds. How much of a powder fits on one differs from food to food and from hand to hand, so
+    /// that stays a question. The spoon at hand can be another one, which makes the weight an estimate.
+    private static let liquidSpoons = [(MeasureUnit.tablespoon, Rational(15)), (.teaspoon, 5)].map { unit, milliliters in
+        SpoonCalibration(unit: unit, equals: Measure(milliliters, .milliliter), origin: .acceptedEstimate)
+    }
 
     private static let columns: [String: (NutrientID, NutrientUnit)] = [
         "energy_kcal": (.energy, .kcal), "protein_g": (.protein, .g), "fat_g": (.fat, .g),
@@ -130,6 +138,7 @@ public enum ReferenceFoods {
                 id: StableID.make("reference-food", String(row.fdcId), version), name: row.names.uk,
                 basis: basis, nutrients: label.nutrients,
                 density: row.density ?? row.gramsPerFluidOunce.map { $0 / millilitersPerFluidOunce },
+                calibrations: row.isLiquid ? liquidSpoons : [],
                 state: PreparationState(rawValue: row.state) ?? .unknown,
                 carbohydrateConvention: label.convention, energyOrigin: label.energyOrigin,
                 source: FoodSource(

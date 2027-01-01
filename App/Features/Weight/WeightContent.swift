@@ -13,7 +13,7 @@ nonisolated struct WeightContent: Sendable {
     /// Newest first.
     let items: [Item]
     let trend: WeightTrend
-    let goal: Rational?
+    let goal: GoalTarget?
 
     static func load(
         health: [WeightEntry], today: LocalDate, calendar: ReportingCalendar, from store: StoreEngine
@@ -23,7 +23,7 @@ nonisolated struct WeightContent: Sendable {
         return WeightContent(
             items: items.sorted { ($0.entry.instant, $0.id.uuidString) > ($1.entry.instant, $1.id.uuidString) },
             trend: WeightTrend(entries: items.map(\.entry), calendar: calendar),
-            goal: try GoalBook.load(from: store).dailyTarget(.weight, on: today)?.value
+            goal: try GoalBook.load(from: store).dailyTarget(.weight, on: today)
         )
     }
 }

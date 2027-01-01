@@ -186,6 +186,7 @@ private struct ChangeBlock: View {
                     if index > 0 { Rule() }
                     MealChangeRow(change: change)
                 }
+                if !preview.products.isEmpty { FootNote(tr("entry.remembered")).padding(.bottom, Space.m) }
                 if !proposal.leftOut.isEmpty { LeftOutNotice(foods: proposal.leftOut).padding(.bottom, Space.m) }
                 if !proposal.unused.isEmpty { UnusedWords(words: proposal.unused).padding(.bottom, Space.m) }
                 ForEach(proposal.possibleRepeats) { food in

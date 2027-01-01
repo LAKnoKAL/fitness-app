@@ -462,6 +462,23 @@
         }
       }
     },
+    "report.daysMet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Днів із виконаною ціллю"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Days that met the goal"
+          }
+        }
+      }
+    },
     "report.daysOfTarget" : {
       "extractionState" : "manual",
       "localizations" : {

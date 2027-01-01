@@ -20,9 +20,9 @@ struct WeightPlot {
     let range: DayRange
     let entries: [Point]
     let trend: [Run]
-    let goal: Rational?
-    /// `nil` when the goal is so far away that showing it would flatten everything else.
-    let goalHeight: Double?
+    let goal: GoalTarget?
+    /// Both ends of a range, otherwise one line. Without an end that is so far away that showing it would flatten everything else.
+    let goalHeights: [Double]
     let scale: ClosedRange<Double>
     let ticks: [Double]
 
@@ -44,10 +44,10 @@ struct WeightPlot {
         }
         let heights = entries.map(\.height) + trend.flatMap(\.points).map(\.height)
         var low = heights.min() ?? 0, high = heights.max() ?? 1
-        let target = content.goal.map(height)
+        let ends = content.goal.map { Set([$0.value, $0.upper ?? $0.value]).sorted().map(height) } ?? []
         let reach = max((high - low) * 4, 5)
-        goalHeight = target.flatMap { $0 >= low - reach && $0 <= high + reach ? $0 : nil }
-        if let goalHeight { (low, high) = (min(low, goalHeight), max(high, goalHeight)) }
+        goalHeights = ends.filter { $0 >= low - reach && $0 <= high + reach }
+        (low, high) = (min(low, goalHeights.first ?? low), max(high, goalHeights.last ?? high))
         let step = [0.5, 1, 2, 5, 10, 20].first { (high - low) / $0 <= 5 } ?? 50
         let first = (low / step - 0.25).rounded(.down) * step, last = (high / step + 0.25).rounded(.up) * step
         scale = first...last
@@ -88,7 +88,7 @@ struct WeightChart: View {
     private var chart: some View {
         Chart {
             // The marks are silent: on their own they would be read as day numbers without units.
-            if let goal = plot.goalHeight {
+            ForEach(plot.goalHeights, id: \.self) { goal in
                 RuleMark(y: .value(tr("weight.goal"), goal))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     .foregroundStyle(Theme.inkSoft)
@@ -169,15 +169,17 @@ struct WeightChart: View {
                 Text(tr("weight.legend.trend"))
             }
         }
-        if let goal = plot.goal {
+        if let goalText {
             HStack(spacing: Space.xs) {
                 HStack(spacing: Space.xs) {
                     ForEach(0..<2, id: \.self) { _ in Rectangle().fill(Theme.inkSoft).frame(width: Space.s, height: 1.5) }
                 }
-                Text(tr(plot.goalHeight == nil ? "weight.legend.goalOutside" : "weight.legend.goal", app.display.bodyWeight(goal)))
+                Text(tr(plot.goalHeights.isEmpty ? "weight.legend.goalOutside" : "weight.legend.goal", goalText))
             }
         }
     }
+
+    private var goalText: String? { plot.goal.map { MetricFormat(metric: .weight, display: app.display).target($0) } }
 
     /// Takes the place of the legend while a finger is on the chart.
     private func reading(_ entry: WeightPlot.Point) -> some View {
@@ -196,7 +198,7 @@ struct WeightChart: View {
                 "weight.chartSummary", app.display.period(plot.range, year: plot.range.count > 100), app.display.bodyWeight(lowest),
                 app.display.bodyWeight(highest)
             ),
-        ] + (plot.goal.map { [tr("weight.legend.goal", app.display.bodyWeight($0))] } ?? [])).joined(separator: ", ")
+        ] + (goalText.map { [tr("weight.legend.goal", $0)] } ?? [])).joined(separator: ", ")
     }
 
     private func shortDate(_ day: LocalDate) -> String {

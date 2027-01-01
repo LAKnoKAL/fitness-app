@@ -243,6 +243,12 @@ enum PillsDemo {
             _ = await open(below[name] ?? "", in: app)
             try? await Task.sleep(for: .seconds(1))
             await answerAlert(.open, of: omega, in: app)
+        // A form stands on a sheet that holds nothing by itself. The test opens the form, and only then the alert comes.
+        case "alertAboveAppleMeds", "alertAboveSettings":
+            if name == "alertAboveSettings" { router.present(.settings) } else { _ = await open("appleMeds", in: app) }
+            while app.reminders.openSheets < 2 { try? await Task.sleep(for: .milliseconds(200)) }
+            try? await Task.sleep(for: .seconds(1))
+            await answerAlert(.open, of: omega, in: app)
         default: return false
         }
         return true

@@ -32,7 +32,26 @@ import Testing
     @Test func densityComesFromThePortionsOfTheRecord() throws {
         let beer = try #require(ReferenceFoods["beer_regular"]).snapshot
         #expect(beer.density == Rational(canonical: "29.7")! / "29.5735295625")
-        #expect(ReferenceFoods.all.filter { $0.snapshot.density != nil }.map(\.id) == ["beer_regular", "water"], "Nothing else is known yet")
+        let milk = try #require(ReferenceFoods["milk_2_percent"]).snapshot
+        #expect(milk.density == Rational(canonical: "30.75")! / "29.5735295625")
+    }
+
+    /// Oil is the lightest and honey the heaviest. A number outside of that is a slip, such as the weight of a cup.
+    @Test func everyLiquidWeighsAsMuchAsALiquidCan() {
+        let liquids = ReferenceFoods.all.filter { $0.snapshot.density != nil }
+        #expect(liquids.count >= 10)
+        for food in liquids {
+            #expect(food.snapshot.density.map { $0 > "0.9" && $0 < "1.5" } == true, "\(food.id)")
+            #expect(Set(food.snapshot.calibrations.map(\.unit)) == [.tablespoon, .teaspoon], "\(food.id)")
+        }
+        #expect(ReferenceFoods.all.allSatisfy { $0.snapshot.density != nil || $0.snapshot.calibrations.isEmpty })
+    }
+
+    /// What the person weighed counts more than an ordinary spoon.
+    @Test func aWeighedSpoonReplacesTheOrdinaryOne() throws {
+        let honey = try #require(ReferenceFoods["honey"]).snapshot
+        let mine = try #require(honey.answering(.spoonCalibration(.tablespoon, .level), with: 25))
+        #expect(MealComponent(food: mine, quantity: EnteredQuantity(1, .tablespoon)).portion.resolved?.amount == 25)
     }
 
     @Test(arguments: [

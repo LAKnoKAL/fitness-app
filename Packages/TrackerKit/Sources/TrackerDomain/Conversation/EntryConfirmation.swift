@@ -88,14 +88,19 @@ struct LibraryUpdate {
             .sorted { ($0.updatedAt, $0.id.uuidString) > ($1.updatedAt, $1.id.uuidString) }
             .map { Product(known: $0, item: $0.value) }
         for label in labels {
-            let id = StableID.make("label-product", label.barcode ?? label.id.uuidString)
-            let sameCode = library.firstIndex {
-                $0.item.id == id || ($0.item.snapshot.barcode != nil && $0.item.snapshot.barcode == label.barcode)
+            let code = label.barcode ?? label.id.uuidString, usual = StableID.make("label-product", code)
+            // One code can stand for two recipes in two countries, and each of them is a product.
+            let sameCode = library.indices.filter { index in
+                let item = library[index].item, countries = Set([item.snapshot.source.market, label.source.market].compactMap(\.self))
+                return countries.count < 2 && (item.id == usual || (item.snapshot.barcode != nil && item.snapshot.barcode == label.barcode))
             }
-            if let index = sameCode ?? library.firstIndex(where: { $0.item.snapshot.isSameProduct(as: label) }) {
+            let sameCountry = sameCode.first { library[$0].item.snapshot.source.market == label.source.market }
+            if let index = sameCountry ?? sameCode.first ?? library.firstIndex(where: { $0.item.snapshot.isSameProduct(as: label) }) {
                 library[index].item.snapshot = library[index].item.snapshot.updated(with: label)
                 library[index].foodIDs.insert(label.id)
             } else {
+                let isTaken = library.contains { $0.item.id == usual }
+                let id = isTaken ? StableID.make("label-product", code, label.source.market ?? "") : usual
                 library.append(Product(known: nil, item: FoodItem(id: id, snapshot: label), foodIDs: [label.id]))
             }
         }
@@ -159,6 +164,7 @@ extension FoodSnapshot {
             !label.calibrations.contains { $0.unit == mine.unit && $0.fill == mine.fill }
         }
         food.cookedYield = label.cookedYield ?? cookedYield
+        food.source.market = label.source.market ?? source.market
         if label.state == .unknown { food.state = state }
         if label.dairy == .unknown { food.dairy = dairy }
         if label.carbohydrateConvention == .unknown { food.carbohydrateConvention = carbohydrateConvention }

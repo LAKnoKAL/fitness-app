@@ -37,7 +37,12 @@ public enum DiaryCommand: Sendable, Hashable {
     /// A meal that was left out on purpose, which is not the same as a day nobody logged.
     case addSkipped(MealEntry)
 
+    /// The change, and what an answer in it, such as the weight of a spoon, teaches the product.
     public func preview(with editor: DiaryEditor, operationID: UUID) throws -> ChangePreview {
+        try change(with: editor, operationID: operationID).remembering(reader: editor.reader)
+    }
+
+    private func change(with editor: DiaryEditor, operationID: UUID) throws -> ChangePreview {
         switch self {
         case .setQuantity(let meal, let componentID, let quantity):
             return try editor.setPortion(

@@ -331,14 +331,13 @@ final class ReminderModel: DiaryService {
     }
 
     /// Shows a dose without taking away what is being typed. The router waits for its own forms. One that belongs to a
-    /// screen, such as the schedule of a product, would be closed by SwiftUI without a word, and the dose would not come
-    /// either.
+    /// screen, such as the schedule of a product, or that stands on another sheet, would be closed by SwiftUI without a word,
+    /// and the dose would not come either.
     private func present(_ id: UUID, in app: AppModel) {
         opening?.cancel()
-        if sheet?.holdsInput == false { sheet = nil }
-        guard isCovered else { return app.router.presentPolitely(.dose(id)) }
+        if app.router.sheet?.holdsInput == true || makeRoom() { return app.router.presentPolitely(.dose(id)) }
         opening = Task {
-            while isCovered {
+            while !makeRoom() {
                 try? await Task.sleep(for: .milliseconds(200))
                 if Task.isCancelled { return }
             }
@@ -346,12 +345,22 @@ final class ReminderModel: DiaryService {
         }
     }
 
-    /// Something is open over the tabs that the router does not know about.
-    private var isCovered: Bool {
-        guard app?.router.sheet == nil else { return false }
-        return UIApplication.shared.connectedScenes.contains { scene in
-            (scene as? UIWindowScene)?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
-        }
+    /// Closes a sheet that holds nothing, but never together with a form that stands on it. True when nothing is in the way.
+    private func makeRoom() -> Bool {
+        if openSheets < 2, sheet?.holdsInput == false { sheet = nil }
+        return !isCovered
+    }
+
+    /// Something is open that the router does not know about: over the tabs, or over the one sheet of the router.
+    private var isCovered: Bool { openSheets > (app?.router.sheet == nil ? 0 : 1) }
+
+    /// How many sheets stand on each other.
+    var openSheets: Int {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).map { window in
+            var count = 0, top = window.rootViewController?.presentedViewController
+            while let sheet = top { (count, top) = (count + 1, sheet.presentedViewController) }
+            return count
+        }.max() ?? 0
     }
 
     /// "Remind me later" and quick recording work while the app stays closed. Nobody sees a screen then, so a button that
