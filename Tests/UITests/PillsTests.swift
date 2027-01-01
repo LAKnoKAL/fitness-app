@@ -495,7 +495,9 @@ final class PillsTests: XCTestCase {
         _ identifier: String, _ text: String? = nil, in driver: AppDriver, file: StaticString = #filePath, line: UInt = #line
     ) -> XCUIElement {
         let rows = driver.app.descendants(matching: .any).matching(identifier: identifier)
-        let element = text.map { rows.matching(NSPredicate(format: "label CONTAINS %@", $0)) }?.firstMatch ?? rows.firstMatch
+        // A date keeps its day and month together with a no-break space.
+        let pattern = text.map { "(?s).*" + NSRegularExpression.escapedPattern(for: $0).replacingOccurrences(of: " ", with: "\\s") + ".*" }
+        let element = pattern.map { rows.matching(NSPredicate(format: "label MATCHES %@", $0)) }?.firstMatch ?? rows.firstMatch
         for _ in 0..<9 {
             // The end of a list comes to rest right above the bar.
             if element.waitForExistence(timeout: 1), element.frame.maxY <= bottom(of: driver) + 1 { return element }

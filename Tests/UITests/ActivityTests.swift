@@ -234,7 +234,7 @@ final class ActivityTests: XCTestCase {
             driver.enter(value, into: field)
         }
         driver.tap("profile.coefficient")
-        driver.app.buttons["чоловічий (+5)"].tap()
+        driver.app.buttons["Чоловічий (+5)"].tap()
         // The result follows what is typed above it: 10 × 83 + 6,25 × 178 − 5 × 36 + 5
         driver.expect("expenditure.result", shows: "1768 ккал на добу")
         capture("expenditure")
