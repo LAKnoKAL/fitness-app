@@ -168,6 +168,26 @@ import Testing
         #expect(try review(bench, [], [same]).doses.isEmpty)
     }
 
+    /// dose-2. "In the morning" is stored as 08:00, whenever that was. Offered as a second intake, the dose of Apple Health
+    /// would count twice or answer the dose of midday.
+    @Test func aDoseRecordedByPartOfTheDayIsRecognised() throws {
+        func match(_ planned: [String], recorded part: DosePart, at stored: String, apple time: String) throws -> (AppleMedicationReview.ProposedDose.Match?, UUID?, [Occurrence]) {
+            let bench = PillBench("2026-12-21", "06:00")
+            _ = try linkedProduct(bench, planned)
+            bench.go("2026-12-21", "21:00")
+            let dose = try bench.dose("2026-12-21", planned[0])
+            try bench.apply(try bench.recorder.record(.taken(), for: dose.id, at: at("2026-12-21", stored), part: part))
+            return (try review(bench, [], [apple("a", at: time)]).doses.first?.match, try bench.events().first?.id, try bench.doses("2026-12-21"))
+        }
+        let morning = try match(["08:00", "13:00"], recorded: .morning, at: "08:00", apple: "09:15")
+        #expect(morning.0 == morning.1.map { .recorded(doseID: $0) })
+        let evening = try match(["19:00"], recorded: .evening, at: "19:00", apple: "20:30")
+        #expect(evening.0 == evening.1.map { .recorded(doseID: $0) })
+        // Closer to midday, it is the open dose of midday.
+        let midday = try match(["08:00", "13:00"], recorded: .morning, at: "08:00", apple: "11:45")
+        #expect(midday.0 == .planned(occurrenceID: midday.2[1].id))
+    }
+
     @Test func twoDosesAnHourApartStayTwo() throws {
         let bench = PillBench("2026-12-21", "06:00")
         let product = try linkedProduct(bench, [])

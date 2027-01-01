@@ -163,9 +163,11 @@ public enum AppleMedicationReconciler {
                 && local.status.isIntake == (dose.status == .taken) {
                 let distance = abs(dose.instant.timeIntervalSince(local.instant))
                 let isSamePlan = isSameMinute(dose.scheduledAt, local.planned?.instant)
-                if isSamePlan || distance <= sameDoseWindow {
+                // "In the evening" stands for hours, and the stored moment is only the usual one. Further away than an hour
+                // it says no more than an open dose, so the nearer of the two wins.
+                if isSamePlan || distance <= (local.part == nil ? sameDoseWindow : openDoseWindow) {
                     pairs.append(Pair(
-                        rank: isSamePlan ? 0 : 2, distance: distance, dose: dose.id, target: local.id,
+                        rank: isSamePlan ? 0 : distance <= sameDoseWindow ? 2 : 3, distance: distance, dose: dose.id, target: local.id,
                         match: .recorded(doseID: local.id)
                     ))
                 }

@@ -149,6 +149,16 @@ import TrackerDomain
         #expect(desk.app.preferences.reminders.midday.text == "13:00" && desk.app.reminders.nextAlert?.date == Self.at("13:00"))
     }
 
+    /// Somebody looks here to learn why nothing rang. "Next: today, 19:00" would be a promise nobody keeps.
+    @Test func withoutPermissionNoNextReminderIsNamed() async throws {
+        let desk = try await Desk(at: Self.at("10:00"))
+        try await desk.schedule([.evening])
+        #expect(desk.app.reminders.nextAlert?.date == Self.at("19:00"))
+        await desk.app.reminders.fake.deny()
+        await desk.app.reminders.synchronize()
+        #expect(desk.app.reminders.status?.scheduled == 0 && desk.app.reminders.nextAlert == nil)
+    }
+
     // MARK: The list
 
     /// The diary keeps the time of Kyiv, where it is past midnight already. In New York tonight's dose is still ahead.
@@ -186,10 +196,12 @@ import TrackerDomain
         let desk = try await Desk(at: Self.at("12:00"))
         let imported = try #require(try await desk.app.update { store in
             let preview = try ImportPreview(of: archive, against: store, calendar: ReportingCalendar())
-            return try preview.transaction(Dictionary(uniqueKeysWithValues: preview.items.map { ($0.id, .takeImported) }))
+            return try preview.transaction(
+                Dictionary(uniqueKeysWithValues: preview.items.map { ($0.id, .takeImported) }), remindingHere: true
+            )
         })
         await desk.app.reminders.synchronize()
-        #expect(try await desk.doses().count == 2)
+        #expect(try await desk.doses().count == 2 && desk.app.reminders.nextAlert != nil)
         try await desk.app.undo(imported.operation.id)
         await desk.app.reminders.synchronize()
         #expect(desk.app.reminders.plan?.ledger.entries.isEmpty == true && desk.app.reminders.nextAlert == nil)
@@ -229,6 +241,14 @@ import TrackerDomain
     }
 
     // MARK: Words
+
+    /// «Об одинадцятій», and «о» before every other hour. Words that end in «о» stay as they are.
+    @Test func elevenOClockTakesItsOwnPreposition() {
+        Localizer.use(.ukrainian)
+        #expect(tr("dose.state.takenAt", "11:05") == "прийнято об 11:05" && tr("dose.state.takenAt", "08:05") == "прийнято о 08:05")
+        #expect(tr("reminder.hours.taken", "11:00").hasPrefix("Об 11:00") && tr("dose.remindAt", "21:11") == "Нагадати о 21:11")
+        #expect(tr("schedule.today.dropped", "було 11:00") == "Сьогодні вже не буде: було 11:00.")
+    }
 
     @Test func onlyWordsLoseTheirCapitalInTheMiddleOfASentence() {
         #expect("Сьогодні, вечір".lowercasedFirst == "сьогодні, вечір" && "Tomorrow, morning".lowercasedFirst == "tomorrow, morning")

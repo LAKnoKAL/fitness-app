@@ -14,9 +14,10 @@ final class PillsTests: XCTestCase {
 
     /// The demo week and one of its screens, which takes a while to appear on a busy Mac.
     private func week(
-        _ store: String, at time: String = "19:40", screen: String, shows identifier: String, file: StaticString = #filePath, line: UInt = #line
+        _ store: String, at time: String = "19:40", screen: String, shows identifier: String, extra: [String] = [],
+        file: StaticString = #filePath, line: UInt = #line
     ) -> AppDriver {
-        let driver = week(store, at: time, extra: ["-uiTestScreen", screen])
+        let driver = week(store, at: time, extra: ["-uiTestScreen", screen] + extra)
         XCTAssertTrue(driver[identifier].waitForExistence(timeout: 30), "\(screen) did not open", file: file, line: line)
         return driver
     }
@@ -84,7 +85,7 @@ final class PillsTests: XCTestCase {
         driver.tap("schedule.part.evening")
         enterAmount("1", into: "schedule.units.evening", in: driver)
         driver.expect("schedule.today", shows: "прийнято о 08:07")
-        driver.expect("schedule.today", shows: "буде ще один: вечір")
+        driver.expect("schedule.today", shows: "Після зміни додасться: вечір")
         capture("pills-second-dose")
         tapButton(of: "schedule.today", in: driver)
         driver.expect("schedule.today", shows: "новий почнеться завтра")
@@ -95,6 +96,22 @@ final class PillsTests: XCTestCase {
         capture("pills-products")
     }
 
+    /// Two doses today before and after. The one that goes is named as well as the one that comes.
+    func testReplacingADoseOfTodayNamesBoth() {
+        let driver = week("pills-replace", at: "12:40", screen: "scheduleTaken", shows: "schedule.part.morning")
+        driver.tap("schedule.part.evening")
+        enterAmount("1", into: "schedule.units.evening", in: driver)
+        driver.tap("schedule.save")
+        reveal("pills.product", "Вітамін D3", in: driver).tap()
+        driver.tap("product.schedule")
+        driver.app.buttons["Змінити розклад"].tap()
+        driver.tap("schedule.part.evening")
+        driver.tap("schedule.part.midday")
+        enterAmount("1", into: "schedule.units.midday", in: driver)
+        driver.expect("schedule.today", shows: "Замість «вечір, 1 м’яка капсула» буде «обід, 1 м’яка капсула»")
+        capture("pills-replaced")
+    }
+
     /// An exact time from an imported schedule can be kept or removed. Nothing offers to add another one.
     func testAnImportedExactTimeCanBeRemoved() {
         let driver = week("pills-exact", at: "12:40", screen: "scheduleExact", shows: "schedule.removeTime")
@@ -102,7 +119,7 @@ final class PillsTests: XCTestCase {
         capture("pills-exact")
         driver.tap("schedule.removeTime")
         XCTAssertTrue(driver["schedule.units.exact"].waitForNonExistence(timeout: 5))
-        driver.expect("schedule.today", shows: "Сьогодні вже не буде прийому: 22:30")
+        driver.expect("schedule.today", shows: "Сьогодні вже не буде: 22:30")
         driver.tap("schedule.save")
         driver.expect("pills.next", shows: "Обід сьогодні")
         XCTAssertFalse(driver.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "22:30")).firstMatch.exists)
@@ -112,6 +129,10 @@ final class PillsTests: XCTestCase {
     func testARareDoseIsTypedInDays() {
         let driver = week("pills-rare", at: "12:40", screen: "scheduleNew", shows: "schedule.part.evening")
         driver.tap("schedule.pattern.everyDays")
+        // Empty, the field is named after the choice and not after a number nobody typed.
+        driver.tap("schedule.interval")
+        driver["schedule.interval"].typeText(XCUIKeyboardKey.delete.rawValue)
+        driver.expect("schedule.interval", shows: "Раз на кілька днів")
         enterAmount("84", into: "schedule.interval", in: driver)
         capture("pills-interval")
         driver.tap("schedule.part.evening")
@@ -163,6 +184,12 @@ final class PillsTests: XCTestCase {
         expectBanner("Розклад на паузі", in: driver)
         driver.expect("product.schedule", shows: "На паузі, доки не відновите")
         capture("pills-paused")
+        // A pause survives an edit, so the form may not promise tomorrow's dose.
+        driver.tap("product.schedule")
+        driver.app.buttons["Змінити розклад"].tap()
+        reveal("schedule.pause", in: driver)
+        XCTAssertFalse(driver["schedule.preview"].exists)
+        driver.app.navigationBars.buttons.firstMatch.tap()
         driver.tap("product.schedule")
         driver.app.buttons["Відновити"].tap()
         expectBanner("Розклад відновлено", in: driver)
@@ -225,6 +252,7 @@ final class PillsTests: XCTestCase {
         partial.tap()
         reveal("dose.withdraw", in: driver).tap()
         driver.app.buttons["Так, видалити"].tap()
+        expectBanner("Запис про прийом видалено", in: driver)
         scrollToTop(driver)
         reveal("dose.due", "Омега-3", in: driver)
         XCTAssertFalse(driver["dose.partial"].exists)
@@ -254,7 +282,7 @@ final class PillsTests: XCTestCase {
         let driver = week("pills-needed")
         driver.tab("Ліки")
         reveal("pills.record", in: driver).tap()
-        driver.expect("dose.last", shows: "сб, 19 грудня, 15:20")
+        driver.expect("dose.last", shows: "Сб, 19 грудня, 15:20")
         XCTAssertFalse(driver["dose.save"].isEnabled, "no amount was given yet")
         driver.enter("1", into: "dose.units")
         driver.tap("dose.save")
@@ -327,6 +355,12 @@ final class PillsTests: XCTestCase {
         driver.expect("pills.notAsked", shows: "нагадувань поки немає")
         tapButton(of: "pills.notAsked", in: driver)
         XCTAssertTrue(driver["pills.notAsked"].waitForNonExistence(timeout: 8))
+
+        // The form says that iPhone will ask after saving. That holds although nothing was changed.
+        let form = week("pills-ask-form", screen: "schedule", shows: "schedule.save", extra: ["-uiTestReminders", "notDetermined"])
+        form.tap("schedule.save")
+        form.expect("pills.next", shows: "сьогодні")
+        XCTAssertTrue(form["pills.notAsked"].waitForNonExistence(timeout: 8))
     }
 
     /// In another zone nothing moves until the person says so. Until then the hour on this phone stands first.
@@ -337,9 +371,11 @@ final class PillsTests: XCTestCase {
         driver.expect("dose.later", shows: "11:00 · обід (Київ)")
         capture("pills-abroad")
         tapButton(of: "pills.travel", in: driver)
-        driver.expect("travel.row", shows: "Сьогодні, обід, 1 таблетка: було о 11:00, стане о 13:00")
+        driver.expect("travel.row", shows: "Сьогодні, обід, 1 таблетка: було 11:00, стане 13:00")
         capture("pills-travel")
-        reveal("travel.keep", in: driver).tap()
+        // The clock has a name, because on the way back the doses are not at home.
+        XCTAssertEqual(reveal("travel.keep", in: driver).label, "Лишити за часом: Київ")
+        driver["travel.keep"].tap()
         driver.expect("dose.later", shows: "11:00 · обід (Київ)")
 
         tapButton(of: "pills.travel", in: driver)
@@ -347,6 +383,26 @@ final class PillsTests: XCTestCase {
         XCTAssertTrue(driver["pills.travel"].waitForNonExistence(timeout: 8))
         driver.expect("pills.next", shows: "Обід сьогодні")
         driver.expect("dose.later", shows: "Обід · ще попереду")
+    }
+
+    /// Tonight in Kyiv is two at night in Tokyo, and that is tomorrow on this phone.
+    func testFarEastEveryRowNamesItsDay() {
+        let driver = week("pills-east", at: "12:40", screen: "travelEast", shows: "travel.row")
+        reveal("travel.kept", "Вечір (Київ), Завтра, 02:00", in: driver)
+        driver.expect("travel.row", shows: "стане")
+        capture("pills-east")
+    }
+
+    /// Put off in London, the alert rings by the clock in London, whatever clock the plan follows.
+    func testAnAlertPutOffAbroadIsShownByThePhone() {
+        let driver = week("pills-snooze-abroad", extra: ["-uiTestZone", "Europe/London"])
+        driver.tab("Ліки")
+        reveal("dose.due", "Омега-3", in: driver).tap()
+        driver.tap("dose.answer.snooze")
+        driver.tap("dose.snooze.30")
+        driver.tap("dose.save")
+        scrollToTop(driver)
+        reveal("dose.due", "нагадування о 18:1", in: driver)
     }
 
     // MARK: Today

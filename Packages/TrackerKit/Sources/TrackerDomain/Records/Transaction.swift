@@ -7,8 +7,8 @@ public enum OperationAction: String, Sendable, Hashable, Codable, CaseIterable {
     case saveFood, deleteFood, saveRecipe, createBatch, editBatch, logBatchPortion, discardBatch
     case logWeight, deleteWeight
     case setGoal, setGoalOverride, removeGoal
-    case saveProduct, archiveProduct, saveSchedule, planOccurrences, recordDose, correctDose, snoozeDose, adjustStock
-    case linkHealthMedication, declineHealthDose, stopSchedule, pauseSchedule, resumeSchedule
+    case saveProduct, archiveProduct, saveSchedule, planOccurrences, recordDose, correctDose, withdrawDose, snoozeDose, adjustStock
+    case linkHealthMedication, unlinkHealthMedication, declineHealthDose, stopSchedule, pauseSchedule, resumeSchedule
     case saveDraft, discardDraft, applyProposal, saveMessage, learnHabit, forgetHabit
     case savePreferences, importData, undo
 }

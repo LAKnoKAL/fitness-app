@@ -1167,13 +1167,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поки що прийоми лишаються в ті самі моменти, що й удома. Нічого не зміниться, доки ви не вирішите."
+            "value" : "Поки що прийоми йдуть за часом: %@. Нічого не зміниться, доки ви не вирішите."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For now doses stay at the same moments as at home. Nothing changes until you decide."
+            "value" : "For now doses follow the clock in %@. Nothing changes until you decide."
           }
         }
       }
@@ -1184,13 +1184,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Лишити як удома"
+            "value" : "Лишити за часом: %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep home times"
+            "value" : "Keep %@ time"
           }
         }
       }
@@ -1218,13 +1218,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сьогодні без змін"
+            "value" : "Лишається, як було"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No change today"
+            "value" : "Stays as it was"
           }
         }
       }
@@ -1337,13 +1337,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Телефон в іншому часовому поясі. Прийоми поки що йдуть за домашнім годинником."
+            "value" : "Прийоми поки що йдуть за часом: %@. На телефоні інший."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The phone is in another time zone. For now doses follow the clock at home."
+            "value" : "Doses still follow the clock in %@. Your phone shows another time."
           }
         }
       }
@@ -1388,7 +1388,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, %2$@, %3$@: було о %4$@, стане о %5$@"
+            "value" : "%1$@, %2$@, %3$@: було %4$@, стане %5$@"
           }
         },
         "en" : {

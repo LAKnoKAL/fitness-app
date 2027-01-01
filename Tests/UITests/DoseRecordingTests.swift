@@ -75,6 +75,33 @@ final class DoseRecordingTests: XCTestCase {
         XCTAssertTrue(driver["product.waiting"].waitForNonExistence(timeout: 8))
     }
 
+    /// time-4 and words-1. Six in the evening in New York is already tomorrow in the diary, which goes by Kyiv. The sheet called
+    /// this morning's tablet "yesterday", the very line that keeps somebody from taking a second one.
+    func testOnATripTheSheetGoesByTheDateOfThePhone() {
+        let driver = AppDriver().launch(
+            store: "record-trip", now: "2026-12-22T01:00", demo: "week", extra: ["-uiTestScreen", "pills", "-uiTestZone", "America/New_York"]
+        )
+        tapRow("dose.later", "Вітамін D3", in: driver)
+        driver.expect("dose.last", shows: "Сьогодні, 08:07 (Київ)")
+        driver.expect("dose.early", shows: "завтра")
+        capture("dose-trip")
+        driver.tap("dose.close")
+        tapRow("pills.product", "Вітамін D3", in: driver)
+        driver.expect("product.history", shows: "Сьогодні, 08:07 (Київ)")
+    }
+
+    /// words-11. iPhone has no switch for the app before it has asked, so the sheet asks instead of sending there.
+    func testPuttingOffAsksForPermissionThatNobodyWasAskedFor() {
+        let driver = AppDriver().launch(
+            store: "record-ask", now: "2026-12-21T19:40", demo: "week", extra: ["-uiTestScreen", "dose", "-uiTestReminders", "notDetermined"]
+        )
+        driver.tap("dose.answer.snooze")
+        XCTAssertFalse(driver["dose.save"].isEnabled)
+        driver.app.buttons["Дозволити сповіщення"].firstMatch.tap()
+        XCTAssertTrue(driver.app.buttons["dose.snooze.30"].waitForExistence(timeout: 8))
+        XCTAssertTrue(driver["dose.save"].isEnabled)
+    }
+
     /// energy-6 and diary-20. A week adds up to more than a daily reference can be held against, so the mean per day stands
     /// next to it. For a vitamin that cooking takes away, one sentence says that the loss is not counted.
     func testAWeekOfVitaminsSaysHowMuchThatIsPerDay() {

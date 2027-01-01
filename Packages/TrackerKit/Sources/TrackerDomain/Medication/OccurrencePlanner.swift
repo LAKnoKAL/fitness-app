@@ -173,7 +173,7 @@ public struct OccurrencePlanner {
 
         var changes = OccurrenceChanges()
         for window in windows {
-            let zone = plannedZone(for: window.revision, open: active.map(\.value), now: now)
+            let zone = plannedZone(for: window.revision.plan, after: revisions, open: active.map(\.value), now: now)
             let horizon = Self.date(of: now, in: zone).adding(days: Self.horizonDays)
             var doses = window.doses(from: start, through: horizon, in: zone)
             if window.isOpen(at: now), doses.count(where: { $0.instant > now }) < Self.minimumUpcoming {
@@ -253,11 +253,14 @@ public struct OccurrencePlanner {
     }
 
     /// While travel waits for confirmation, new doses keep using the zone of the ones already planned. Otherwise
-    /// the far end of the plan would move without anyone agreeing to it.
-    func plannedZone(for revision: ScheduleRevision, open: [Occurrence], now: Date) -> TimeZone {
-        guard revision.plan.zone == .followLocal else { return revision.plan.timeZone(device: deviceZone) }
+    /// the far end of the plan would move without anyone agreeing to it, and so would all of it with an edit or a new hour.
+    /// `revisions` are the versions so far. One that was tied to a clock has no say: giving that up is a wish for the clock
+    /// of the phone.
+    func plannedZone(for plan: SchedulePlan, after revisions: [ScheduleRevision], open: [Occurrence], now: Date) -> TimeZone {
+        guard plan.zone == .followLocal else { return plan.timeZone(device: deviceZone) }
+        let following = Set(revisions.filter { $0.plan.zone == .followLocal }.map(\.revision))
         let unconfirmed = open.filter {
-            guard $0.revision == revision.revision, $0.isOpen, $0.instant > now,
+            guard following.contains($0.revision), $0.isOpen, $0.instant > now,
                   case .moved = destination(of: $0, now: now) else { return false }
             return true
         }.max { $0.instant < $1.instant }
@@ -299,11 +302,13 @@ struct OccurrenceChanges {
         for (before, after) in updates { try transaction.update(after, expecting: before.revision) }
     }
 
-    /// Next open doses once the changes are applied to `stored`.
-    func upcoming(_ count: Int = 5, from stored: [Versioned<Occurrence>], after now: Date) -> [Occurrence] {
+    /// Next open doses once the changes are applied to `stored`, without the ones that fall into a pause.
+    func upcoming(
+        _ count: Int = 5, from stored: [Versioned<Occurrence>], after now: Date, pauses: [SchedulePause] = []
+    ) -> [Occurrence] {
         let replaced = Dictionary(updates.map { ($0.after.id, $0.after) }, uniquingKeysWith: { first, _ in first })
         let result = stored.map { replaced[$0.id] ?? $0.value } + created
-        return Array(result.filter { $0.isOpen && $0.instant > now }
+        return Array(result.filter { dose in dose.isOpen && dose.instant > now && !pauses.contains { $0.contains(dose.instant) } }
             .sorted { ($0.instant, $0.id.uuidString) < ($1.instant, $1.id.uuidString) }.prefix(count))
     }
 

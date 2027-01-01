@@ -256,7 +256,7 @@ public struct DoseRecorder {
             dose.status = outcome.status
             dose.units = outcome.units
         }
-        if let instant { (dose.instant, dose.part) = (try checked(instant), part) }
+        if let instant { (dose.instant, dose.part, dose.zoneID) = (try checked(instant), part, zoneID) }
         if let reason { dose.reason = reason.isEmpty ? nil : reason }
         if let note { dose.note = note.isEmpty ? nil : note }
         guard dose != stored.value else { throw DoseError.nothingToChange }
@@ -271,7 +271,7 @@ public struct DoseRecorder {
         _ doseID: UUID, expecting revision: Int? = nil, operationID: UUID = UUID()
     ) throws -> DiaryTransaction {
         let stored = try dose(doseID, expecting: revision)
-        var transaction = DiaryTransaction(operationID: operationID, action: .correctDose)
+        var transaction = DiaryTransaction(operationID: operationID, action: .withdrawDose)
         try transaction.delete(stored)
         if let occurrenceID = stored.value.planned?.occurrenceID,
            let occurrence = try reader.find(Occurrence.self, occurrenceID), occurrence.value.doseID == doseID {

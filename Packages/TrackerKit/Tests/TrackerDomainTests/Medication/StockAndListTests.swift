@@ -168,6 +168,32 @@ import Testing
         ).count == 4)
     }
 
+    /// Whoever looks whether the tap worked has to find the row, whatever day the dose was planned for.
+    @Test func whatIsRecordedTodayStandsInTheListOfToday() throws {
+        let late = PillBench("2026-12-21", "05:00")
+        _ = try late.schedule(late.plan(["23:30"]), for: try late.product())
+        late.go("2026-12-22", "00:05")
+        try late.apply(try late.recorder.record(.taken(), for: try late.dose("2026-12-21", "23:30").id))
+        #expect(try list(late, "2026-12-22").items.map(\.state) == [.taken, .later])
+
+        // Tomorrow's dose, recorded tonight. The next day it stands under its own date.
+        let early = PillBench("2026-12-20", "06:00")
+        let product = try early.product()
+        _ = try early.schedule(early.plan(["08:00"]), for: product)
+        early.go("2026-12-21", "22:10")
+        try early.apply(try early.recorder.record(.taken(), for: try early.dose("2026-12-22", "08:00").id))
+        #expect(try list(early, "2026-12-21").items.map(\.state) == [.overdue, .taken])
+        early.go("2026-12-22", "09:00")
+        #expect(try list(early, "2026-12-22").items.map(\.state) == [.taken])
+
+        // A new package does not rename what was taken from the old one.
+        var renamed = product
+        (renamed.label.name, renamed.label.unit) = ("Препарат Форте", .milliliter)
+        try early.apply(try early.editor.save(renamed))
+        #expect(try list(early, "2026-12-22").items.map(\.label) == [product.label])
+        #expect(try list(early, "2026-12-23").items.map(\.label) == [renamed.label])
+    }
+
     /// The phone can be anywhere, and the plan can follow it or stay at home. Every dose that waits for an answer is in
     /// one place of the list at every moment of the day, and "later today" ends when the day of the phone does.
     @Test(arguments: ["Europe/Kyiv", "Europe/Warsaw", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"], [true, false])

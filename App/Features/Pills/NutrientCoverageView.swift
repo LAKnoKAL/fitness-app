@@ -280,7 +280,7 @@ private struct NutrientSheet: View {
                 ForEach(contributions) { item in
                     LabelRow(
                         name: item.dose.label.name, value: value(of: item.amount),
-                        detail: app.display.moment(of: item.dose, today: app.today, phone: app.reminders.deviceZone)
+                        detail: app.display.moment(of: item.dose, today: app.reminders.today, phone: app.reminders.deviceZone)
                             + " · " + app.display.units(item.dose.units, of: item.dose.label)
                     )
                 }

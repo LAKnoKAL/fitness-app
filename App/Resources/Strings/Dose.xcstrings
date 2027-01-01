@@ -137,6 +137,23 @@
         }
       }
     },
+    "dose.beforeCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запас цей прийом не зменшить: ви рахували його пізніше, о %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This dose won’t reduce the stock: you counted later, at %@."
+          }
+        }
+      }
+    },
     "dose.closed.cancelled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -645,6 +662,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld h"
+          }
+        }
+      }
+    },
+    "dose.inPause" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей прийом припадає на паузу, нагадування про нього немає."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This dose falls into a pause. There is no reminder for it."
           }
         }
       }
@@ -1822,6 +1856,23 @@
         }
       }
     },
+    "dose.state.partialOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "частково: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "partly taken: %@"
+          }
+        }
+      }
+    },
     "dose.state.paused" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1958,6 +2009,23 @@
         }
       }
     },
+    "dose.state.takenOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "прийнято: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "taken: %@"
+          }
+        }
+      }
+    },
     "dose.state.unknown" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2015,13 +2083,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перепишіть дозування числом, як на упаковці: 500 або 875/125."
+            "value" : "Перепишіть дозування числом: 500 або 875/125. Тисячі пишіть без коми й крапки: 1000."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter the strength as printed, for example 500 or 875/125."
+            "value" : "Enter the strength as a number: 500 or 875/125. Write thousands without a comma or a dot: 1000."
           }
         }
       }
@@ -2754,6 +2822,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It is recorded as unknown: neither taken nor skipped. Stock stays the same."
+          }
+        }
+      }
+    },
+    "dose.unknownHint.stock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запишеться, що відповідь невідома. Це не прийом і не пропуск, а кількість повернеться в запас."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is recorded as unknown: neither taken nor skipped. The amount goes back into the stock."
           }
         }
       }

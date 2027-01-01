@@ -7,7 +7,8 @@ import TrackerDomain
 /// Reads the ingredients of a supplement from a photo, on this phone. The photo is gone once it is read, and what it
 /// said goes into the form to be checked there.
 struct PanelScanButton: View {
-    let onRead: (SupplementLabel) -> Void
+    /// With the number of photos that could not be looked at.
+    let onRead: (SupplementLabel, Int) -> Void
     @State private var isChoosing = false
     @State private var isTakingPhoto = false
     @State private var isPicking = false
@@ -61,22 +62,32 @@ struct PanelScanButton: View {
 
     private func load(_ items: [PhotosPickerItem]) async {
         isReading = true
-        var photos: [Data] = []
-        for item in items { if let photo = try? await item.loadTransferable(type: Data.self) { photos.append(photo) } }
+        var photos: [Data?] = []
+        for item in items { photos.append(try? await item.loadTransferable(type: Data.self)) }
         await read(photos)
     }
 
-    private func read(_ photos: [Data]) async {
+    private func read(_ photos: [Data?]) async {
         isReading = true
         failure = nil
         defer { isReading = false }
+        let (label, missing) = await SupplementLabel.read(photos)
+        if let label { return onRead(label, missing) }
+        // Nobody can say what a photo shows that was never seen.
+        failure = missing > 0 ? tr("picture.missing", missing) + ". " + tr("picture.missingHint") : tr("panel.scan.nothing")
+    }
+}
+
+extension SupplementLabel {
+    /// Reads sides of one bottle, `nil` for a photo that did not load, and counts those that could not be looked at.
+    static func read(_ photos: [Data?]) async -> (label: SupplementLabel?, missing: Int) {
         var pages: [RecognizedImage] = []
         for (index, photo) in photos.enumerated() {
-            guard let picture = await Picture.prepared(photo) else { continue }
-            if let page = try? await VisionRecognizer().recognize(picture, id: "img-\(index + 1)") { pages.append(page) }
+            guard let photo, let picture = await Picture.prepared(photo),
+                  let page = try? await VisionRecognizer().recognize(picture, id: "img-\(index + 1)") else { continue }
+            pages.append(page)
         }
-        guard let label = SupplementLabel(pages) else { return failure = tr("panel.scan.nothing") }
-        onRead(label)
+        return (SupplementLabel(pages), photos.count - pages.count)
     }
 }
 
@@ -114,11 +125,14 @@ private struct LabelCamera: UIViewControllerRepresentable {
 /// Stands in the conversation in place of a food when its label counts in capsules or tablets. In Pills the vitamins
 /// count once, on the day they are taken.
 struct SupplementLabelBlock: View {
+    @Environment(AppModel.self) private var app
     let draft: ProductDraft
     /// Name of the product, once it is stored.
     let onSaved: (String) -> Void
     @State private var isAdding = false
     @State private var saved: String?
+
+    private var ingredients: [NutrientID] { draft.panel?.lines.map(\.nutrient) ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -127,6 +141,12 @@ struct SupplementLabelBlock: View {
                 Notice(.info, tr("operation.saveProduct") + ": " + saved).accessibilityIdentifier("panel.supplement.added")
             } else {
                 EmptyNote(tr("panel.supplement"), hint: tr("panel.supplement.hint")) {
+                    // Two bottles in one message are told apart by what is in them.
+                    LabelRow(
+                        name: draft.name.isEmpty ? tr("panel.title") : draft.name, value: tr("panel.count", ingredients.count),
+                        detail: ingredients.map(app.display.name).joined(separator: ", ")
+                    )
+                    .accessibilityIdentifier("panel.supplement.read")
                     Button(tr("panel.supplement.add")) { isAdding = true }
                         .secondaryActionStyle()
                         .accessibilityIdentifier("panel.supplement.add")

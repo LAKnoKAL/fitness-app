@@ -94,7 +94,12 @@ struct DoseForm: View {
                 TimeChoice(time: $time, now: now)
                 WordsField(title: tr("dose.note"), text: $note)
             } footer: {
-                if let hint = amountHint { FootNote(hint) }
+                if amountHint != nil || countHint != nil {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let hint = amountHint { FootNote(hint) }
+                        if let hint = countHint { FootNote(hint).accessibilityIdentifier("dose.beforeCount") }
+                    }
+                }
             }
         case .snooze:
             SnoozeChoice(
@@ -112,7 +117,7 @@ struct DoseForm: View {
                 FootNote(tr("dose.skipHint"))
             }
         case .unknown:
-            Section {} footer: { FootNote(tr("dose.unknownHint")) }
+            Section {} footer: { FootNote(tr(subject.returnsToStock ? "dose.unknownHint.stock" : "dose.unknownHint")) }
         }
     }
 
@@ -121,6 +126,13 @@ struct DoseForm: View {
         guard let units, units.isPositive else { return tr("dose.problem.amount") }
         guard let planned = subject.occurrence?.units, units != planned else { return nil }
         return tr(units < planned ? "dose.lessThanPlanned" : "dose.moreThanPlanned", app.display.units(planned, of: subject.label))
+    }
+
+    /// "In the morning" is stored as the usual hour, and that can lie before a count of the same day.
+    private var countHint: String? {
+        guard time.hasChanged(at: now), let moment = time.moment(at: now)?.instant, let counted = subject.countedAt,
+              subject.isBeforeCount(moment, time.calendar) else { return nil }
+        return tr("dose.beforeCount", app.display.time(counted, in: phone.identifier))
     }
 
     /// The package gets something back only when something was taken from it.
@@ -158,7 +170,7 @@ struct DoseForm: View {
         case .taken:
             if !time.hasChanged(at: now) { return tr("dose.saveChange") }
             return time.choice == .now
-                ? tr("dose.takenNow") : tr("dose.takenIn", app.display.moment(of: time, now: now).lowercasedFirst)
+                ? tr("dose.takenNow") : tr("dose.takenIn", app.display.moment(of: time, today: app.reminders.today).lowercasedFirst)
         case .snooze: return tr("dose.remindAt", app.display.time(snoozeUntil, in: phone.identifier))
         case .skipped: return tr(hasOtherAnswer ? "dose.saveSkip" : "dose.saveChange")
         case .unknown: return tr(hasOtherAnswer ? "dose.saveUnknown" : "dose.saveChange")
@@ -260,7 +272,7 @@ private struct DoseFacts: View {
     var body: some View {
         if let recorded = subject.recorded?.value {
             LabelRow(
-                name: tr("dose.recorded"), value: app.display.state(of: recorded).capitalizedFirst,
+                name: tr("dose.recorded"), value: app.display.state(of: recorded, today: app.reminders.today, phone: app.reminders.deviceZone).capitalizedFirst,
                 detail: recorded.source == .app ? nil : tr("dose.source.\(recorded.source.rawValue)").capitalizedFirst,
                 valueDetail: recorded.status.isIntake ? app.display.units(recorded.units, of: recorded.label) : recorded.reason,
                 isStrong: true
@@ -278,7 +290,7 @@ private struct DoseFacts: View {
         if let adjustment = subject.occurrence?.adjustment, adjustment != .none {
             Notice(.info, tr("schedule.adjusted.\(adjustment.rawValue)", subject.occurrence?.time.text ?? ""))
         }
-        if subject.isPaused { Notice(.info, tr("dose.paused")).accessibilityIdentifier("dose.paused") }
+        if subject.isPaused { Notice(.info, tr(subject.isInPause ? "dose.inPause" : "dose.paused")).accessibilityIdentifier("dose.paused") }
         if subject.recorded == nil, let occurrence = subject.occurrence, occurrence.instant > now {
             Notice(.info, tr("dose.early", app.display.planned(
                 occurrence, today: app.reminders.today, phone: app.reminders.deviceZone
@@ -312,7 +324,7 @@ private struct PastSection: View {
         switch step.kind {
         case .answered(let dose):
             LabelRow(
-                name: app.display.state(of: dose).capitalizedFirst,
+                name: app.display.state(of: dose, today: app.reminders.today, phone: phone).capitalizedFirst,
                 value: dose.status.isIntake ? app.display.units(dose.units, of: dose.label) : "",
                 detail: [tr("dose.past.entered", moment(step.at).lowercasedFirst), dose.reason, dose.note]
                     .compactMap(\.self).joined(separator: " · ")
@@ -398,7 +410,7 @@ private struct TimeChoice: View {
         Binding(get: { time.calendar.instant(on: time.day, at: .noon) }, set: { time.move(to: time.calendar.localDate(of: $0), now: now) })
     }
 
-    private var lastMoment: Date { time.calendar.interval(of: time.calendar.localDate(of: now)).upperBound.addingTimeInterval(-1) }
+    private var lastMoment: Date { time.calendar.interval(of: max(time.day, time.lastDay(at: now))).upperBound.addingTimeInterval(-1) }
 }
 
 /// When the alert should come back. The dose stays open until it is answered.
@@ -417,7 +429,12 @@ private struct SnoozeChoice: View {
         Section {
             if !hasAlerts {
                 Notice(.info, tr("dose.snooze.noAlerts"))
-            } else if app.reminders.authorization?.canDeliver != true {
+            } else if app.reminders.authorization == .notDetermined {
+                // iPhone has no switch for the app before it has asked once.
+                Notice(.caution, tr("reminder.notAsked"), actionTitle: tr("reminder.allow")) {
+                    Task { await app.reminders.requestPermission() }
+                }
+            } else if app.reminders.authorization?.canDeliver == false {
                 Notice(.caution, tr("dose.snooze.denied"), actionTitle: tr("reminder.openSettings")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                 }

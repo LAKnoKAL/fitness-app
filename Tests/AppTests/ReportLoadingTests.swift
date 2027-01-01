@@ -75,12 +75,12 @@ import TrackerDomain
 
         func doses(_ scope: ReportScope, _ iso: String) async throws -> (outside: [String: Rational], medicines: String, vitamins: String) {
             let content = try await app.report(ReportPage(scope: scope, day: day(iso)))
-            let outside = content.products.compactMap { item in content.doses.products[item.id].map { (item.label.name, $0.offScheduleUnits) } }
+            let outside = content.products.flatMap { item in (content.doses.products[item.id]?.offSchedule ?? []).map { (item.label.name, $0.units) } }
             func counts(_ category: ProductLabel.Category) -> String {
                 let counts = content.doses.counts(for: category, among: content.products)
                 return "\(counts.taken)/\(counts.eligible)"
             }
-            return (Dictionary(uniqueKeysWithValues: outside.filter(\.1.isPositive)), counts(.medication), counts(.supplement))
+            return (Dictionary(uniqueKeysWithValues: outside), counts(.medication), counts(.supplement))
         }
         // This morning's dose is due and has no answer. The one of this evening is not due yet.
         let december = try await doses(.month, "2026-12-21")

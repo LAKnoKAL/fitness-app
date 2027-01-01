@@ -190,8 +190,11 @@ final class ReminderModel: DiaryService {
             self.travel = travel
             let scheduler = scheduler(saying: alerts.requests.map(\.content))
             registerButtons(preferences.reminders)
-            status = await scheduler.synchronize(with: alerts)
-            nextAlert = alerts.requests.first { $0.content != .refreshNeeded }.map {
+            let status = await scheduler.synchronize(with: alerts)
+            self.status = status
+            // Without permission nothing rings, and neither does what the system refused.
+            let ringing = status.authorization.canDeliver ? alerts.requests.filter { !status.failed.contains($0) } : []
+            nextAlert = ringing.first { $0.content != .refreshNeeded }.map {
                 NextAlert(date: $0.fireDate, title: AlertText.text(for: $0.content, app.display).title)
             }
             delivery = await (scheduler as? NotificationReminders)?.delivery()

@@ -266,7 +266,7 @@ private struct WaitingSection: View {
                     DoseRow(
                         name: app.display.planned(item.entry.occurrence, today: app.reminders.today, phone: app.reminders.deviceZone),
                         amount: app.display.units(item.entry.occurrence.units, of: item.product.label),
-                        detail: app.display.state(of: item, phone: app.reminders.deviceZone).capitalizedFirst, needsLook: item.state != .due
+                        detail: app.display.state(of: item, today: app.reminders.today, phone: app.reminders.deviceZone).capitalizedFirst, needsLook: item.state != .due
                     )
                 }
                 .buttonStyle(.plain)
@@ -399,7 +399,7 @@ private struct PanelSection: View {
 
     var body: some View {
         ListSection(tr("panel.title"), value: tr("panel.per", app.display.units(panel.servingUnits, of: label))) {
-            ForEach(Array(panel.lines.enumerated()), id: \.offset) { _, line in IngredientRow(line: line, opens: false) }
+            ForEach(Array(panel.lines.enumerated()), id: \.offset) { _, line in IngredientRow(line: line, issue: app.display.issue(of: line, in: panel), opens: false) }
         }
     }
 }

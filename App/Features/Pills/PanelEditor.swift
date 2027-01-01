@@ -9,6 +9,8 @@ struct PanelEditor: View {
     @Binding var panel: IngredientPanel?
     /// The lines come from a photo that nobody has compared with the package yet.
     let isScanned: Bool
+    /// Photos of the same bottle that could not be looked at. What they show is missing here.
+    let missingPhotos: Int
     @State private var serving: Rational?
     @State private var editing: LineEdit?
 
@@ -19,10 +21,11 @@ struct PanelEditor: View {
         let line: IngredientLine?
     }
 
-    init(label: ProductLabel, panel: Binding<IngredientPanel?>, isScanned: Bool = false) {
+    init(label: ProductLabel, panel: Binding<IngredientPanel?>, isScanned: Bool = false, missingPhotos: Int = 0) {
         self.label = label
         _panel = panel
         self.isScanned = isScanned
+        self.missingPhotos = missingPhotos
         // Zero is what a panel has until somebody says how many units its amounts are for.
         _serving = State(initialValue: panel.wrappedValue.flatMap { $0.servingUnits.isPositive ? $0.servingUnits : nil })
     }
@@ -31,6 +34,9 @@ struct PanelEditor: View {
 
     var body: some View {
         LabelList {
+            if missingPhotos > 0 {
+                Notice(.caution, tr("picture.missing", missingPhotos) + ". " + tr("picture.missingHint")).accessibilityIdentifier("panel.scan.missing")
+            }
             if isScanned { Notice(.info, tr("panel.scan.check")).accessibilityIdentifier("panel.scan.check") }
             Section {
                 AmountRow(title: tr("panel.serving"), unit: app.display.unitWord(for: serving, of: label), value: $serving)
@@ -51,7 +57,7 @@ struct PanelEditor: View {
             Section {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                     Button { editing = LineEdit(index: index, line: line) } label: {
-                        IngredientRow(line: line, issue: issue(of: line))
+                        IngredientRow(line: line, issue: panel.flatMap { app.display.issue(of: line, in: $0) })
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("panel.line")
@@ -74,7 +80,7 @@ struct PanelEditor: View {
         // An empty field is refused on saving with a message. It is never quietly turned into one unit.
         .onChange(of: serving) { _, units in panel?.servingUnits = units ?? 0 }
         .sheet(item: $editing) { edit in
-            IngredientSheet(line: edit.line) { line in
+            IngredientSheet(line: edit.line, decimalSeparator: app.preferences.numberStyle.decimalSeparator) { line in
                 // A second tap while the sheet closes must not add the line twice.
                 guard editing?.id == edit.id else { return }
                 store(line, at: edit.index)
@@ -103,27 +109,6 @@ struct PanelEditor: View {
             panel?.lines[index].form = .elemental
         }
     }
-
-    private func issue(of line: IngredientLine) -> String? {
-        guard let issue = issueText(of: line) else { return nil }
-        return line.visibleText.map { issue + " " + tr("panel.inPicture", $0) } ?? issue
-    }
-
-    private func issueText(of line: IngredientLine) -> String? {
-        if line.isUnstated { return tr(line.visibleText == nil ? "panel.unstatedCounted" : "panel.unread") }
-        let name = app.display.name(line.nutrient)
-        for issue in panel?.issues ?? [] {
-            switch issue {
-            case .notConvertible(line.nutrient, .caroteneWeightRequired): return tr("panel.issue.carotene")
-            case .notConvertible(line.nutrient, let reason): return tr("warning.unitNotConverted.\(reason.rawValue)", name)
-            case .statementsDisagree(line.nutrient): return tr("panel.issue.disagree")
-            case .repeatedNutrient(line.nutrient): return tr("panel.issue.repeated")
-            case .negativeAmount(line.nutrient): return tr("panel.problem.negative")
-            default: continue
-            }
-        }
-        return nil
-    }
 }
 
 /// One line of the panel: the printed amount, its second statement, and what is unclear about it.
@@ -136,7 +121,7 @@ struct IngredientRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             LabelRow(
-                name: app.display.name(line.nutrient), value: line.isUnstated ? tr("panel.unstated") : app.display.stated(line.amount),
+                name: app.display.name(line.nutrient), value: line.isUnstated ? tr("panel.unstated") : sign + app.display.stated(line.amount),
                 detail: line.form.map { form in
                     [tr("panel.form.\(form.rawValue)"), line.amount.carotene.map { tr("panel.carotene.\($0.rawValue)").lowercasedFirst }]
                         .compactMap(\.self).joined(separator: ", ")
@@ -150,9 +135,39 @@ struct IngredientRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
+
+    /// "<" and "≈" of the label. Such a value counts differently.
+    private var sign: String {
+        switch line.qualifier {
+        case .equals: ""
+        case .lessThan: "<\u{00A0}"
+        case .approximate: "≈\u{00A0}"
+        }
+    }
 }
 
 extension Display {
+    /// Why a line of the panel does not count, or not as it looks.
+    func issue(of line: IngredientLine, in panel: IngredientPanel) -> String? {
+        guard let issue = issueText(of: line, in: panel) else { return nil }
+        return line.visibleText.map { issue + " " + tr("panel.inPicture", $0) } ?? issue
+    }
+
+    private func issueText(of line: IngredientLine, in panel: IngredientPanel) -> String? {
+        if line.isUnstated { return tr(line.visibleText == nil ? "panel.unstatedCounted" : "panel.unread") }
+        for issue in panel.issues {
+            switch issue {
+            case .notConvertible(line.nutrient, .caroteneWeightRequired): return tr("panel.issue.carotene")
+            case .notConvertible(line.nutrient, let reason): return tr("warning.unitNotConverted.\(reason.rawValue)", name(line.nutrient))
+            case .statementsDisagree(line.nutrient): return tr("panel.issue.disagree")
+            case .repeatedNutrient(line.nutrient): return tr("panel.issue.repeated")
+            case .negativeAmount(line.nutrient): return tr("panel.problem.negative")
+            default: continue
+            }
+        }
+        return nil
+    }
+
     /// "25 мкг", "1000 МО" or "125 % норми ЄС", as printed.
     func stated(_ amount: StatedAmount) -> String {
         let number = exact(amount.value) + "\u{00A0}"
@@ -169,9 +184,9 @@ private struct IngredientSheet: View {
     let onSave: (IngredientLine) -> Void
     @State private var draft: IngredientDraft
 
-    init(line: IngredientLine?, onSave: @escaping (IngredientLine) -> Void) {
+    init(line: IngredientLine?, decimalSeparator: String, onSave: @escaping (IngredientLine) -> Void) {
         self.onSave = onSave
-        _draft = State(initialValue: IngredientDraft(line))
+        _draft = State(initialValue: IngredientDraft(line, decimalSeparator: decimalSeparator))
     }
 
     var body: some View {
@@ -247,18 +262,24 @@ private struct IngredientSheet: View {
 
     private var amounts: some View {
         Section {
-            StatedAmountRow(title: tr("panel.amount"), units: draft.units, value: $draft.value, unit: $draft.unit, reference: $draft.reference)
+            StatedAmountRow(title: tr("panel.amount"), units: draft.units, text: $draft.text, unit: $draft.unit, reference: $draft.reference)
                 .accessibilityIdentifier("ingredient.amount")
+            unclear(isSecond: false)
             Toggle(tr("panel.restated"), isOn: $draft.isRestated.animation())
             if draft.isRestated {
                 StatedAmountRow(
-                    title: tr("panel.amount.second"), units: draft.units, value: $draft.secondValue, unit: $draft.secondUnit,
+                    title: tr("panel.amount.second"), units: draft.units, text: $draft.secondText, unit: $draft.secondUnit,
                     reference: $draft.reference
                 )
+                unclear(isSecond: true)
             }
         } footer: {
             FootNote(draft.visibleText.map { tr("panel.inPicture", $0) } ?? tr("panel.amountHint"))
         }
+    }
+
+    @ViewBuilder private func unclear(isSecond: Bool) -> some View {
+        if let choices = draft.unclear(isSecond: isSecond) { UnclearAmount(choices: choices) { draft.settle($0, isSecond: isSecond) } }
     }
 
     private var nutrient: Binding<NutrientID?> {
@@ -270,14 +291,27 @@ private struct IngredientSheet: View {
 private struct StatedAmountRow: View {
     let title: String
     let units: [NutrientUnit]
-    @Binding var value: Rational?
+    /// Kept as typed, because the unit is often chosen after the number and decides what "5,000" means.
+    @Binding var text: String
     @Binding var unit: NutrientUnit
     @Binding var reference: LabelJurisdiction?
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         FieldRow(title) {
             HStack(spacing: Space.s) {
-                DecimalField(title: title, value: $value, placeholder: Display.unknown).frame(minWidth: 60)
+                TextField(title, text: $text, prompt: Text(verbatim: Display.unknown).foregroundStyle(.inkSoft))
+                    .keyboardType(.decimalPad)
+                    .focused($isFocused)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(minWidth: 60)
+                    .accessibilityLabel(title)
+                    .onChange(of: isFocused) { _, focused in
+                        // Like every other number: the next digit replaces the old one.
+                        guard focused, !text.isEmpty else { return }
+                        Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
+                    }
                 Picker(tr("entry.unit"), selection: $unit) {
                     ForEach(units, id: \.self) { Text(tr("common.unit.\($0.rawValue)")).tag($0) }
                 }
@@ -295,14 +329,33 @@ private struct StatedAmountRow: View {
     }
 }
 
+/// "1,000 mg" on an American label. Nobody but the person can see whether it is a thousand.
+private struct UnclearAmount: View {
+    @Environment(AppModel.self) private var app
+    let choices: [Rational]
+    let choose: (Rational) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(tr("panel.amount.unclear")).fontWeight(.semibold)
+            FootNote(tr("panel.amount.unclearHint"))
+            ChoiceRow(
+                options: choices.map(Optional.some), selection: Binding(get: { nil }, set: { if let value = $0 { choose(value) } }),
+                title: { $0.map(app.display.exact) ?? "" }, id: { "ingredient.amount.\($0?.canonicalText ?? "")" }
+            )
+        }
+        .padding(.vertical, Space.s)
+    }
+}
+
 /// One line as it is being typed.
 private struct IngredientDraft {
     var nutrient: NutrientID?
     var isStated = true
-    var value: Rational?
+    var text = ""
     var unit = NutrientUnit.mg
     var isRestated = false
-    var secondValue: Rational?
+    var secondText = ""
     var secondUnit = NutrientUnit.iu
     var reference: LabelJurisdiction?
     var form: NutrientForm?
@@ -311,8 +364,26 @@ private struct IngredientDraft {
     /// Kept from a scanned or imported label.
     private var qualifier = NutrientAmount.Qualifier.equals
     private(set) var visibleText: String?
+    private let decimalSeparator: String
 
-    init(_ line: IngredientLine?) {
+    var value: Rational? { TypedAmount(text, unit: unit)?.value }
+    var secondValue: Rational? { TypedAmount(secondText, unit: secondUnit)?.value }
+
+    /// What the typed number can mean when it can mean two things.
+    func unclear(isSecond: Bool) -> [Rational]? {
+        guard isStated, isRestated || !isSecond,
+              case .unclear(let thousands, let decimal)? = TypedAmount(isSecond ? secondText : text, unit: isSecond ? secondUnit : unit) else { return nil }
+        return [thousands, decimal]
+    }
+
+    mutating func settle(_ value: Rational, isSecond: Bool) {
+        if isSecond { secondText = typed(value) } else { text = typed(value) }
+    }
+
+    private func typed(_ value: Rational) -> String { DecimalField.text(value).replacingOccurrences(of: ".", with: decimalSeparator) }
+
+    init(_ line: IngredientLine?, decimalSeparator: String) {
+        self.decimalSeparator = decimalSeparator
         guard let line else { return }
         nutrient = line.nutrient
         form = line.form
@@ -324,13 +395,13 @@ private struct IngredientDraft {
             isStated = line.visibleText != nil
             return
         }
-        value = line.amount.value
+        text = typed(line.amount.value)
         unit = line.amount.unit
         reference = line.amount.reference ?? line.restated?.reference
         carotene = line.amount.carotene
         if let restated = line.restated {
             isRestated = true
-            secondValue = restated.value
+            secondText = typed(restated.value)
             secondUnit = restated.unit
             secondCarotene = restated.carotene
         }
@@ -390,7 +461,7 @@ private struct IngredientDraft {
     var line: IngredientLine? {
         guard let nutrient else { return nil }
         guard isStated else { return .unstated(nutrient) }
-        guard let value, form != nil || !needsForm else { return nil }
+        guard let value, form != nil || !needsForm, unclear(isSecond: true) == nil else { return nil }
         let isCarotene = !caroteneWeights.isEmpty
         func stated(_ value: Rational, _ unit: NutrientUnit, _ carotene: CaroteneWeight?) -> StatedAmount {
             StatedAmount(

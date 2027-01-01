@@ -235,6 +235,31 @@ import Testing
         #expect(try bench.times("2026-12-22") == ["08:00", "13:00"])
     }
 
+    /// "Tomorrow" may not begin before today is over, whatever clock the new plan or the doses of today go by.
+    @Test func anEditFromTomorrowLeavesTodayAloneAbroad() throws {
+        let newYork = PillBench("2026-12-20", "06:00", zone: "America/New_York")
+        let first = try newYork.schedule(newYork.plan(["08:00", "19:00"], zone: .followLocal), for: try newYork.product())
+        newYork.go("2026-12-21", "12:30")
+        try newYork.refresh()
+        var plan = try newYork.currentPlan(first)
+        plan.zone = .fixed("Europe/Kyiv")
+        try newYork.apply(try newYork.editor.editSchedule(first, to: plan, startingTomorrow: true).transaction)
+        #expect(try newYork.times("2026-12-21") == ["08:00", "19:00"])
+        #expect(try newYork.dose("2026-12-22", "08:00").instant == at("2026-12-22", "08:00") && newYork.planner.refresh() == nil)
+
+        // Tonight's dose still goes by Kyiv, which is two at night in Tokyo.
+        let tokyo = PillBench("2026-12-20", "06:00")
+        let second = try tokyo.schedule(tokyo.plan(["08:00", "19:00"], zone: .followLocal), for: try tokyo.product())
+        tokyo.zone = TimeZone(identifier: "Asia/Tokyo")!
+        tokyo.go("2026-12-21", "12:00")
+        try tokyo.refresh()
+        plan = try tokyo.currentPlan(second)
+        plan.slots[1].units = 2
+        try tokyo.apply(try tokyo.editor.editSchedule(second, to: plan, startingTomorrow: true).transaction)
+        #expect(try tokyo.doses("2026-12-21").map(\.units) == [1, 1] && tokyo.doses("2026-12-22").map(\.units) == [1, 2])
+        #expect(try tokyo.planner.refresh() == nil)
+    }
+
     /// Changed its mind on the same day: a second edit replaces the one that was waiting for tomorrow.
     @Test func aSecondEditReplacesOneThatHasNotStarted() throws {
         let bench = PillBench("2026-12-20", "06:00")
@@ -273,6 +298,11 @@ import Testing
         #expect(throws: MedicationError.invalidSchedule([.neverHappens])) {
             _ = try edit(bench, once) { ($0.recurrence, $0.slots[0].time) = (.once(day("2026-12-21")), LocalTime(text: "08:00")!) }
         }
+        // Taken early, so the hour is not over. Another time would ask for a second dose.
+        let tonight = try bench.schedule(bench.plan(["19:00"], .once(day("2026-12-21"))), for: product)
+        try bench.apply(try bench.recorder.record(.taken(), for: try bench.dose("2026-12-21", "19:00").id))
+        #expect(throws: MedicationError.alreadyRecorded) { _ = try edit(bench, tonight) { $0.slots[0].units = 2 } }
+        #expect(try edit(bench, tonight) { $0.recurrence = .once(day("2026-12-24")) }.upcoming.count == 1)
         // Ending a course today is a wish that can be followed, and the change shows what goes.
         let course = try bench.schedule(bench.plan(["08:00"]), for: product)
         let end = try edit(bench, course) { $0.lastDay = day("2026-12-21") }
@@ -290,6 +320,7 @@ import Testing
         for step in [
             { try $0.pauseSchedule(scheduleID) }, { try $0.resumeSchedule(scheduleID) }, { try $0.stopSchedule(scheduleID) },
             { try $0.link(product.id, toAppleMedication: "apple") }, { try $0.declineAppleDose("dose", productID: product.id) },
+            { try $0.link(product.id, toAppleMedication: nil) },
         ] as [(MedicationEditor) throws -> DiaryTransaction] {
             let transaction = try step(bench.editor)
             try bench.apply(transaction)
@@ -297,6 +328,7 @@ import Testing
         }
         #expect(actions == [
             .saveSchedule, .pauseSchedule, .resumeSchedule, .stopSchedule, .linkHealthMedication, .declineHealthDose,
+            .unlinkHealthMedication,
         ])
     }
 
@@ -581,8 +613,10 @@ import Testing
         bench.go("2026-12-21", "12:00")
         try bench.apply(try bench.editor.pauseSchedule(scheduleID))
         #expect(throws: MedicationError.nothingToChange) { _ = try bench.editor.pauseSchedule(scheduleID) }
-        // An edit in between does not end the pause.
-        try bench.apply(try edit(bench, scheduleID) { $0.slots[0].units = 2 }.transaction)
+        // An edit in between does not end the pause, and its preview promises no dose.
+        let more = try edit(bench, scheduleID) { $0.slots[0].units = 2 }
+        #expect(more.upcoming.isEmpty)
+        try bench.apply(more.transaction)
         bench.go("2026-12-23", "09:00")
         let list = DueList(
             day: day("2026-12-23"), ledger: try bench.ledger("2026-12-20", "2026-12-24"), products: [product],
@@ -599,7 +633,7 @@ import Testing
         bench.go("2026-12-24", "09:00")
         let report = try bench.adherence("2026-12-21", "2026-12-24")
         #expect(report.combined == AdherenceCounts(unlogged: 2))
-        #expect(report.products[product.id]?.offScheduleUnits == 2)
+        #expect(report.products[product.id]?.offSchedule.map(\.units) == [2])
         #expect(try bench.stock(product) == 28)
         // Another edit does not forget a pause that is over.
         try bench.apply(try edit(bench, scheduleID) { $0.slots[0].units = 1 }.transaction)

@@ -63,7 +63,12 @@ import Testing
         _ = try bench.schedule(plan(bench, [.evening]), for: try bench.product())
         let dose = try bench.dose("2026-12-20", "23:30")
         bench.go("2026-12-21", "00:10")
-        #expect(time(bench, dose).choice == .now)
+        var chosen = time(bench, dose)
+        #expect(chosen.choice == .now)
+        // dose-4: taken at 23:35 and recorded now, it belongs to the evening.
+        #expect(chosen.choices(at: bench.clock.now) == [.now, .part(.morning), .part(.midday), .part(.evening)])
+        chosen.choice = .part(.evening)
+        #expect(chosen.asksForDay(at: bench.clock.now) && chosen.moment(at: bench.clock.now)?.instant == bench.moment("2026-12-20", "23:30"))
         bench.go("2026-12-21", "01:10")
         #expect(time(bench, dose).choice == .part(.evening))
     }
@@ -131,6 +136,39 @@ import Testing
         #expect(moved.choice == .part(.midday) && moved.hasChanged(at: bench.clock.now))
     }
 
+    /// words-14. Before the first hour nothing of today can be chosen, and choosing it took the day and the part away.
+    @Test func todayIsNoChoiceBeforeItsFirstHour() throws {
+        let bench = PillBench("2026-12-20", "06:00")
+        _ = try bench.schedule(plan(bench, [.evening]), for: try bench.product())
+        let dose = try bench.dose("2026-12-20", "19:00")
+        bench.go("2026-12-21", "07:30")
+        var chosen = time(bench, dose)
+        #expect(chosen.lastDay(at: bench.clock.now) == day("2026-12-20"))
+        chosen.move(to: day("2026-12-21"), now: bench.clock.now)
+        #expect(chosen.day == day("2026-12-20") && chosen.choice == .part(.evening) && chosen.asksForDay(at: bench.clock.now))
+        // A wrong record can still become "now".
+        let event = try record(bench, chosen, for: dose)
+        #expect(time(bench, dose, event).choices(at: bench.clock.now).first == .now)
+        bench.go("2026-12-21", "08:30")
+        #expect(chosen.lastDay(at: bench.clock.now) == day("2026-12-21"))
+        #expect(!time(bench, dose, event).choices(at: bench.clock.now).contains(.now))
+    }
+
+    /// dose-5. Before an early train the tablet of the morning was swallowed the evening before.
+    @Test func aCorrectionCanMoveADoseOfTodayToTheEveningBefore() throws {
+        let bench = PillBench("2026-12-20", "06:00")
+        let panel = IngredientPanel(servingUnits: 1, lines: [IngredientLine(.vitaminD, StatedAmount(25, .ug))])
+        _ = try bench.schedule(plan(bench, [.morning]), for: try bench.product(category: .supplement, panel: panel))
+        let dose = try bench.dose("2026-12-21", "08:00")
+        bench.go("2026-12-21", "12:00")
+        var chosen = time(bench, dose, try record(bench, time(bench, dose), for: dose))
+        #expect(chosen.asksForDay(at: bench.clock.now))
+        chosen.move(to: day("2026-12-20"), now: bench.clock.now)
+        chosen.choice = .part(.evening)
+        #expect(try record(bench, chosen, for: dose).instant == bench.moment("2026-12-20", "19:00"))
+        #expect(try bench.supplements("2026-12-20")[.vitaminD].known == 25)
+    }
+
     /// At six in the morning "in the evening" means yesterday.
     @Test func beforeTheFirstHourAnIntakeOutsideThePlanBelongsToYesterday() throws {
         let bench = PillBench("2026-12-21", "06:10")
@@ -139,6 +177,18 @@ import Testing
         #expect(chosen.choices(at: bench.clock.now) == [.now, .part(.morning), .part(.midday), .part(.evening)])
         chosen.choice = .part(.evening)
         #expect(chosen.moment(at: bench.clock.now)?.instant == bench.moment("2026-12-20", "19:00"))
+    }
+
+    /// dose-6. Answered in Bangkok with "don't remember" and corrected, yesterday evening in Kyiv stays yesterday evening.
+    @Test func aCorrectionFarAwayBelongsToTheClockOfThePlan() throws {
+        let bench = PillBench("2026-12-21", "06:00")
+        _ = try bench.schedule(plan(bench, [.evening], zone: .fixed("Europe/Kyiv")), for: try bench.product())
+        let dose = try bench.dose("2026-12-21", "19:00")
+        bench.zone = TimeZone(identifier: "Asia/Bangkok")!
+        bench.clock.now = at("2026-12-22", "03:00")
+        try bench.apply(try bench.recorder.record(.unknown, for: dose.id))
+        let event = try record(bench, time(bench, dose, try bench.events().first), for: dose)
+        #expect(event.part == .evening && event.instant == at("2026-12-21", "19:00") && event.zoneID == "Europe/Kyiv")
     }
 
     /// Only an imported schedule has clock times. Its past dose starts with that time, not with the nearest part.

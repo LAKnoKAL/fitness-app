@@ -8,6 +8,8 @@ public enum MedicationError: Error, Sendable, Hashable {
     case invalidProduct([MedicationProduct.Problem])
     /// The schedule cannot be followed as written. It is refused, never adjusted.
     case invalidSchedule([ScheduleProblem])
+    /// The dose of a one-time plan has its answer already. Asking for another time would be asking for a second dose.
+    case alreadyRecorded
     case invalidStock(StockEntry.Change)
     /// Morning comes before midday, and midday before evening.
     case hoursOutOfOrder
@@ -100,14 +102,20 @@ public struct MedicationEditor {
         }
         let isRunning = latest.value.effectiveUntil.map { $0 > clock.now } ?? true
         if latest.value.plan == plan, isRunning { throw MedicationError.nothingToChange }
-        var start = clock.now
-        if startingTomorrow {
-            let calendar = ReportingCalendar(zoneID: plan.timeZone(device: deviceZone).identifier)
-            start = calendar.startOfDay(calendar.localDate(of: start).adding(days: 1))
-        }
+        let start = startingTomorrow ? try startOfTomorrow(for: plan, after: all.filter { !$0.isDeleted }.map(\.value)) : clock.now
         return try save(
             plan, productID: latest.value.productID, scheduleID: scheduleID, stored: all, from: start, operationID
         )
+    }
+
+    /// When a plan that leaves today alone takes over: after midnight on its own clock and on the phone, which can differ
+    /// on a trip, and after the last dose that today still has.
+    private func startOfTomorrow(for plan: SchedulePlan, after revisions: [ScheduleRevision]) throws -> Date {
+        let now = clock.now, open = try planner.recentOccurrences(now: now)[revisions[0].scheduleID, default: []].map(\.value).filter(\.isOpen)
+        let phone = ReportingCalendar(zoneID: deviceZone.identifier), today = phone.localDate(of: now)
+        let own = ReportingCalendar(zoneID: planner.plannedZone(for: plan, after: revisions, open: open, now: now).identifier)
+        let last = open.filter { $0.slot.date <= today }.map { $0.instant.addingTimeInterval(1) }
+        return ([own, phone].map { $0.startOfDay($0.localDate(of: now).adding(days: 1)) } + last).reduce(now, max)
     }
 
     private func save(
@@ -122,14 +130,17 @@ public struct MedicationEditor {
             plan, productID: productID, scheduleID: scheduleID, stored: stored, from: start, now: now, recent: recent,
             isRequested: true, to: &transaction
         )
-        let upcoming = changes.upcoming(from: recent, after: now)
         // "Once, today, in the morning" saved at noon. Nothing would ever ring, and nobody would notice.
-        if upcoming.isEmpty, plan.recurrence != .asNeeded, stored.isEmpty || plan.recurrence.isOnce {
+        if changes.upcoming(from: recent, after: now).isEmpty, plan.recurrence != .asNeeded, stored.isEmpty || plan.recurrence.isOnce {
+            if case .once(let day) = plan.recurrence, recent.contains(where: { $0.value.slot.date == day && $0.value.doseID != nil }) {
+                throw MedicationError.alreadyRecorded
+            }
             throw MedicationError.invalidSchedule([.neverHappens])
         }
+        let pauses = stored.filter { !$0.isDeleted }.max { $0.value.revision < $1.value.revision }?.value.pauses ?? []
         return PlanChange(
             transaction: transaction, moves: changes.moves.filter { ($0.before ?? $0.after)?.instant ?? now >= now },
-            kept: changes.kept(from: recent, now: now), upcoming: upcoming
+            kept: changes.kept(from: recent, now: now), upcoming: changes.upcoming(from: recent, after: now, pauses: pauses)
         )
     }
 
@@ -140,9 +151,12 @@ public struct MedicationEditor {
         now: Date, recent: [Versioned<Occurrence>], isRequested: Bool, to transaction: inout DiaryTransaction
     ) throws -> OccurrenceChanges {
         let previous = stored.filter { !$0.isDeleted }
+        // On a trip nobody has answered yet, the doses are at home, and so is their next version.
+        let zone = plan.zone == .followLocal
+            ? planner.plannedZone(for: plan, after: previous.map(\.value), open: recent.map(\.value), now: now) : deviceZone
         let next = ScheduleRevision(
             scheduleID: scheduleID, revision: (stored.map(\.value.revision).max() ?? 0) + 1, productID: productID,
-            effectiveFrom: start, zoneID: deviceZone.identifier, plan: plan,
+            effectiveFrom: start, zoneID: zone.identifier, plan: plan,
             // An edit does not end a pause. Only the person does.
             pauses: previous.max { $0.value.revision < $1.value.revision }?.value.pauses ?? []
         )
@@ -266,8 +280,15 @@ public struct MedicationEditor {
         in transaction: inout DiaryTransaction
     ) throws {
         let ended = try end(revisions, at: now, in: &transaction)
-        try planner.changes(for: ended, scheduleID: scheduleID, recent: recent, now: now, isRequested: true)
-            .append(to: &transaction)
+        var changes = try planner.changes(for: ended, scheduleID: scheduleID, recent: recent, now: now, isRequested: true)
+        // A dose that is due stays in the list. Its alert that was put off ends with the schedule.
+        let closed = Set(changes.updates.map(\.after.id))
+        for item in recent where item.value.isOpen && !closed.contains(item.id) && item.value.snoozedUntil.map({ $0 > now }) == true {
+            var silent = item.value
+            silent.snoozedUntil = nil
+            changes.updates.append((item, silent))
+        }
+        try changes.append(to: &transaction)
     }
 
     // MARK: Apple Health
@@ -277,7 +298,7 @@ public struct MedicationEditor {
     public func link(
         _ productID: UUID, toAppleMedication medicationID: String?, operationID: UUID = UUID()
     ) throws -> DiaryTransaction {
-        try editLink(of: productID, operationID) { current in
+        try editLink(of: productID, action: medicationID == nil ? .unlinkHealthMedication : .linkHealthMedication, operationID) { current in
             guard let medicationID else { return nil }
             let others = try reader.fetch(MedicationProduct.self, .all).map(\.value)
             if let holder = others.first(where: { $0.id != productID && $0.healthLink?.medicationID == medicationID }) {
@@ -295,7 +316,7 @@ public struct MedicationEditor {
     }
 
     private func editLink(
-        of productID: UUID, action: OperationAction = .linkHealthMedication, _ operationID: UUID,
+        of productID: UUID, action: OperationAction, _ operationID: UUID,
         _ edit: (AppleHealthLink?) throws -> AppleHealthLink?
     ) throws -> DiaryTransaction {
         let product = try self.product(productID)

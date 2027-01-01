@@ -279,7 +279,7 @@ public struct ScheduleRevision: DiaryRecord, Hashable {
     public let revision: Int
     public let productID: UUID
     public let effectiveFrom: Date
-    /// Zone the phone was in at that moment. Its wall clock decides which doses of the first day still lay ahead.
+    /// Zone the phone was in at that moment, or its doses on a trip nobody had answered yet. Its wall clock decides which doses of the first day still lay ahead.
     public let zoneID: String?
     /// Set when the next version takes over or the schedule is stopped.
     public var effectiveUntil: Date?
@@ -324,8 +324,13 @@ public struct ScheduleRevision: DiaryRecord, Hashable {
 
     public func isPaused(at instant: Date) -> Bool { pauses.contains { $0.contains(instant) } }
 
-    /// The last version of every schedule. It holds all pauses so far, and whether alerts are wanted is its choice,
-    /// also for doses that an earlier version planned.
+    /// Whether a dose at `instant` rings. The latest choice decides, also for doses that an earlier version planned. Only
+    /// one that waits for tomorrow leaves today alone. `versions` belong to one schedule.
+    public static func wantsAlerts(for instant: Date, in versions: [ScheduleRevision], at now: Date) -> Bool {
+        versions.filter { $0.effectiveFrom <= max(now, instant) }.max { $0.revision < $1.revision }?.plan.remindersEnabled ?? false
+    }
+
+    /// The last version of every schedule. It holds all pauses so far.
     static func latest(in revisions: [ScheduleRevision]) -> [UUID: ScheduleRevision] {
         Dictionary(revisions.map { ($0.scheduleID, $0) }, uniquingKeysWith: { $0.revision > $1.revision ? $0 : $1 })
     }

@@ -123,8 +123,10 @@ public struct IngredientPanel: Sendable, Hashable, Codable {
             let amount = StatedAmount(value, fact.unit, reference: fact.unit == .percentDV ? reference : nil)
             if let index = lines.firstIndex(where: {
                 $0.nutrient == fact.nutrient && $0.restated == nil && $0.amount.unit != fact.unit
-                    // Retinol and beta-carotene are two sources, not one amount written twice.
+                    // Retinol and beta-carotene are two sources, and a compound weighs more than its element. Neither pair is
+                    // one amount written twice.
                     && ($0.form == nil || fact.form == nil || $0.form == fact.form)
+                    && ($0.form == .compound) == (fact.form == .compound)
             }) {
                 lines[index].restated = amount
                 lines[index].form = lines[index].form ?? fact.form
@@ -138,7 +140,11 @@ public struct IngredientPanel: Sendable, Hashable, Codable {
 
     /// The same panel with what a picture of another side of the package adds. Lines that are here may be checked
     /// already, so only those without an amount are replaced.
-    public func completed(by other: IngredientPanel) -> IngredientPanel {
+    ///
+    /// `nil` when the two are written for different numbers of units. Side by side their amounts would be wrong, and
+    /// converted ones could not be compared with the label any more.
+    public func completed(by other: IngredientPanel) -> IngredientPanel? {
+        if servingUnits.isPositive, other.servingUnits.isPositive, servingUnits != other.servingUnits { return nil }
         var panel = self
         if !panel.servingUnits.isPositive { panel.servingUnits = other.servingUnits }
         let known = Set(lines.filter { !$0.isUnstated }.map(\.nutrient)), listed = Set(lines.map(\.nutrient))

@@ -92,7 +92,7 @@ public struct ReminderPlanner {
             try reader.fetch(MedicationProduct.self, .all).map { ($0.id, $0.value) }, uniquingKeysWith: { first, _ in first }
         )
         let schedules = try reader.fetch(ScheduleRevision.self, .all).map(\.value)
-        let latest = ScheduleRevision.latest(in: schedules)
+        let latest = ScheduleRevision.latest(in: schedules), versions = Dictionary(grouping: schedules, by: \.scheduleID)
         // A snooze ends within a day of the planned time. The other days clear alerts of doses answered late.
         let lookBack = now.addingTimeInterval(-3 * 24 * 3600)
         let occurrences = try reader.fetch(Occurrence.self, RecordQuery(instants: lookBack..<Date.distantFuture))
@@ -101,7 +101,7 @@ public struct ReminderPlanner {
         var snoozed: [ReminderRequest] = [], regular: [ReminderRequest] = [], outdated = [ReminderIntent.refreshID]
         for occurrence in occurrences {
             let schedule = latest[occurrence.slot.scheduleID]
-            let alert = schedule.flatMap { alertDate(for: occurrence, in: $0, now: now) }
+            let alert = schedule.flatMap { alertDate(for: occurrence, in: $0, versions: versions[$0.scheduleID] ?? [], now: now) }
             let isWaiting = occurrence.isOpen && alert == nil && schedule?.isPaused(at: occurrence.instant) == false
             if occurrence.instant <= now, !isWaiting { outdated.append(ReminderIntent.id(for: occurrence.id)) }
             guard let alert, let product = products[occurrence.productID], !product.isArchived else { continue }
@@ -128,11 +128,12 @@ public struct ReminderPlanner {
         )
     }
 
-    /// When this dose should ring next, or `nil` when it should not.
-    private func alertDate(for occurrence: Occurrence, in schedule: ScheduleRevision, now: Date) -> Date? {
-        guard occurrence.isOpen, schedule.plan.remindersEnabled, !schedule.isPaused(at: occurrence.instant) else {
-            return nil
-        }
+    /// When this dose should ring next, or `nil` when it should not. `schedule` is the latest of the `versions`.
+    private func alertDate(
+        for occurrence: Occurrence, in schedule: ScheduleRevision, versions: [ScheduleRevision], now: Date
+    ) -> Date? {
+        guard occurrence.isOpen, ScheduleRevision.wantsAlerts(for: occurrence.instant, in: versions, at: now),
+              !schedule.isPaused(at: occurrence.instant) else { return nil }
         let alert = occurrence.snoozedUntil.flatMap { $0 > now ? $0 : nil } ?? occurrence.instant
         return alert > now && !schedule.isPaused(at: alert) ? alert : nil
     }
@@ -147,7 +148,7 @@ public struct ReminderPlanner {
             guard window.revision.plan.remindersEnabled else { return nil }
             let stored = active[window.revision.scheduleID] ?? []
             let slots = Set(stored.map(\.slot))
-            let zone = planner.plannedZone(for: window.revision, open: stored, now: now)
+            let zone = planner.plannedZone(for: window.revision.plan, after: schedules.filter { $0.scheduleID == window.revision.scheduleID }, open: stored, now: now)
             // Doses are planned without holes, so the search can start at the last one.
             var after = max(now, stored.map(\.instant).max() ?? now)
             while let dose = window.next(1, after: after, in: zone).first {

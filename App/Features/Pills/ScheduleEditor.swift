@@ -80,6 +80,8 @@ nonisolated struct ScheduleDraft: Sendable, Hashable {
     let today: LocalDate
     /// Clocks offered for "always by this time": where the schedule and the diary are at home, and where the phone is.
     private(set) var zoneIDs: [String]
+    /// An edit does not end them.
+    private(set) var pauses: [SchedulePause] = []
 
     init(today: LocalDate, hours: ReminderPreferences, zoneIDs: [String]) {
         slots = DosePart.allCases.map { Slot(part: $0, time: hours.time(of: $0), isChosen: false) }
@@ -95,6 +97,7 @@ nonisolated struct ScheduleDraft: Sendable, Hashable {
 
     mutating func read(_ version: ScheduleRevision) {
         let plan = version.plan
+        pauses = version.pauses
         for slot in plan.slots.sorted(by: { $0.time < $1.time }) {
             // Named twice, which only a damaged file can do, the second one shows its time.
             if let index = slots.firstIndex(where: { $0.part != nil && $0.part == slot.part && !$0.isChosen }) {
@@ -160,6 +163,7 @@ private nonisolated struct ScheduleOutcome: Sendable {
 
 private struct ScheduleForm: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     let product: MedicationProduct
     let scheduleID: UUID?
     let onDone: () -> Void
@@ -187,18 +191,24 @@ private struct ScheduleForm: View {
                 if draft.pattern != .once { PeriodSection(draft: $draft) }
                 AlertSection(draft: $draft, isLinked: product.healthLink != nil)
                 ZoneSection(draft: $draft)
-                if missing == nil, let outcome {
+                if let missing {
+                    if typeSize.isAccessibilitySize {
+                        ListSection(tr("schedule.upcoming")) { FootNote(missing).padding(.vertical, Space.m) }
+                    }
+                } else if let outcome {
                     PreviewSection(draft: $draft, outcome: outcome, label: product.label, isNew: scheduleID == nil)
                 }
             }
         }
         .bottomAction {
             VStack(alignment: .leading, spacing: Space.s) {
-                // The form is longer than the screen, so what is missing is said next to the button.
-                if let missing { FootNote(missing).accessibilityIdentifier("schedule.missing") }
+                // The form is longer than the screen, so what is missing is said next to the button. At the largest text
+                // sizes it would cover the field above the number pad, and stands at the end of the form.
+                if let missing, !typeSize.isAccessibilitySize { FootNote(missing).accessibilityIdentifier("schedule.missing") }
                 if let failure { Notice(.problem, failure).accessibilityIdentifier("schedule.failure") }
                 TaskButton(tr("schedule.save")) { await save() }
                     .disabled(missing != nil)
+                    .accessibilityHint(missing ?? "")
                     .accessibilityIdentifier("schedule.save")
             }
         }
@@ -220,6 +230,7 @@ private struct ScheduleForm: View {
     }
 
     private func text(for error: any Error) -> String {
+        if case MedicationError.alreadyRecorded = error { return tr("dose.alreadyRecorded") }
         guard case MedicationError.invalidSchedule(let problems) = error, let first = problems.first else {
             return PillMessage.text(for: error)
         }
@@ -256,7 +267,9 @@ private struct ScheduleForm: View {
                 }
             } catch MedicationError.nothingToChange {
                 let ahead = try store.fetch(Occurrence.self, RecordQuery(instants: clock.now..<Date.distantFuture)).map(\.value)
-                    .filter { $0.slot.scheduleID == scheduleID && $0.isOpen }.sorted { $0.instant < $1.instant }
+                    .filter { dose in
+                        dose.slot.scheduleID == scheduleID && dose.isOpen && !draft.pauses.contains { $0.contains(dose.instant) }
+                    }.sorted { $0.instant < $1.instant }
                 return ScheduleOutcome(upcoming: Array(ahead.prefix(5)))
             }
             let answers = try change.kept.compactMap { dose in
@@ -272,8 +285,9 @@ private struct ScheduleForm: View {
             // Planned again, because time has passed since the preview.
             if let change = try await makeOutcome().change {
                 try await app.apply(change.transaction)
-                if draft.remindersEnabled, draft.pattern != .asNeeded { await app.reminders.requestPermission() }
             }
+            // Also when nothing changed: whoever comes to find out why nothing rings has just read that iPhone will ask.
+            if draft.remindersEnabled, draft.pattern != .asNeeded { await app.reminders.requestPermission() }
             onDone()
         } catch {
             let message = text(for: error)
@@ -336,32 +350,40 @@ private struct WeekdayPicker: View {
 /// "Раз на 84 дні". Two or three days are quicker to step, an ampoule every twelve weeks is quicker to type.
 private struct IntervalRow: View {
     @Binding var days: Int?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var isFocused: Bool
     @ScaledMetric private var width: CGFloat = 64
 
     var body: some View {
-        let sentence = tr("schedule.every", days ?? 0)
+        let sentence = days.map { tr("schedule.every", $0) } ?? tr("schedule.pattern.everyDays")
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
         SplitRow(alignment: .center) {
-            HStack(spacing: Space.s) {
-                Text(words.before).accessibilityHidden(true)
-                TextField(sentence, text: text, prompt: Text(Display.unknown).foregroundStyle(.inkSoft))
-                    .keyboardType(.numberPad)
-                    .focused($isFocused)
-                    .onChange(of: isFocused) { _, focused in
-                        // The next digit replaces the old number instead of joining it.
-                        guard focused else { return }
-                        Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
-                    }
-                    .multilineTextAlignment(.trailing)
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
-                    .padding(.horizontal, Space.s)
-                    .frame(width: width)
-                    .frame(minHeight: 44)
-                    .background(Theme.raised, in: .rect(cornerRadius: Radius.control))
-                    .accessibilityIdentifier("schedule.interval")
-                Text(words.after).accessibilityHidden(true)
+            // Laid out before the space next to it, or the words would break although there is room.
+            layout {
+                Text(words.before).fixedSize().accessibilityHidden(true)
+                HStack(spacing: Space.s) {
+                    TextField(sentence, text: text, prompt: Text(Display.unknown).foregroundStyle(.inkSoft))
+                        .keyboardType(.numberPad)
+                        .focused($isFocused)
+                        .onChange(of: isFocused) { _, focused in
+                            // The next digit replaces the old number instead of joining it.
+                            guard focused else { return }
+                            Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
+                        }
+                        .multilineTextAlignment(.trailing)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .padding(.horizontal, Space.s)
+                        .frame(minWidth: 56, maxWidth: width)
+                        .frame(minHeight: 44)
+                        .background(Theme.raised, in: .rect(cornerRadius: Radius.control))
+                        .accessibilityLabel(sentence)
+                        .accessibilityIdentifier("schedule.interval")
+                    Text(words.after).fixedSize().accessibilityHidden(true)
+                }
             }
+            .layoutPriority(1)
         } trailing: {
             Stepper(sentence, value: Binding(get: { days ?? 1 }, set: { days = $0 }), in: Recurrence.intervalRange).labelsHidden()
         }
@@ -494,11 +516,12 @@ private struct SlotRow: View {
             DecimalField(title: tr("schedule.amountOf", name.lowercasedFirst) + ", " + unit, value: $slot.units, placeholder: Display.unknown)
                 .fontWeight(.semibold)
                 .padding(.horizontal, Space.s)
-                .frame(width: fieldWidth)
+                // At the largest text sizes the field gives way, or the unit would break inside a word.
+                .frame(minWidth: 72, maxWidth: fieldWidth)
                 .frame(minHeight: 44)
                 .background(Theme.raised, in: .rect(cornerRadius: Radius.control))
                 .accessibilityIdentifier("schedule.units.\(id)")
-            Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true)
+            Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true).layoutPriority(1)
         }
     }
 }
@@ -598,7 +621,9 @@ private struct PreviewSection: View {
         ListSection(tr("schedule.upcoming"), note: clockNote) {
             TodayNotice(draft: $draft, outcome: outcome, label: label)
             if !isNew, removed > 0 { Notice(.info, tr("schedule.removed", removed)) }
-            if outcome.upcoming.isEmpty { Text(tr("pills.noneAhead")).foregroundStyle(.inkSoft).padding(.vertical, Space.m) }
+            if let pause {
+                Notice(.info, pause).accessibilityIdentifier("schedule.pause")
+            } else if outcome.upcoming.isEmpty { Text(tr("pills.noneAhead")).foregroundStyle(.inkSoft).padding(.vertical, Space.m) }
             ForEach(outcome.upcoming) { dose in
                 LabelRow(
                     name: app.display.planned(dose, today: app.reminders.today, phone: phone), value: app.display.units(dose.units, of: label),
@@ -618,6 +643,14 @@ private struct PreviewSection: View {
                 }
             }
         }
+    }
+
+    /// Until when nothing rings, whatever is changed here.
+    private var pause: String? {
+        draft.pauses.first { $0.contains(app.reminders.moment) }.map { pause in
+            pause.end.map { tr("schedule.pausedUntil", app.display.day($0, in: phone.identifier, today: app.reminders.today).lowercasedFirst) }
+                ?? tr("schedule.paused")
+        }?.capitalizedFirst
     }
 
     /// Doses that go for good. One that only changes its part of the day has another one in its place.
@@ -662,7 +695,10 @@ private struct TodayNotice: View {
             let added = moves.filter { $0.before == nil }.compactMap(\.after), dropped = moves.filter { $0.after == nil }.compactMap(\.before)
             let kept = change.kept.filter { !isInPlan($0) }
             if !added.isEmpty, !change.kept.isEmpty {
-                notice(tr("schedule.today.added", list(change.kept), list(added)))
+                notice(
+                    dropped.isEmpty ? tr("schedule.today.added", list(change.kept), list(added))
+                        : tr("schedule.today.replaced", list(change.kept), list(dropped), list(added))
+                )
             } else if dropped.count > added.count {
                 notice(tr("schedule.today.dropped", list(dropped)))
             } else if !kept.isEmpty {

@@ -204,9 +204,8 @@ private struct ReportDoses: View {
         content.report.metrics.map(\.metric).filter { if case .adherence(.some) = $0 { true } else { false } }
     }
     /// As needed, during a pause, or on top of the planned amount.
-    private var offSchedule: [(product: MedicationProduct, units: Rational)] {
-        content.products.compactMap { product in content.doses.products[product.id].map { (product, $0.offScheduleUnits) } }
-            .filter(\.units.isPositive)
+    private var offSchedule: [(product: MedicationProduct, taken: AdherenceReport.OffScheduleUnits)] {
+        content.products.flatMap { product in (content.doses.products[product.id]?.offSchedule ?? []).map { (product, $0) } }
             .sorted { $0.product.label.name.localizedStandardCompare($1.product.label.name) == .orderedAscending }
     }
     /// Medicines and vitamins apart, when there are both.
@@ -227,10 +226,10 @@ private struct ReportDoses: View {
                     Rule()
                 }
                 MetricRows(metrics: planned, content: content)
-                ForEach(offSchedule, id: \.product.id) { product, units in
+                ForEach(offSchedule, id: \.taken) { product, taken in
                     Button { app.router.push(.doseHistory(product.id, on: content.report.range.start)) } label: {
                         LabelRow(
-                            name: product.label.name, value: app.display.units(units, of: product.label),
+                            name: product.label.name, value: app.display.units(taken.units, of: taken.label),
                             detail: tr("dose.history.offSchedule"), opens: true
                         )
                     }

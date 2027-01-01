@@ -127,7 +127,7 @@ import Testing
         let report = try bench.adherence("2026-12-21")
         #expect(report.combined == AdherenceCounts(taken: 1, partial: 1, unlogged: 1))
         #expect(report.combined.ratio == Rational(1, 3))
-        #expect(report.products[product.id]?.offScheduleUnits == 1)
+        #expect(report.products[product.id]?.offSchedule.map(\.units) == [1])
         bench.go("2026-12-21", "21:00")
         #expect(try bench.adherence("2026-12-21").combined.taken == 2)
     }
@@ -174,11 +174,43 @@ import Testing
 
         // Taking an old answer back frees the dose and can itself be undone.
         let withdrawn = try #require(try bench.apply(try bench.recorder.withdraw(event.id)))
-        #expect(try bench.events().isEmpty)
+        #expect(try bench.events().isEmpty && withdrawn.operation.action == .withdrawDose)
         #expect(try bench.recorder.prompt(for: dose.id).recorded == nil)
         try bench.engine.undo(withdrawn.operation.id)
         #expect(try bench.recorder.prompt(for: dose.id).recorded?.status == .skipped)
         #expect(try bench.recorder.record(.taken(), for: dose.id) == nil)
+    }
+
+    /// Answered in Bangkok with "I don't remember" and then as taken yesterday evening, by the clock of the plan. Midnight
+    /// in Bangkok would make it today.
+    @Test func aCorrectedTimeBringsItsOwnClock() throws {
+        let bench = PillBench("2026-12-21", "06:00")
+        _ = try bench.schedule(bench.plan(["19:00"]), for: try bench.product())
+        bench.go("2026-12-22", "03:00")
+        let dose = try bench.dose("2026-12-21", "19:00")
+        let abroad = DoseRecorder(reader: bench.engine, clock: bench.clock, zoneID: "Asia/Bangkok")
+        try bench.apply(try abroad.record(.unknown, for: dose.id))
+        let event = try #require(try bench.events().first)
+        try bench.apply(try bench.recorder.correct(event.id, to: .taken(), at: dose.instant, part: .evening))
+        #expect(try bench.events().first?.zoneID == "Europe/Kyiv")
+        // An amount alone says nothing about the time.
+        try bench.apply(try abroad.correct(event.id, to: .taken(units: 2)))
+        #expect(try bench.events().first?.zoneID == "Europe/Kyiv")
+    }
+
+    /// Two extra capsules, then the product is counted in drops. A sum of both would be a sum of nothing.
+    @Test func extraDosesOfDifferentUnitsAreNotAddedUp() throws {
+        let bench = PillBench("2026-12-21", "06:00")
+        var product = try bench.product()
+        try bench.apply(try bench.recorder.recordAsNeeded(product.id, units: 2, operationID: bench.id()))
+        product.label.unit = .drop
+        try bench.apply(try bench.editor.save(product))
+        bench.go("2026-12-21", "07:00")
+        for units: Rational in [3, 4] {
+            try bench.apply(try bench.recorder.recordAsNeeded(product.id, units: units, operationID: bench.id()))
+        }
+        let extra = try #require(try bench.adherence("2026-12-21").products[product.id]).offSchedule
+        #expect(extra.map(\.label.unit) == [.tablet, .drop] && extra.map(\.units) == [2, 7])
     }
 
     @Test func aNewLabelLeavesRecordedDosesAlone() throws {
@@ -206,7 +238,7 @@ import Testing
         #expect(try bench.stock(product) == 9)
         let report = try bench.adherence("2026-12-21")
         #expect(report.combined.ratio == nil)
-        #expect(report.products[product.id]?.offScheduleUnits == 1)
+        #expect(report.products[product.id]?.offSchedule.map(\.units) == [1])
         let event = try #require(try bench.events().first)
         #expect(throws: DoseError.notPlanned(event.id)) { _ = try bench.recorder.correct(event.id, to: .skipped) }
         try bench.apply(try bench.recorder.withdraw(event.id))

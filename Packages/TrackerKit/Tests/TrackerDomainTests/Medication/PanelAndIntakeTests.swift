@@ -124,6 +124,20 @@ import Testing
         #expect(second.completed(by: first) == second)
     }
 
+    /// panel-4 and words-8. Zinc for two capsules in a list for one would count twice, and would match the label.
+    @Test func amountsForAnotherServingAreNotMixedIn() {
+        let one = IngredientPanel(servingUnits: 1, lines: [IngredientLine(.vitaminC, StatedAmount(40, .mg))])
+        let two = IngredientPanel(servingUnits: 2, lines: [IngredientLine(.zinc, StatedAmount(10, .mg), form: .elemental)])
+        #expect(one.completed(by: two) == nil && two.completed(by: one) == nil)
+        #expect(IngredientPanel(servingUnits: 2, lines: one.lines).completed(by: two)?.contribution(units: 2)?[.zinc] == .known(NutrientAmount(10)))
+    }
+
+    /// panel-13. "Магнію цитрат 1 г (магнію 160 мг)": the label states the element, so it counts.
+    @Test func aCompoundIsNotItsElementInAnotherUnit() {
+        let panel = IngredientPanel(servingUnits: 1, facts: [LabelFact(.magnesium, 1, .g, form: .compound), LabelFact(.magnesium, 160, .mg)])
+        #expect(panel.lines.count == 2 && panel.amountsPerServing[.magnesium] == .known(NutrientAmount(160)))
+    }
+
     /// "Magnesium glycinate 1000 mg" entered as magnesium, with nobody asked what the weight is.
     @Test func aMineralWithoutAFormIsAQuestion() {
         func issues(_ nutrient: NutrientID, _ amount: StatedAmount, _ form: NutrientForm? = nil) -> [PanelIssue] {

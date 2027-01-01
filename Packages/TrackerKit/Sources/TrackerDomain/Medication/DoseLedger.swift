@@ -107,6 +107,8 @@ public struct DueList: Sendable, Equatable {
         public let entry: DoseLedger.Entry
         public let state: DoseState
         public var id: UUID { entry.id }
+        /// What a recorded dose was taken from. A new package does not change that.
+        public var label: ProductLabel { entry.dose?.label ?? product.label }
 
         /// Set while a snoozed alert is still ahead. The dose itself stays due.
         public let snoozedUntil: Date?
@@ -150,7 +152,8 @@ public struct DueList: Sendable, Equatable {
             case .later: return calendar.localDate(of: occurrence.instant) == day
             // Where the plan has another date than the phone, a dose of its finished day is a question, not a record.
             case .unlogged where item.entry.dose == nil: return false
-            default: return occurrence.slot.date == day
+            // A dose of last night or of tomorrow, answered today. Its answer would be nowhere otherwise.
+            default: return occurrence.slot.date == day || item.entry.dose.map { calendar.localDate(of: $0.recordedAt) == day } == true
             }
         }
         self.day = day
@@ -172,10 +175,16 @@ public struct AdherenceReport: Sendable, Equatable {
         /// Outcomes by planned date. A date on which nothing was due is absent.
         public internal(set) var days: [LocalDate: AdherenceCounts] = [:]
         /// Units taken as needed, during a pause or above the planned amount. Shown next to the counts, never
-        /// inside them.
-        public internal(set) var offScheduleUnits: Rational = 0
+        /// inside them. One entry for each unit the product was counted in: capsules and drops have no sum.
+        public internal(set) var offSchedule: [OffScheduleUnits] = []
 
         public var counts: AdherenceCounts { days.values.reduce(AdherenceCounts(), +) }
+    }
+
+    public struct OffScheduleUnits: Sendable, Hashable {
+        /// Taken from one of these doses. All of them are counted in its unit.
+        public internal(set) var label: ProductLabel
+        public internal(set) var units: Rational
     }
 
     public let range: DayRange
@@ -191,7 +200,13 @@ public struct AdherenceReport: Sendable, Equatable {
         var products: [UUID: Product] = [:]
         func addOffSchedule(_ dose: DoseEvent, units: Rational) {
             guard units.isPositive else { return }
-            products[dose.productID, default: Product()].offScheduleUnits += units
+            var extra = products[dose.productID, default: Product()].offSchedule
+            if let index = extra.firstIndex(where: { ($0.label.unit, $0.label.customUnit) == (dose.label.unit, dose.label.customUnit) }) {
+                extra[index] = OffScheduleUnits(label: dose.label, units: extra[index].units + units)
+            } else {
+                extra.append(OffScheduleUnits(label: dose.label, units: units))
+            }
+            products[dose.productID, default: Product()].offSchedule = extra
         }
 
         var matched: Set<UUID> = []

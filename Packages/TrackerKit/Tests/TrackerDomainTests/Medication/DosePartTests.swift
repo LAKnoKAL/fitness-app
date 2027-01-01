@@ -75,6 +75,45 @@ import Testing
         #expect(try bench.planner.refresh() == nil)
     }
 
+    /// The phone is in London, and nobody has said yet whether the doses follow. A new hour or amount is no answer to that.
+    @Test func changesOnATripStayOnTheClockOfTheDoses() throws {
+        let bench = PillBench("2026-12-20", "06:00")
+        var home = plan(bench, [.morning, .midday])
+        home.zone = .followLocal
+        let id = try bench.schedule(home, for: try bench.product())
+        bench.zone = TimeZone(identifier: "Europe/London")!
+        bench.go("2026-12-21", "15:00")
+        try bench.refresh()
+        try bench.apply(try bench.editor.changeHours { $0.midday = LocalTime(text: "14:00")! })
+        #expect(try bench.doses("2026-12-22").map(\.instant) == [at("2026-12-22", "08:00"), at("2026-12-22", "14:00")])
+        #expect(try bench.planner.travelChange() != nil && bench.planner.refresh() == nil)
+
+        var more = try bench.currentPlan(id)
+        more.slots[0].units = 2
+        try bench.apply(try bench.editor.editSchedule(id, to: more).transaction)
+        #expect(try bench.doses("2026-12-22").map(\.instant) == [at("2026-12-22", "08:00"), at("2026-12-22", "14:00")])
+        bench.go("2026-12-23", "09:00")
+        try bench.refresh()
+        #expect(try bench.doses("2027-01-26").allSatisfy { $0.zoneID == "Europe/Kyiv" })
+        // Saying yes moves them with the hour they have now.
+        try bench.apply(try #require(try bench.planner.travelChange()).transaction)
+        #expect(try bench.doses("2026-12-24").map(\.instant) == [bench.moment("2026-12-24", "08:00"), bench.moment("2026-12-24", "14:00")])
+    }
+
+    /// "Always Kyiv time" given up in London is a wish for London time.
+    @Test func aPlanSetFreeOnATripFollowsThePhone() throws {
+        let bench = PillBench("2026-12-20", "06:00")
+        let id = try bench.schedule(plan(bench, [.morning]), for: try bench.product())
+        bench.zone = TimeZone(identifier: "Europe/London")!
+        bench.go("2026-12-21", "15:00")
+        try bench.refresh()
+        var free = try bench.currentPlan(id)
+        free.zone = .followLocal
+        try bench.apply(try bench.editor.editSchedule(id, to: free).transaction)
+        #expect(try bench.doses("2026-12-22").map(\.instant) == [bench.moment("2026-12-22", "08:00")])
+        #expect(try bench.planner.travelChange() == nil)
+    }
+
     @Test func aStoppedScheduleKeepsTheHoursItHad() throws {
         let bench = PillBench("2026-12-21", "06:00")
         let id = try bench.schedule(plan(bench, [.midday]), for: try bench.product())

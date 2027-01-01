@@ -523,6 +523,37 @@ private actor FakeCenter: ReminderScheduling {
         #expect(try alert() == nil)
     }
 
+    /// Put off at 08:01, stopped at 08:05. The dose stays in the list, and nothing rings for a schedule that is over.
+    @Test func stoppingASchedulePutsItsSnoozedAlertToRest() throws {
+        let bench = PillBench("2026-12-21", "06:00")
+        let scheduleID = try bench.schedule(bench.plan(["08:00"]), for: try bench.product())
+        let dose = try bench.dose("2026-12-21", "08:00")
+        func alerts() throws -> [Date] { try bench.reminders.plan().requests.prefix(1).map(\.fireDate) }
+        bench.go("2026-12-21", "08:01")
+        try bench.apply(try bench.recorder.snooze(dose.id, until: at("2026-12-21", "08:16")))
+        bench.go("2026-12-21", "08:05")
+        let stop = try #require(try bench.apply(try bench.editor.stopSchedule(scheduleID)))
+        #expect(try alerts() == [] && bench.times("2026-12-21") == ["08:00"])
+        try bench.engine.undo(stop.operation.id)
+        #expect(try alerts() == [at("2026-12-21", "08:16")])
+        // Asked for after the stop it is a new wish.
+        try bench.apply(try bench.editor.stopSchedule(scheduleID))
+        try bench.apply(try bench.recorder.snooze(dose.id, until: at("2026-12-21", "08:20")))
+        #expect(try alerts() == [at("2026-12-21", "08:20")])
+    }
+
+    /// "Today follows the old schedule", and the old one has alerts.
+    @Test func alertsSwitchedOffFromTomorrowStillRingTonight() throws {
+        let bench = PillBench("2026-12-21", "06:00")
+        let scheduleID = try bench.schedule(bench.plan(["08:00", "20:00"]), for: try bench.product())
+        bench.go("2026-12-21", "12:00")
+        var plan = try bench.currentPlan(scheduleID)
+        plan.slots.removeLast()
+        plan.remindersEnabled = false
+        try bench.apply(try bench.editor.editSchedule(scheduleID, to: plan, startingTomorrow: true).transaction)
+        #expect(try bench.reminders.plan().requests.map(\.fireDate) == [at("2026-12-21", "20:00")])
+    }
+
     /// Tonight's alert was put off by half an hour in Kyiv. In London the dose itself is two hours later.
     @Test func confirmedTravelDropsASnoozeForTheOldMoment() throws {
         let bench = PillBench("2026-12-21", "20:00")

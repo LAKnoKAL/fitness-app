@@ -58,6 +58,45 @@ import Testing
         }
     }
 
+    /// The title alone gives a vitamin, and with it the table below "Склад" was never looked at.
+    @Test func theTableUnderItsHeadingIsReadAlsoWhenTheTitleNamesAVitamin() throws {
+        let label = try #require(label("Вітамін D3 2000 МО\nСклад\nВміст в 1 капсулі\nВітамін D3 50 мкг\nВітамін K2 75 мкг"))
+        let panel = label.ingredients(countedIn: .capsule)
+        #expect(panel.servingUnits == 1 && panel.lines.map(\.nutrient) == [.vitaminD, .vitaminK])
+        #expect(panel.lines.map(\.amount) == [StatedAmount(50, .ug), StatedAmount(75, .ug)])
+    }
+
+    /// panel-3. The table goes round the bottle, and only the first photo has its heading.
+    @Test func rowsOfAPhotoWithoutTheHeadingAreAskedAbout() throws {
+        let panel = try #require(label("Склад на 2 капсули\nВітамін C 80 мг\nЦинк 10 мг", "Залізо 14 мг\nЙод 150 мкг")).ingredients(countedIn: .capsule)
+        #expect(panel.servingUnits == 2 && panel.lines.map(\.nutrient) == [.vitaminC, .zinc, .iron, .iodine])
+        #expect(panel.lines.map(\.isUnstated) == [false, false, true, true], "Nothing says that they are for two capsules")
+        #expect(panel.lines[2].visibleText?.contains("14") == true && panel.lines[3].visibleText?.contains("150") == true)
+    }
+
+    /// panel-5. 2000 mg of vitamin C are in 100 g of effervescent tablets, not in one.
+    @Test func amountsPerHundredGramsAreNotThoseOfATablet() throws {
+        func label(_ hasTablet: Bool) throws -> SupplementLabel {
+            var sheet = LabelSheet()
+            if hasTablet {
+                sheet.row((0.05, "Wartość odżywcza"), (0.45, "w 100 g"), (0.65, "w 1 tabletce (4 g)"))
+                sheet.row((0.05, "Witamina C"), (0.45, "2000 mg"), (0.65, "80 mg"))
+                sheet.row((0.05, "Magnez"), (0.45, "5000 mg"), (0.65, "200 mg"))
+            } else {
+                sheet.text("Tabletki musujące")
+                sheet.row((0.05, "Wartość odżywcza"), (0.45, "w 100 g"))
+                sheet.row((0.05, "Witamina C"), (0.45, "2000 mg"))
+                sheet.row((0.05, "Magnez"), (0.45, "5000 mg"))
+            }
+            return try #require(SupplementLabel([sheet.image()]))
+        }
+        let panel = try label(true).ingredients(countedIn: .tablet)
+        #expect(panel.servingUnits == 1 && panel.lines.map(\.amount) == [StatedAmount(80, .mg), StatedAmount(200, .mg)])
+        let open = try label(false).ingredients(countedIn: .tablet)
+        #expect(open.servingUnits == 0 && open.lines.map(\.nutrient) == [.vitaminC, .magnesium] && open.lines.allSatisfy(\.isUnstated))
+        #expect(open.lines.allSatisfy { $0.visibleText?.hasSuffix(" / 100 g") == true })
+    }
+
     /// A row that could not be read stays in the list. Without it the label would seem to say nothing about zinc.
     @Test func whatCouldNotBeReadIsUnknownAndNotLeftOut() throws {
         let panel = try #require(label("Склад на 1 капсулу\nВітамін C 80 мг\nКальцій 120 мг\nЦинк l0 мг")).ingredients(countedIn: .capsule)
@@ -76,21 +115,31 @@ import Testing
     }
 
     /// photos-40. The title of a single vitamin looks like a row of the table, and directions look like a title.
-    @Test func theNameIsTheLargePrintAndNeverTheDirections() throws {
-        func pack(_ title: String, _ further: String? = nil) throws -> SupplementLabel {
+    @Test func theNameIsTheTitleAndNeverTheDirections() throws {
+        func pack(_ lines: (text: String, scale: Double)...) throws -> SupplementLabel {
             var sheet = LabelSheet()
-            sheet.text(title, scale: 2)
-            if let further { sheet.text(further, scale: 1.5) }
+            for line in lines { sheet.text(line.text, scale: line.scale) }
             sheet.gap()
-            sheet.text("60 капсул", "Склад на 1 капсулу: вітамін D3 50 мкг (2000 МО)", "Приймати по 1 капсулі на день")
+            sheet.text("Склад на 1 капсулу", "Вітамін D3 50 мкг (2000 МО)", "Цинк 10 мг", "Приймати по 1 капсулі на день")
             return try #require(SupplementLabel([sheet.image()]))
         }
-        #expect(try pack("Вітамін D3 2000 МО").name == "Вітамін D3 2000 МО")
-        #expect(try pack("Harmonia Forte вітаміни", "з цинком і вітаміном D").name == "Harmonia Forte вітаміни", "The larger one")
-        #expect(try pack("Вітамін D3 2000 МО").ingredients(countedIn: .capsule).lines.map(\.nutrient) == [.vitaminD])
-        // Pasted text has no large print. Then the name is open rather than an amount to take.
-        let pasted = try #require(label("Вітамін D3 2000 МО\nСклад на 1 капсулу: вітамін D3 50 мкг (2000 МО)\nПриймати по 1 капсулі на день"))
-        #expect(pasted.name == nil && pasted.isSupplement)
+        #expect(try pack(("Вітамін D3 2000 МО", 2), ("Harmonia", 1.5), ("60 капсул", 1)).name == "Вітамін D3 2000 МО")
+        #expect(try pack(("Harmonia Forte вітаміни", 2), ("з цинком і вітаміном D", 1.5)).name == "Harmonia Forte вітаміни", "The larger one")
+        #expect(try pack(("Мультивітаміни", 1), ("з цинком і вітаміном D", 1.2)).name == "Мультивітаміни", "Tails of letters are no larger print")
+        #expect(try pack(("Вітамін D3 2000 МО", 2)).ingredients(countedIn: .capsule).lines.map(\.nutrient) == [.vitaminD, .zinc])
+
+        // Pasted text has no large print, and the order of its lines decides.
+        let pasted = """
+            Вітамін D3 2000 МО
+            Harmonia
+            60 капсул
+            Склад на 1 капсулу: вітамін D3 50 мкг (2000 МО)
+            Приймати по 1 капсулі на день
+            """
+        #expect(try #require(label(pasted)).name == "Вітамін D3 2000 МО")
+        // A row of the table is no title, so the name stays open rather than wrong.
+        let back = try #require(label("Склад на 1 капсулу\nВітамін D3 50 мкг (2000 МО)\nПриймати по 1 капсулі на день"))
+        #expect(back.name == nil && back.isSupplement)
     }
 
     /// Vitamin D for children is mostly sold as drops.

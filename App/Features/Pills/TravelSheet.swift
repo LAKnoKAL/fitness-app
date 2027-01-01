@@ -17,7 +17,7 @@ struct TravelSheet: View {
                     Section {
                         VStack(alignment: .leading, spacing: Space.s) {
                             Text(tr("reminder.travel.question", app.display.city(phone.identifier))).font(.title2.weight(.bold))
-                            Text(tr("reminder.travel.explain")).foregroundStyle(.inkSoft)
+                            Text(tr("reminder.travel.explain", app.display.clock(of: travel))).foregroundStyle(.inkSoft)
                         }
                         .padding(.vertical, Space.s)
                         .listRowSeparator(.hidden)
@@ -30,7 +30,8 @@ struct TravelSheet: View {
                             ForEach(travel.kept) { dose in
                                 LabelRow(
                                     name: names[dose.productID]?.name ?? Display.unknown,
-                                    value: app.display.time(dose.instant, in: phone.identifier), detail: app.display.hour(dose.part, dose.time),
+                                    value: app.display.moment(dose.instant, in: phone.identifier, today: app.reminders.today, phone: phone),
+                                    detail: app.display.hour(of: dose, phone: phone),
                                     valueDetail: names[dose.productID].map { app.display.units(dose.units, of: $0) }
                                 )
                                 .accessibilityIdentifier("travel.kept")
@@ -38,7 +39,7 @@ struct TravelSheet: View {
                         }
                     }
                     Section {
-                        Button(tr("reminder.travel.keep")) { dismiss() }
+                        Button(tr("reminder.travel.keep", app.display.clock(of: travel))) { dismiss() }
                             .rowActionStyle()
                             .accessibilityIdentifier("travel.keep")
                     } footer: {
@@ -96,11 +97,22 @@ private struct MoveRow: View {
             let name = label?.name ?? Display.unknown, units = label.map { app.display.units(after.units, of: $0) }
             let day = app.display.nearDay(move.slot.date, today: app.reminders.today).capitalizedFirst
                 + ", " + app.display.hour(after.part, after.time).lowercasedFirst
-            let times = (before: app.display.time(before.instant, in: phone), after: app.display.time(after.instant, in: phone))
+            let times = (before: time(before.instant, on: phone), after: time(after.instant, on: phone))
             LabelRow(name: name, value: times.before + " → " + times.after, detail: day, valueDetail: units)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tr("reminder.travel.spoken", name, day, units ?? "", times.before, times.after))
                 .accessibilityIdentifier("travel.row")
         }
     }
+
+    /// "02:00", with its date when that is not the day the row names. Far to the east tomorrow's evening rings after midnight.
+    private func time(_ instant: Date, on phone: String) -> String {
+        let date = ReportingCalendar(zoneID: phone).localDate(of: instant), time = app.display.time(instant, in: phone)
+        return date == move.slot.date ? time : app.display.dayText(date) + ", " + time
+    }
+}
+
+extension Display {
+    /// City whose clock the doses follow until the person decides: home on the way out, the last place on the way back.
+    func clock(of travel: PlanChange) -> String { (travel.moves.first?.before?.zoneID).map(city) ?? Display.unknown }
 }

@@ -133,8 +133,8 @@ public struct NotificationReminders: ReminderScheduling {
 
     /// Call at launch and after a change of language or of the "record from the notification" setting.
     ///
-    /// Every button needs an unlocked phone: the diary is encrypted while it is locked, and a pocket must not
-    /// record a dose. Unless the person allowed recording from the alert, "Taken" and "Skip" open the app.
+    /// Every button needs an unlocked phone, because a pocket must not record a dose. Unless the person allowed
+    /// recording from the alert, "Taken" and "Skip" open the app.
     public func registerButtons(_ titles: ButtonTitles, recordsDirectly: Bool) {
         let answer: UNNotificationActionOptions = recordsDirectly ? .authenticationRequired : .foreground
         let actions = [

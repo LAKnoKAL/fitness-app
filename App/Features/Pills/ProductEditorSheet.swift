@@ -158,7 +158,7 @@ nonisolated struct ProductDraft: Sendable, Equatable {
     var isNew: Bool { revision == nil }
 
     var strength: ProductStrength? {
-        guard let values = ProductStrength.values(in: strengthText), let first = values.first else { return nil }
+        guard let values = ProductStrength.values(in: strengthText, unit: strengthUnit), let first = values.first else { return nil }
         return ProductStrength(first, others: Array(values.dropFirst()), strengthUnit.trimmed)
     }
 
@@ -179,7 +179,7 @@ nonisolated struct ProductDraft: Sendable, Equatable {
     /// Amounts whose unit is about to change although nobody typed them again.
     var amountsInAnotherUnit: (planned: [Rational], left: Rational?, serving: Rational?)? {
         guard let stored, stored.unit != unit || stored.customUnit != label.customUnit else { return nil }
-        let left = tracksStock ? counted.left : nil, serving = panel == stored.panel ? panel?.servingUnits : nil
+        let left = tracksStock ? counted.left : nil, serving = panel?.servingUnits == stored.panel?.servingUnits ? panel?.servingUnits : nil
         return counted.planned.isEmpty && left == nil && serving == nil ? nil : (counted.planned, left, serving)
     }
 
@@ -188,7 +188,10 @@ nonisolated struct ProductDraft: Sendable, Equatable {
         id = UUID()
         revision = nil
         if panel == stored?.panel { panel = nil }
+        // Corrected lines go along, but not a serving that was counted in the old unit.
+        if panel?.servingUnits == stored?.panel?.servingUnits { panel?.servingUnits = 0 }
         (inPackage, refillThreshold, healthLink) = (nil, nil, nil)
+        isArchived = false
         (stored, counted) = (nil, CountedAmounts())
     }
 
@@ -215,6 +218,7 @@ nonisolated struct ProductDraft: Sendable, Equatable {
 
 private struct ProductForm: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The stored product, and whether it is new.
     let onSaved: (MedicationProduct, Bool) -> Void
     @State private var draft: ProductDraft
@@ -225,6 +229,7 @@ private struct ProductForm: View {
     @State private var isShowingPanel = false
     /// The ingredients on screen come from a photo.
     @State private var isScanned = false
+    @State private var missingPhotos = 0
     /// Read from a photo while there are ingredients already. The person decides what becomes of both.
     @State private var read: IngredientPanel?
     /// Names of the products that are here already. `nil` until they are read.
@@ -261,17 +266,20 @@ private struct ProductForm: View {
                 FootNote(tr("pills.directionsHint"))
             }
             stockSection
+            // Next to the button it would cover the field that is being typed in.
+            if let missing, typeSize.isAccessibilitySize { Section {} footer: { FootNote(missing) } }
         }
         .navigationTitle(tr(draft.isNew ? "pills.new" : "pills.edit"))
         .bottomAction {
             VStack(alignment: .leading, spacing: Space.s) {
                 // The form is longer than the screen, so what is missing is said next to the button.
-                if let missing { FootNote(missing).accessibilityIdentifier("product.missing") }
+                if let missing, !typeSize.isAccessibilitySize { FootNote(missing).accessibilityIdentifier("product.missing") }
                 if let failure { Notice(.problem, failure).accessibilityIdentifier("product.failure") }
                 TaskButton(tr(draft.isNew ? "pills.saveNew" : "pills.saveProduct")) {
                     if draft.amountsInAnotherUnit == nil { await save() } else { isAskingAboutUnit = true }
                 }
                 .disabled(missing != nil)
+                .accessibilityHint(missing ?? "")
                 .accessibilityIdentifier("product.save")
             }
         }
@@ -291,7 +299,7 @@ private struct ProductForm: View {
             known = Set((names ?? []).map(TextNormalizer.normalize))
         }
         .navigationDestination(isPresented: $isShowingPanel) {
-            PanelEditor(label: draft.label, panel: $draft.panel, isScanned: isScanned)
+            PanelEditor(label: draft.label, panel: $draft.panel, isScanned: isScanned, missingPhotos: isScanned ? missingPhotos : 0)
         }
         .confirmationDialog(tr("stock.unit.question"), isPresented: $isAskingAboutUnit, titleVisibility: .visible) {
             Button(tr("stock.unit.keep")) { Task { await save() } }
@@ -412,12 +420,23 @@ private struct ProductForm: View {
             isPresented: Binding(get: { read != nil }, set: { if !$0 { read = nil } }), titleVisibility: .visible, presenting: read
         ) { panel in
             Button(tr("panel.scan.replaceAll")) { show(panel) }
-            Button(tr("panel.scan.addNew")) { show(draft.panel?.completed(by: panel) ?? panel) }
+            if let completed = draft.panel?.completed(by: panel) { Button(tr("panel.scan.addNew")) { show(completed) } }
+        } message: { panel in
+            if let note = servingNote(panel) { Text(note) }
         }
     }
 
+    /// Amounts for one capsule and for two must not end up in one list.
+    private func servingNote(_ read: IngredientPanel) -> String? {
+        guard let here = draft.panel?.servingUnits, here.isPositive, here != read.servingUnits else { return nil }
+        func units(_ units: Rational) -> String { app.display.units(units, of: draft.label) }
+        return read.servingUnits.isPositive
+            ? tr("panel.scan.otherServing", units(read.servingUnits), units(here)) : tr("panel.scan.noServing", units(here))
+    }
+
     /// Opens what was read for checking. Lines that are there already are not replaced without a question.
-    private func take(_ label: SupplementLabel) {
+    private func take(_ label: SupplementLabel, _ missingPhotos: Int) {
+        self.missingPhotos = missingPhotos
         draft.takeForm(from: label)
         let panel = label.ingredients(countedIn: draft.unit)
         if draft.panel?.lines.isEmpty == false { read = panel } else { show(panel) }

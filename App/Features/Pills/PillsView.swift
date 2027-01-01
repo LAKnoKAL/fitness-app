@@ -82,8 +82,8 @@ private struct ReminderNotices: View {
 
     var body: some View {
         let reminders = app.reminders
-        if reminders.travel != nil {
-            Notice(.caution, tr("reminder.travel.notice"), actionTitle: tr("reminder.travel.show")) {
+        if let travel = reminders.travel {
+            Notice(.caution, tr("reminder.travel.notice", app.display.clock(of: travel)), actionTitle: tr("reminder.travel.show")) {
                 reminders.sheet = .travel
             }
             .accessibilityIdentifier("pills.travel")
@@ -186,7 +186,7 @@ struct DoseRows: View {
         ForEach(items) { item in
             Button { app.router.present(.dose(item.id)) } label: {
                 DoseRow(
-                    name: item.product.label.name, amount: app.display.units(amount(item), of: item.product.label),
+                    name: item.label.name, amount: app.display.units(amount(item), of: item.label),
                     detail: detail(item), needsLook: item.state == .overdue || item.state == .unlogged && item.entry.dose == nil,
                     note: lastIntakes[item.product.id].map(lastIntake)
                 )
@@ -209,7 +209,7 @@ struct DoseRows: View {
         return [
             showsDay && !isToday
                 ? app.display.planned(dose, today: reminders.today, phone: phone) : app.display.plannedHour(dose, phone: phone),
-            app.display.state(of: item, phone: phone),
+            app.display.state(of: item, today: reminders.today, phone: phone),
         ].joined(separator: " · ")
     }
 

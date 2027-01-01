@@ -27,14 +27,11 @@ public struct ProductStrength: Sendable, Hashable, Codable {
 
     public var values: [Rational] { [value] + others }
 
-    /// The numbers of "500", "0,0625" or "875/125". `nil` when the text says anything else.
-    public static func values(in text: String) -> [Rational]? {
-        let parts = text.split(separator: "/", omittingEmptySubsequences: false).map { part -> Rational? in
-            let written = TextNormalizer.normalize(String(part)).filter { $0 != " " }
-            let numbers = NumberScanner.scan(written)
-            guard numbers.count == 1, numbers[0].range == 0..<written.count else { return nil }
-            return numbers[0].value
-        }
+    /// The numbers of "500", "0,0625" or "875/125". `nil` when the text says anything else, or when a number such as
+    /// "1,250" can be read in two ways. `unit` as typed: "5,000 IU" is plain.
+    public static func values(in text: String, unit: String = "") -> [Rational]? {
+        let unit = LabelLexicon.unit(TextNormalizer.words(unit).first ?? "")
+        let parts = text.split(separator: "/", omittingEmptySubsequences: false).map { TypedAmount(String($0), unit: unit)?.value }
         return parts.contains(nil) ? nil : parts.compactMap { $0 }
     }
 

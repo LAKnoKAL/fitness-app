@@ -20,7 +20,10 @@ enum Localizer {
         let prefix = key.prefix { $0 != "." }
         let table = prefix.prefix(1).uppercased() + prefix.dropFirst()
         let format = bundle.localizedString(forKey: key, value: "⟦\(key)⟧", table: table)
-        return arguments.isEmpty ? format : String(format: format, locale: locale, arguments: arguments)
+        guard !arguments.isEmpty else { return format }
+        let text = String(format: format, locale: locale, arguments: arguments)
+        // «Об одинадцятій»: the one hour that begins with a vowel.
+        return language == .ukrainian ? text.replacing(/\b([Оо]) (?=11:)/) { $0.1 + "б " } : text
     }
 
     private static func catalog(for language: AppLanguage) -> Bundle {

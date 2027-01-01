@@ -40,30 +40,42 @@ public struct IntakeTime: Sendable, Equatable {
             day = planned.slot.date
         } else {
             choice = .now
-            // Before the first hour of today, "in the evening" can only mean yesterday.
+            // Before the first hour of today, "in the evening" can only mean yesterday, unless the dose is one of today.
             let hasBegun = !preferences.partsPassed(on: today, by: now, in: calendar).isEmpty
-            day = planned == nil && !hasBegun ? today.adding(days: -1) : today
+            day = !hasBegun && (planned.map { $0.slot.date < today } ?? true) ? today.adding(days: -1) : today
         }
     }
 
     /// Everything that can be true by `now`, and nothing that is still ahead.
     public func choices(at now: Date) -> [Choice] {
-        let isToday = day == calendar.localDate(of: now)
-        let known = [recorded.flatMap { $0.part == nil ? $0.instant : nil }, planned.flatMap { $0.part == nil ? $0.instant : nil }]
-            .compactMap { $0 }.first { $0 <= now && calendar.localDate(of: $0) == day }
-        return (recorded == nil || isToday ? [.now] : []) + (known.map { [.known($0)] } ?? [])
+        // "Now" is an answer of today. A correction of an older intake offers it only while today has nothing else.
+        let isToday = day == calendar.localDate(of: now) || lastDay(at: now) < calendar.localDate(of: now)
+        return (recorded == nil || isToday ? [.now] : []) + (known(on: day, by: now).map { [.known($0)] } ?? [])
             + hours.partsPassed(on: day, by: now, in: calendar).map(Choice.part)
     }
 
-    /// Whether the day has to be said too. For a dose of today it is plain.
+    private func known(on day: LocalDate, by now: Date) -> Date? {
+        [recorded.flatMap { $0.part == nil ? $0.instant : nil }, planned.flatMap { $0.part == nil ? $0.instant : nil }]
+            .compactMap { $0 }.first { $0 <= now && calendar.localDate(of: $0) == day }
+    }
+
+    /// The latest day with anything but "now" to choose. Before the first hour of today that is yesterday.
+    public func lastDay(at now: Date) -> LocalDate {
+        let today = calendar.localDate(of: now)
+        let hasBegun = known(on: today, by: now) != nil || !hours.partsPassed(on: today, by: now, in: calendar).isEmpty
+        return hasBegun ? today : today.adding(days: -1)
+    }
+
+    /// Whether the day has to be said too. For a dose of today it is plain, unless its record is being corrected: the
+    /// tablet may have been taken the evening before.
     public func asksForDay(at now: Date) -> Bool {
         let today = calendar.localDate(of: now)
-        return choice != .now && (planned?.slot.date != today || day != today)
+        return choice != .now && (recorded != nil || planned?.slot.date != today || day != today)
     }
 
     /// Another day keeps the part of the day where it can. An exact moment belongs to its own day.
     public mutating func move(to newDay: LocalDate, now: Date) {
-        day = min(newDay, calendar.localDate(of: now))
+        day = min(newDay, lastDay(at: now))
         guard !choices(at: now).contains(choice) else { return }
         let passed = hours.partsPassed(on: day, by: now, in: calendar)
         if case .known(let moment) = choice, let same = passed.last(where: { hours.time(of: $0) <= calendar.localTime(of: moment) }) {
@@ -80,7 +92,7 @@ public struct IntakeTime: Sendable, Equatable {
         case .known(let instant): return (instant, nil)
         case .part(let part):
             // As planned, or as recorded before, means that very moment, also when the hours have changed since.
-            let kept = planned?.part == part && planned?.slot.date == day ? planned?.instant
+            let kept = planned?.part == part && planned?.slot.date == day && planned?.zoneID == calendar.zoneID ? planned?.instant
                 : recorded?.part == part ? recorded.map(\.instant).flatMap { calendar.localDate(of: $0) == day ? $0 : nil } : nil
             return (min(kept ?? hours.moment(of: part, on: day, now: now, in: calendar), now), part)
         }

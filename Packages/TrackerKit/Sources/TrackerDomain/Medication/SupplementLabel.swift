@@ -16,9 +16,15 @@ public struct SupplementLabel: Sendable, Hashable {
         }
         // On food "Склад" opens the list of ingredients, which has no amounts. Here it often stands above the table.
         let images = images.map { $0.rewording(Self.withoutPlural) }
-        guard let reading = read(images) ?? read(images.map { $0.rewording(Self.withoutHeading) }) else { return nil }
+        // One name of a vitamin elsewhere in the picture would be enough to read something without that table.
+        func rank(_ reading: LabelReading) -> (Int, Int) {
+            let facts = reading.panels.flatMap(\.facts).map(\.nutrient)
+            return (Set(facts).subtracting(NutrientID.labelCore).count, reading.panels.count { $0.basis != nil })
+        }
+        let readings = [images, images.map { $0.rewording(Self.withoutHeading) }].compactMap(read)
+        guard let reading = readings.max(by: { rank($0) < rank($1) }) else { return nil }
         self.reading = reading
-        name = Self.name(printedIn: images, reading.names.map(\.text))
+        name = Self.name(printedIn: images, (reading.names + reading.brands).map(\.text))
         pill = Self.pill(namedIn: images)
     }
 
@@ -40,15 +46,23 @@ public struct SupplementLabel: Sendable, Hashable {
 
     /// Ingredients of a product that is counted in `unit`.
     ///
-    /// The serving stays zero, which the form asks about, unless the label counts in the same thing. A nutrient whose
-    /// value could not be read, or differs between two pictures, is listed without an amount: left out, it would look
-    /// as if the label did not name it.
+    /// The serving stays zero, which the form asks about, unless the label counts in the same thing. A nutrient is listed
+    /// without an amount when its value could not be read, differs between two pictures, or stands for another serving or
+    /// an unknown one: left out, it would look as if the label did not name it.
     public func ingredients(countedIn unit: DoseUnit) -> IngredientPanel {
-        func rank(_ panel: NutritionPanel) -> (Int, Int) {
-            (Self.serving(panel.basis, in: unit).isPositive ? 1 : 0, panel.facts.count)
+        func rank(_ panel: NutritionPanel) -> (Int, Int, Int) {
+            (serving(panel.basis, in: unit).isPositive ? 1 : 0, Self.isPerHundred(panel.basis) ? 0 : 1, panel.facts.count)
         }
         let printed = reading.panels.max { rank($0) < rank($1) }
-        var panel = IngredientPanel(servingUnits: Self.serving(printed?.basis, in: unit), facts: printed?.facts ?? [])
+        var panel = IngredientPanel(servingUnits: serving(printed?.basis, in: unit), facts: printed?.facts ?? [])
+        // Amounts per 100 g look like those of a tablet once they are in the form.
+        if Self.isPerHundred(printed?.basis), !panel.servingUnits.isPositive { panel.lines = [] }
+        for other in reading.panels {
+            let hundred = !Self.isPerHundred(other.basis) ? "" : other.basis?.unit == .gram ? " / 100 g" : " / 100 ml"
+            for fact in other.facts where !panel.lines.contains(where: { $0.nutrient == fact.nutrient }) {
+                panel.lines.append(.unstated(fact.nutrient, visibleText: fact.visibleText.map { $0 + hundred }))
+            }
+        }
         let unread = reading.unreadable.map { (field: $0.field, text: $0.evidence.text) }
             + reading.conflicts.map { (field: $0.field, text: $0.claims.map(\.evidence.text).joined(separator: " / ")) }
         for (field, text) in unread {
@@ -59,13 +73,20 @@ public struct SupplementLabel: Sendable, Hashable {
         return panel
     }
 
-    private static func serving(_ basis: Measure?, in unit: DoseUnit) -> Rational {
-        switch (basis?.unit, unit) {
-        case (.piece, .tablet), (.piece, .capsule), (.piece, .softgel), (.piece, .sachet), (.piece, .other),
-             (.milliliter, .milliliter), (.scoop, .scoop): basis?.amount ?? 0
-        default: 0
+    private static let pieces: Set<DoseUnit> = [.tablet, .capsule, .softgel, .sachet]
+
+    /// "1 таблетка (4 г)" is read as 4 g, and the weight of a tablet turns it back into one.
+    private func serving(_ basis: Measure?, in unit: DoseUnit) -> Rational {
+        guard let basis else { return 0 }
+        switch (basis.unit, unit) {
+        case (.piece, _) where Self.pieces.contains(unit) || unit == .other: return basis.amount
+        case (.gram, _) where Self.pieces.contains(unit): return reading.packaging.pieceWeight.flatMap(basis.amount.divided) ?? 0
+        case (.milliliter, .milliliter), (.scoop, .scoop): return basis.amount
+        default: return 0
         }
     }
+
+    private static func isPerHundred(_ basis: Measure?) -> Bool { basis == .per100g || basis == .per100ml }
 
     // MARK: Words
 
@@ -83,16 +104,30 @@ public struct SupplementLabel: Sendable, Hashable {
     }
 
     /// A single vitamin is called what it holds, "Вітамін D3 2000 МО", and the reader of food labels takes that for a row of
-    /// the table. In a photo the title is the larger print.
+    /// the table. It is a title when it stands above the table or is printed much larger than the rest. The largest one
+    /// counts, and of several like it the first.
     private static func name(printedIn images: [RecognizedImage], _ names: [String]) -> String? {
-        let lines = images.flatMap { image in
-            let heights = image.lines.map(\.box.height).sorted()
-            return image.lines.map { (text: $0.text, size: $0.box.height / heights[heights.count / 2]) }
-        }
         let name = names.first { !isDirection($0) }
-        let size = lines.filter { name?.contains($0.text) == true }.map(\.size).max() ?? 0
-        let title = lines.filter { $0.size > max(size, 1.3) && namesNutrient($0.text) }.max { $0.size < $1.size }
-        return title?.text ?? name
+        var best: (text: String, size: Double)?
+        for image in images {
+            let heights = image.lines.map(\.box.height).sorted()
+            let table = image.lines.filter { isHeading($0.text) }.map(\.box.y).min() ?? 0
+            for line in image.lines.sorted(by: { $0.box.y < $1.box.y }) {
+                let size = line.box.height / heights[heights.count / 2]
+                let isTitle = namesNutrient(line.text) && (line.box.y < table || size > 1.3) && !isHeading(line.text)
+                guard isTitle || name?.contains(line.text) == true else { continue }
+                // Letters with tails make a line look up to a quarter taller than it is.
+                if best.map({ size > $0.size * 1.25 }) ?? true { best = (isTitle ? line.text : name ?? line.text, size) }
+            }
+        }
+        return best?.text ?? name
+    }
+
+    /// Opens the table: "Склад на 2 капсули", "Supplement facts", "Вміст в 1 таблетці".
+    private static func isHeading(_ text: String) -> Bool {
+        let words = text.split(separator: " ").map(folded)
+        let openings: Set = ["вміст", "порція", "порції", "порцію", "zawartosc", "porcja", "porcji", "facts", "serving"]
+        return words.first.map(headings.contains) == true || !openings.isDisjoint(with: words)
     }
 
     private static func namesNutrient(_ text: String) -> Bool {
@@ -125,9 +160,10 @@ public struct SupplementLabel: Sendable, Hashable {
         return Array(words[..<(index - 1)] + words[(index + 1)...])
     }
 
+    private static let headings: Set = ["склад", "sklad", "skladniki", "ingredients", "інгредієнти", "состав"]
+
     private static func withoutHeading(_ words: [Substring]) -> [Substring] {
-        let headings: Set = ["склад", "sklad", "skladniki", "ingredients", "інгредієнти", "состав"]
-        return words.first.map { headings.contains(folded($0)) } == true ? Array(words.dropFirst()) : words
+        words.first.map { headings.contains(folded($0)) } == true ? Array(words.dropFirst()) : words
     }
 
     private static func folded(_ word: Substring) -> String {

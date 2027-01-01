@@ -73,14 +73,19 @@ nonisolated struct DoseSubject: Sendable {
     var closed: Closed?
     /// False when the schedule has no alerts, so there is nothing to bring back later.
     var hasAlerts = false
-    /// The schedule has a break now, or had one when this dose was planned. Such a dose rings no alert.
-    var isPaused = false
+    /// The dose itself falls into a break of its schedule.
+    var isInPause = false
+    /// It was due before the break that runs now. Neither rings an alert, while a dose after the break does.
+    var isBeforePause = false
+    var isPaused: Bool { isInPause || isBeforePause }
     /// The recorder would still put the alert off.
     var canSnooze = false
     /// How to call an intake without a plan.
     var unplanned = UnplannedKind.noSchedule
     /// Removing the record puts units back into the counted package.
     var returnsToStock = false
+    /// Last count of the package. Whatever was taken before is not subtracted.
+    var countedAt: Date?
     /// Earlier answers and put off alerts, without the answer that counts now.
     var past: [DoseStep] = []
 
@@ -123,23 +128,32 @@ nonisolated struct DoseSubject: Sendable {
         unplanned = UnplannedKind(of: product.id, enteredAt: recorded?.value.recordedAt ?? now, schedules: schedules)
         guard let occurrence, recorded == nil else { return }
         let latest = schedules.filter { $0.scheduleID == occurrence.slot.scheduleID }.max { $0.revision < $1.revision }
-        hasAlerts = latest?.plan.remindersEnabled == true
-        isPaused = latest?.isPaused(at: occurrence.instant) == true || latest?.isPaused(at: now) == true
+        // An edit that starts tomorrow leaves tonight's alert alone.
+        hasAlerts = ScheduleRevision.wantsAlerts(
+            for: occurrence.instant, in: schedules.filter { $0.scheduleID == occurrence.slot.scheduleID }, at: now
+        )
+        isInPause = latest?.isPaused(at: occurrence.instant) == true
+        isBeforePause = occurrence.instant <= now && latest?.isPaused(at: now) == true
         let alert = max(now, occurrence.instant).addingTimeInterval(60)
         canSnooze = !isPaused && closed == nil && (try? recorder.snooze(occurrence.id, until: alert)) != nil
     }
 
     private mutating func addPast(from store: StoreEngine) throws {
+        let entries = try store.fetch(StockEntry.self, RecordQuery(group: product.id)).map(\.value)
+        countedAt = StockLevel(product: product, entries: entries, doses: [])?.countedAt
         guard let dose = recorded?.value else {
             past = try store.steps(ofDose: nil, occurrenceID: occurrence?.id)
             return
         }
         past = try store.steps(ofDose: dose.id, occurrenceID: dose.planned?.occurrenceID)
         if let current = past.lastIndex(where: { if case .answered = $0.kind { true } else { false } }) { past.remove(at: current) }
-        let entries = try store.fetch(StockEntry.self, RecordQuery(group: product.id)).map(\.value)
         // What was taken before the last count was already missing from the package then.
-        let counted = StockLevel(product: product, entries: entries, doses: [])?.countedAt
-        returnsToStock = dose.status.isIntake && counted.map { $0 <= dose.instant } == true
+        returnsToStock = dose.status.isIntake && countedAt.map { $0 <= dose.instant } == true
+    }
+
+    /// The package was counted later on that day. Only the person knows whether this dose was missing from it already.
+    func isBeforeCount(_ moment: Date, _ calendar: ReportingCalendar) -> Bool {
+        countedAt.map { moment < $0 && calendar.localDate(of: moment) == calendar.localDate(of: $0) } ?? false
     }
 
     /// The recorder knows whether a dose still belongs to the plan and what replaced it.

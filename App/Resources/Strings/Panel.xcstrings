@@ -52,6 +52,40 @@
         }
       }
     },
+    "panel.amount.unclear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скільки на етикетці?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much is on the label?"
+          }
+        }
+      }
+    },
+    "panel.amount.unclearHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так пишуть і тисячі, і дроби. Виберіть, що там насправді."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both thousands and decimals are written this way. Choose what the label means."
+          }
+        }
+      }
+    },
     "panel.amountHint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -921,6 +955,23 @@
         }
       }
     },
+    "panel.scan.noServing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На фото не видно, на скільки одиниць написано склад. Додавайте, лише якщо порція та сама: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photo doesn’t show the serving. Add the rest only if it is the same one: %@."
+          }
+        }
+      }
+    },
     "panel.scan.nothing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -933,7 +984,24 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No ingredients found in the photo. Take the table closer, or type them in."
+            "value" : "No ingredients found in the photo. Photograph the table from closer up, or type them in."
+          }
+        }
+      }
+    },
+    "panel.scan.otherServing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Порція на фото: %1$@, а тут: %2$@. Разом ці кількості були б неправильні."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serving in the photo: %1$@, and here: %2$@. Together the amounts would be wrong."
           }
         }
       }
@@ -1097,13 +1165,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не вдалося прочитати. Торкніться й упишіть кількість."
+            "value" : "Кількість на фото не прочиталася, тож вона невідома. Упишіть її з етикетки."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not be read. Tap to enter the amount."
+            "value" : "The amount could not be read, so it is unknown. Enter it from the label."
           }
         }
       }

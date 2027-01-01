@@ -15,7 +15,10 @@ struct DoseHistoryView: View {
 
     private struct Subject: Hashable { let product: UUID?, days: Int }
 
-    private var daysToStart: Int { startsAt.map { $0.days(until: app.today) + 1 } ?? 0 }
+    /// Doses go by the clock of the phone, here as on the Pills tab.
+    private var today: LocalDate { app.reminders.today }
+    /// One day further back: a report knows when a dose was taken, and one taken after midnight stands under the day before.
+    private var daysToStart: Int { startsAt.map { $0.days(until: today) + 2 } ?? 0 }
     private var periods: [Int] { [7, 30, 90] + (daysToStart > 90 ? [daysToStart] : []) }
     private var days: Int { chosenDays ?? periods.first { $0 >= daysToStart } ?? 7 }
 
@@ -35,7 +38,7 @@ struct DoseHistoryView: View {
                         EmptyNote(tr("dose.history.empty"), hint: tr("dose.history.emptyHint")).listRowSeparator(.hidden).padding(.top, Space.l)
                     }
                     ForEach(history.sections) { day in
-                        ListSection(app.display.nearDay(day.date, today: app.today).capitalizedFirst) {
+                        ListSection(app.display.nearDay(day.date, today: today).capitalizedFirst) {
                             ForEach(day.items) { item in HistoryRow(item: item, showsName: productID == nil) }
                         }
                     }
@@ -59,8 +62,8 @@ struct DoseHistoryView: View {
     }
 
     private func load() async {
-        let productID = productID, clock = app.clock, calendar = app.calendar
-        let range = DayRange(start: app.today.adding(days: 1 - days), end: app.today.adding(days: 1))
+        let productID = productID, clock = app.clock, calendar = app.reminders.calendar
+        let range = DayRange(start: today.adding(days: 1 - days), end: today.adding(days: 1))
         do {
             state = .loaded(try await app.load {
                 try DoseHistory.load(range, productID: productID, now: clock.now, calendar: calendar, from: $0)
@@ -100,18 +103,13 @@ nonisolated struct DoseHistory: Sendable {
         var id: LocalDate { date }
     }
 
-    struct OffSchedule: Sendable, Identifiable {
-        let product: MedicationProduct
-        let units: Rational
-        var id: UUID { product.id }
-    }
-
     let range: DayRange
     let sections: [Day]
     let counts: AdherenceCounts
     let medication: AdherenceCounts
     let supplements: AdherenceCounts
-    let offSchedule: [OffSchedule]
+    /// One entry per product and unit, with the label the doses were recorded with.
+    let offSchedule: [AdherenceReport.OffScheduleUnits]
 
     static func load(
         _ range: DayRange, productID: UUID?, now: Date, calendar: ReportingCalendar, from store: StoreEngine
@@ -125,7 +123,8 @@ nonisolated struct DoseHistory: Sendable {
         var days: [LocalDate: [Item]] = [:]
         for dose in ledger.doses where labels[dose.productID] != nil {
             let date = dose.planned?.slot.date ?? calendar.localDate(of: dose.instant)
-            guard range.contains(date) else { continue }
+            // The dose of tomorrow, answered tonight, has no other place yet.
+            guard range.contains(date) || date >= range.end else { continue }
             days[date, default: []].append(.dose(dose, unplanned: dose.planned == nil
                 ? UnplannedKind(of: dose.productID, enteredAt: dose.recordedAt, schedules: schedules) : nil))
         }
@@ -141,10 +140,7 @@ nonisolated struct DoseHistory: Sendable {
             counts: productID.map { report.products[$0]?.counts ?? AdherenceCounts() } ?? report.combined,
             medication: report.counts(for: .medication, among: products),
             supplements: report.counts(for: .supplement, among: products),
-            offSchedule: products.compactMap { product in
-                guard let units = report.products[product.id]?.offScheduleUnits, units.isPositive else { return nil }
-                return OffSchedule(product: product, units: units)
-            }
+            offSchedule: products.flatMap { report.products[$0.id]?.offSchedule ?? [] }
         )
     }
 }
@@ -171,10 +167,10 @@ private struct CountsSection: View {
                     share("supplement", history.supplements)
                 }
             }
-            ForEach(history.offSchedule) { item in
+            ForEach(history.offSchedule, id: \.self) { item in
                 LabelRow(
-                    name: tr("dose.history.offSchedule"), value: app.display.units(item.units, of: item.product.label),
-                    detail: isSingle ? nil : item.product.label.name
+                    name: tr("dose.history.offSchedule"), value: app.display.units(item.units, of: item.label),
+                    detail: isSingle ? nil : item.label.name
                 )
             }
         }
@@ -202,7 +198,7 @@ private struct HistoryRow: View {
                 row(
                     dose.label, app.display.hour(planned: dose, phone: app.reminders.deviceZone) ?? unplanned.map { tr("dose.unplanned.\($0.rawValue)") },
                     units: dose.status.isIntake ? app.display.units(dose.units, of: dose.label) : "",
-                    [app.display.state(of: dose), dose.reason, dose.note]
+                    [app.display.state(of: dose, today: app.reminders.today, phone: app.reminders.deviceZone), dose.reason, dose.note]
                 )
             case .unanswered(let occurrence, let label):
                 row(

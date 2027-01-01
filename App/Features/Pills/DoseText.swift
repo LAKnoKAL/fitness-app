@@ -36,9 +36,10 @@ extension Display {
         return Self.word(in: self.units(units ?? 5, label.unit, nil))
     }
 
-    /// The word of "5 таблеток", for places where the number is set in another size.
+    /// The word of "5 таблеток", for places where the number is set in another size. "1 000 мл" has such a space inside the
+    /// number too, and the words themselves have none.
     static func word(in text: String) -> String {
-        text.firstIndex(of: "\u{00A0}").map { String(text[text.index(after: $0)...]) } ?? text
+        text.lastIndex(of: "\u{00A0}").map { String(text[text.index(after: $0)...]) } ?? text
     }
 
     /// "500 мг" or "875/125 мг": as printed, never multiplied with the number of units.
@@ -125,10 +126,9 @@ extension Display {
         return day(dose.instant, in: dose.zoneID, today: today).capitalizedFirst + ", " + tr("dose.slot.\(part.rawValue)").lowercasedFirst
     }
 
-    /// "Вчора, вечір": what the dose form is about to record.
-    func moment(of time: IntakeTime, now: Date) -> String {
-        let today = time.calendar.localDate(of: now)
-        return nearDay(time.day, today: today).capitalizedFirst + ", " + choice(time.choice, in: time.calendar).lowercasedFirst
+    /// "Вчора, вечір": what the dose form is about to record. `today` is the date on the phone, as on the rest of the sheet.
+    func moment(of time: IntakeTime, today: LocalDate) -> String {
+        nearDay(time.day, today: today).capitalizedFirst + ", " + choice(time.choice, in: time.calendar).lowercasedFirst
     }
 
     /// "Зараз", "Ранок" or the moment that is known already.
@@ -146,22 +146,31 @@ extension Display {
 extension Display {
     /// What is known about a dose, in words. "Без відповіді" is a fact about the diary, not about the person. An alert
     /// that was put off rings by the clock of `phone`, whatever clock the plan follows.
-    func state(of item: DueList.Item, phone: TimeZone? = nil) -> String {
-        if let alert = item.snoozedUntil {
-            return tr("dose.state.snoozed", time(alert, in: phone?.identifier ?? item.entry.occurrence.zoneID))
-        }
-        if let dose = item.entry.dose { return state(of: dose) }
+    func state(of item: DueList.Item, today: LocalDate? = nil, phone: TimeZone) -> String {
+        if let alert = item.snoozedUntil { return tr("dose.state.snoozed", time(alert, in: phone.identifier)) }
+        if let dose = item.entry.dose { return state(of: dose, today: today, phone: phone) }
         return tr("dose.state.\(item.state.rawValue)")
     }
 
     /// "прийнято о 08:05" for a tap, "прийнято ввечері" when only the part of the day was named.
-    func state(of dose: DoseEvent) -> String {
+    func state(of dose: DoseEvent) -> String { state(of: dose, today: nil, phone: nil) }
+
+    /// With the date and the zone of the phone, it also says what the plan next to it does not show: "прийнято: сьогодні,
+    /// 08:05" for a dose of another day, and "прийнято о 08:05 (Київ)" when that clock is not the one of the phone.
+    func state(of dose: DoseEvent, today: LocalDate?, phone: TimeZone?) -> String {
+        let isPartial = dose.status == .partial
         switch dose.status {
-        case .taken: dose.part.map { tr("dose.state.takenIn.\($0.rawValue)") } ?? tr("dose.state.takenAt", time(dose.instant, in: dose.zoneID))
-        case .partial:
-            dose.part.map { tr("dose.state.partialIn.\($0.rawValue)") } ?? tr("dose.state.partialAt", time(dose.instant, in: dose.zoneID))
-        case .skipped: tr("dose.state.skipped")
-        case .closedUnlogged: tr("dose.state.unknown")
+        case .skipped: return tr("dose.state.skipped")
+        case .closedUnlogged: return tr("dose.state.unknown")
+        case .taken, .partial:
+            if let today, let phone, let planned = dose.planned, Self.calendar(dose.zoneID).localDate(of: dose.instant) != planned.slot.date {
+                let moment = moment(of: dose, today: today, phone: phone).lowercasedFirst
+                return isPartial ? tr("dose.state.partialOn", moment) : tr("dose.state.takenOn", moment)
+            }
+            if let part = dose.part?.rawValue { return isPartial ? tr("dose.state.partialIn.\(part)") : tr("dose.state.takenIn.\(part)") }
+            let isSame = phone.map { isSameClock(dose.zoneID, $0, at: dose.instant) } ?? true
+            let hour = time(dose.instant, in: dose.zoneID) + (isSame ? "" : " (" + city(dose.zoneID) + ")")
+            return isPartial ? tr("dose.state.partialAt", hour) : tr("dose.state.takenAt", hour)
         }
     }
 }

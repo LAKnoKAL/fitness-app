@@ -749,6 +749,23 @@
         }
       }
     },
+    "operation.unlinkHealthMedication" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Роз’єднано з Apple Health"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlinked from Apple Health"
+          }
+        }
+      }
+    },
     "operation.voidMeal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -762,6 +779,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deleted"
+          }
+        }
+      }
+    },
+    "operation.withdrawDose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис про прийом видалено"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dose record removed"
           }
         }
       }
