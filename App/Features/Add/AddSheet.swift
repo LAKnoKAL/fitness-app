@@ -28,9 +28,9 @@ struct AddSheet: View {
                     MealForm(composer: composer) { dismiss() }
                         .navigationTitle(tr("entry.review"))
                         .navigationBarTitleDisplayMode(.inline)
-                        .interactiveDismissDisabled(composer.isUnsaved)
+                        .carefulBack(isUnsaved: composer.isUnsaved, id: "review.back") { self.step = nil }
                 case .conversation(let mode):
-                    ConversationScreen(mode: mode) { dismiss() }
+                    ConversationScreen(mode: mode, goBack: { self.step = nil }) { dismiss() }
                 case .pastMessages:
                     PastMessagesView { dismiss() }
                 }
@@ -94,15 +94,19 @@ enum AddStep: Hashable {
 
 /// Owns the thread when it is pushed from the list.
 private struct ConversationScreen: View {
+    let goBack: () -> Void
     let close: () -> Void
     @State private var model: ConversationModel
 
-    init(mode: AssistantMode, close: @escaping () -> Void) {
+    init(mode: AssistantMode, goBack: @escaping () -> Void, close: @escaping () -> Void) {
+        self.goBack = goBack
         self.close = close
         _model = State(initialValue: ConversationModel(mode: mode))
     }
 
-    var body: some View { ConversationView(model: model, close: close).interactiveDismissDisabled(model.hasUnsavedReview) }
+    var body: some View {
+        ConversationView(model: model, close: close).carefulBack(isUnsaved: model.hasUnsavedReview, id: "conversation.back", close: goBack)
+    }
 }
 
 extension MealComposer: Hashable {
@@ -143,9 +147,7 @@ extension AppModel {
             meal.components = [MealComponent(food: food, portion: .unknown(for: food), assumptions: dish.assumptions)]
             return MealComposer(new: meal)
         }
-        meal.components = recipe.ingredients.map {
-            MealComponent(food: $0.food, portion: $0.portion, link: $0.link, assumptions: $0.assumptions)
-        }
+        meal.components = recipe.ingredients.map { $0.served() }
         return MealComposer(new: meal)
     }
 }
@@ -247,11 +249,12 @@ struct AddHome: View {
         let now = app.clock.now
         do {
             content = try await app.load { store in
-                Content(
+                let foods = try store.fetch(FoodItem.self).map(\.value)
+                return Content(
                     repeatable: MealSuggestions.repeatable(from: try Self.recentMeals(before: now, in: store), now: now),
                     openBatches: try BatchContent.open(in: store),
                     // One without ingredients is still being written and has nothing to eat.
-                    recipes: try store.fetch(Recipe.self).map(\.value).filter { !$0.ingredients.isEmpty }.sorted {
+                    recipes: try store.fetch(Recipe.self).map { $0.value.withProducts(from: foods) }.filter { !$0.ingredients.isEmpty }.sorted {
                         ($0.isFavorite ? 0 : 1, $0.name) < ($1.isFavorite ? 0 : 1, $1.name)
                     }
                 )

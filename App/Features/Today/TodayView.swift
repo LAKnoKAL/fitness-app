@@ -84,7 +84,7 @@ private struct DraftRows: View {
 
     private func detail(_ draft: DraftModel.Summary) -> String {
         [tr(draft.isShared ? "draft.shared" : "draft.unfinished"),
-         app.display.dayTitle(app.calendar.localDate(of: draft.createdAt), today: app.today).lowercased() + ", " + app.display.time(draft.createdAt)]
+         app.display.dayTitle(app.calendar.localDate(of: draft.createdAt), today: app.today).lowercased()]
             .joined(separator: ", ")
     }
 }

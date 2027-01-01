@@ -20,12 +20,14 @@ All of them are off until you connect a server of your own and agree to each kin
 
 | Service | What it gets | Cost | State |
 |---|---|---|---|
-| OpenAI through your server | Text read from a photo, or the photo itself without metadata, plus your note about the food. The app shows all of it before it goes | About $0.001 per label, about $0.006 for a menu of seven screenshots with `gpt-6-luna` ($0.10 per million input tokens, $0.50 output, read on 2026-12-27). The server stops at $0.50 a day unless you change it | Built and tested with sample data. Never tried against the live service |
+| OpenAI through your server | Text read from a photo, or the photo itself without metadata, plus your note about the food, what you want to know and the language of the answer. The app shows all of it before it goes | About $0.001 per label, about $0.006 for a menu of seven screenshots with `gpt-6-luna` ($0.10 per million input tokens, $0.50 output, read on 2026-12-27). The server stops at $0.50 a day unless you change it | Built and tested with sample data. Never tried against the live service |
 | USDA FoodData Central through your server | The food name you search for | Free with a key from api.data.gov | Same |
 | Open Food Facts through your server | A barcode | Free | Same |
 | ChatGPT subscription | Nothing | | Not available, see below |
 
-OpenAI keeps abuse monitoring logs for up to 30 days even though the server asks it not to store the response. USDA and Open Food Facts do not state how long they keep request logs.
+With a barcode your server also gets the country where you bought the product, to tell whether a record is meant for it. It passes the country on to nobody.
+
+OpenAI keeps abuse monitoring logs for up to 30 days even though the server asks it not to store the response. A picture that its automatic check flags can be kept longer. USDA and Open Food Facts do not state how long they keep request logs.
 
 Health data, pills, goals, your profile and the diary are never part of a request. The server refuses any field it does not know.
 
@@ -37,11 +39,11 @@ Sources: [quickstart](https://developers.openai.com/siwc/quickstart), [plan usag
 
 ### Adding another provider
 
-A provider is a type that conforms to `FoodInterpreting` in `TrackerDomain/Ports/FoodInterpreting.swift`. It describes itself (who receives the data, model, price, how long data is kept, why it may be unavailable) and turns an `OutboundPreview` into an answer in the format of `FoodDraft.schema.json`. `FoodAnalysisService` checks consent before the call and validates the answer after it, so a provider can do neither wrong. `MockInterpreter` is the one the tests use.
+A provider is a type that conforms to `FoodInterpreting` in `TrackerDomain/Ports/FoodInterpreting.swift`. It describes itself (who receives the data, model, price, how long data is kept, why it may be unavailable) and turns a `FoodAnalysisRequest` into an answer in the format of `FoodDraft.schema.json`. `FoodAnalysisService` checks consent before the call and validates the answer after it, so a provider can do neither wrong. `MockInterpreter` is the one the tests use.
 
 ## Data shipped with the app
 
-- 117 generic foods from USDA SR Legacy (April 2018), public domain. Values are averages.
+- 118 generic foods from USDA SR Legacy (April 2018), public domain. Values are averages.
 - EU label reference values for vitamins and minerals, Annex XIII of Regulation 1169/2011.
 - US Daily Values, compared with [the FDA's table](https://www.fda.gov/food/nutrition-facts-label/daily-value-nutrition-and-supplement-facts-labels) on 2026-12-28.
 - Factors from IU to µg and mg for vitamins A, D and E, from the FDA guidance ["Converting Units of Measure"](https://www.fda.gov/media/129863/download) of August 2019. For A and E they depend on the form, so the app asks when a label does not name it.

@@ -189,6 +189,45 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         #expect(sent.path() == "/v1/products/4820000000017" && sent.query() == "market=UA")
     }
 
+    @Test func aProductIsNamedInTheLanguageOfTheApp() async throws {
+        let product = """
+            {"barcode":"4820000000017","source":"open_food_facts","name":"Ryba","names":{"uk":"Риба","en":"Fish"},"market":{"match":"yes"},
+            "facts":[{"basis_value":100,"basis_unit":"g","values":[{"nutrient":"energy","value":120,"unit":"kcal"}]}]}
+            """
+        let address = StubServer.install { request, _ in (200, [:], request.url!.path() == "/v1/sessions" ? Self.session : product) }
+        for (language, name) in [(AppLanguage.ukrainian, "Риба"), (.english, "Fish")] {
+            let lookup = ServerFoodLookup(try client(address), language: language) { LocalDate(iso: "2026-12-27")! }
+            #expect(try await lookup.product(barcode: "4820000000017", market: "UA")?.name == name)
+        }
+    }
+
+    /// Both have the same code. One is over at midnight, the other when somebody pays.
+    @Test func anEmptyAccountAtTheProviderIsNotTheLimitOfTheDay() async throws {
+        let address = StubServer.install { request, _ in
+            request.url!.path() == "/v1/sessions"
+                ? (200, [:], Self.session) : (402, [:], #"{"error":{"code":"spend_limit","reason":"provider_spend_limit"}}"#)
+        }
+        let interpreter = ServerFoodInterpreter(try client(address), descriptor: provider)
+        await #expect(throws: InterpreterError.providerSpendLimit) { try await interpreter.interpret(analysis()) }
+    }
+
+    /// Giving up earlier would leave a paid call running for nobody.
+    @Test func theAppWaitsAsLongAsTheServerMayTake() async throws {
+        let address = StubServer.install { request, _ in (200, [:], request.url!.path() == "/v1/sessions" ? Self.session : #"{"draft":{}}"#) }
+        var limits = FoodServerReply.Limits()
+        limits.answerSeconds = 300
+        _ = try await ServerFoodInterpreter(try client(address), descriptor: provider, limits: limits).interpret(analysis())
+        #expect(StubServer.requests(to: address).last?.request.timeoutInterval == 360)
+    }
+
+    /// "Надсилаються лише слова пошуку або штрихкід."
+    @Test func aSearchSendsNothingButTheWords() async throws {
+        let address = StubServer.install { request, _ in (200, [:], request.url!.path() == "/v1/sessions" ? Self.session : #"{"foods":[]}"#) }
+        let lookup = ServerFoodLookup(try client(address)) { LocalDate(iso: "2026-12-27")! }
+        #expect(try await lookup.searchGeneric("rice", language: .ukrainian, limit: 20).isEmpty)
+        #expect(StubServer.requests(to: address).last?.request.url?.query() == "q=rice")
+    }
+
     @Test func aPageInsteadOfJSONIsMalformed() async throws {
         let address = StubServer.install { _, _ in (200, [:], "<html>Sign in to the hotel network</html>") }
         let interpreter = ServerFoodInterpreter(try client(address), descriptor: provider)

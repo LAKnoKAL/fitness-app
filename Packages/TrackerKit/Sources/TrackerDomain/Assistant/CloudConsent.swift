@@ -21,8 +21,9 @@ extension ProviderDescriptor.Kind {
 
 /// What the person was told when they agreed. If any of it changes, they are asked again.
 public struct CloudDisclosure: Sendable, Hashable, Codable {
-    /// Bump when the wording on the consent screen changes its meaning.
-    public static let currentTextVersion = 1
+    /// Bump when the wording on the consent screen changes its meaning. 2 names a flagged picture, which is kept longer,
+    /// and the country that goes along with a barcode.
+    public static let currentTextVersion = 2
 
     public let service: CloudService
     public let recipient: ProviderDescriptor.Recipient

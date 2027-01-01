@@ -42,7 +42,7 @@ struct FoodPickerStepView: View {
         case .amount(let component):
             QuantityForm(component: component, doneTitle: tr("common.add"), onSave: onPick)
         case .newFood(let name):
-            FoodEditorForm(draft: FoodDraftForm(name: name), itemID: nil) { item in
+            FoodEditorForm(draft: FoodDraftForm(name: name), itemID: nil, isPushed: true, onCancel: { path.removeLast() }) { item in
                 path[path.count - 1] = .amount(MealComponent(
                     food: item.snapshot, portion: .unknown(for: item.snapshot), link: .food(item.id)
                 ))

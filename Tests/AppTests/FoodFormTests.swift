@@ -56,4 +56,47 @@ import TrackerDomain
         }
         #expect(Set(texts).count == reasons.count && !texts.contains { $0.contains("⟦") })
     }
+
+    // MARK: Values
+
+    /// Fat "<0,5 г" was a misread 3. The sign once stayed, and the day counted no fat at all.
+    @Test func aTypedValueIsExact() throws {
+        var printed = food()
+        printed.nutrients[.fat] = NutrientAmount("0.5", qualifier: .lessThan)
+        var form = FoodDraftForm(printed)
+        #expect(form.sign(.fat) == "<" && form.snapshot?.nutrients[.fat]?.qualifier == .lessThan)
+        form[.fat] = 3
+        #expect(form.sign(.fat) == nil && form.snapshot?.nutrients[.fat] == NutrientAmount(3))
+        form = FoodDraftForm(printed)
+        form[.fat] = nil
+        form[.fat] = "0.5"
+        #expect(form.snapshot?.nutrients[.fat] == NutrientAmount("0.5"), "Typed again, the same number is exact")
+    }
+
+    /// A sauce of which only the calories are known makes the protein of the dish a part of the truth.
+    @Test func lookingAtValuesChangesNothing() throws {
+        var dish = food(kind: .recipe)
+        dish.nutrients[.energy] = NutrientAmount(500, qualifier: .approximate)
+        dish.nutrients[.protein] = NutrientAmount(20, isPartial: true)
+        var form = FoodDraftForm(dish)
+        #expect(form.snapshot == dish)
+        form[.fat] = 9
+        let edited = try #require(form.snapshot?.nutrients)
+        #expect(edited[.energy] == dish.nutrients[.energy] && edited[.protein] == dish.nutrients[.protein] && edited[.fat] == NutrientAmount(9))
+    }
+
+    /// The table says 2.22 g with fibre for the cheese. The pack says 0,1 g.
+    @Test func carbohydratesWithFibreFollowTheCorrectedOnes() throws {
+        var form = FoodDraftForm(try #require(ReferenceFoods["gouda"]).snapshot(named: .ukrainian))
+        form[.carbohydrate] = "0.1"
+        #expect(form.snapshot?.nutrients[.totalCarbohydrate]?.value == "0.1")
+        form[.fiber] = nil
+        #expect(form.snapshot?.nutrients[.totalCarbohydrate] == nil)
+    }
+
+    @Test(arguments: [(",5", Rational(1, 2)), (".5", Rational(1, 2)), ("12,", 12), ("0,", 0), ("0,3", Rational(3, 10))])
+    func aNumberIsReadWhileItIsTyped(text: String, value: Rational) {
+        #expect(DecimalField.parse(text) == value)
+        #expect(DecimalField.parse(",") == nil && DecimalField.parse("") == nil)
+    }
 }

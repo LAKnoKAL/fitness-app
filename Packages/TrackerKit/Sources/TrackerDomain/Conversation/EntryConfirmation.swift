@@ -105,7 +105,7 @@ struct LibraryUpdate {
                 library.append(Product(known: known, item: known.value))
             }
             guard let index = library.firstIndex(where: { $0.item.id == id }) else { continue }
-            let taught = library[index].item.snapshot.learning(from: component.food, insteadOf: before)
+            let taught = library[index].item.snapshot.taught(by: component.food, insteadOf: before)
             if taught != library[index].item.snapshot {
                 library[index].item.snapshot = taught
                 library[index].foodIDs.insert(component.food.id)
@@ -179,13 +179,23 @@ extension FoodSnapshot {
     /// This product with what was answered about it in an entry: the weight of a spoon or a millilitre, or what one raw
     /// gram becomes. Only what it does not know yet. An older entry can carry a measure that was corrected since, and
     /// other values of an entry are for that entry alone.
-    fileprivate func learning(from food: FoodSnapshot, insteadOf old: FoodSnapshot?) -> FoodSnapshot {
+    fileprivate func taught(by food: FoodSnapshot, insteadOf old: FoodSnapshot? = nil) -> FoodSnapshot {
         var copy = self
         let known = calibrations + (old?.calibrations ?? [])
         copy.calibrations += food.calibrations.filter { new in !known.contains { $0.unit == new.unit && $0.fill == new.fill } }
         if density == nil, old?.density == nil { copy.density = food.density }
         if cookedYield == nil, old?.cookedYield == nil { copy.cookedYield = food.cookedYield }
         if copy != self { copy.id = StableID.make("taught-product", id.uuidString, food.id.uuidString) }
+        return copy
+    }
+
+    /// This product with everything that was known about it in an older entry and that it does not say itself, for making
+    /// the same once more.
+    func completed(by old: FoodSnapshot) -> FoodSnapshot {
+        guard old != self else { return self }
+        var copy = taught(by: old)
+        copy.packaging = packaging.completed(by: old.packaging)
+        if copy.packaging != packaging { copy.id = StableID.make("completed-product", id.uuidString, old.id.uuidString) }
         return copy
     }
 

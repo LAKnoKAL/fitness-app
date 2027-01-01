@@ -36,18 +36,21 @@ Protocols the domain needs from the outside live in `TrackerDomain/Ports`.
 - **Carbohydrates are stored without fibre**, as European and Ukrainian labels print them. USDA and American labels count the fibre in. `LabelNormalizer` takes it out when both figures are known and keeps the printed one as `totalCarbohydrate`. Whoever stores a snapshot stores the convention the normaliser returned, or the fibre would be taken out twice.
 - **A damaged diary is set aside, never deleted.** SQLite's own check decides whether a file is damaged or only unreadable at the moment, for example because the phone is locked. Only in the first case the app offers to start a new diary (`AppModel.startAgain`). The old files stay on the phone until the person deletes them in the settings.
 - **The app switcher shows a blank page.** iOS keeps a picture of the last screen on disk. `PrivacyCover` puts a blank window over it when the app goes to the background.
-- **A cloud request is built from what the preview showed.** `PersonalLines` finds addresses, phone numbers, mail addresses, names and the status bar. Such lines are left out of the text and painted over in the photo, and the person can add or remove single lines. The sheet shows the text or the picture taken from the request itself. The request ID is a hash of the content with a salt that changes at every launch: sending the same thing twice is one request for the server, and the ID reveals nothing about the content.
-- **Cancelling reaches the server.** The app sends `DELETE /v1/food-drafts/{request_id}`, and the server stops the call to the provider.
+- **A cloud request is built from what the preview showed.** `PersonalLines` finds addresses, phone numbers, mail addresses, names and the status bar. Such lines are left out of the text and painted over in the photo. It goes by words and patterns and can miss one, so the person sees every line and can add or remove single ones. The sheet shows the text or the picture taken from the request itself. The request ID is a hash of the content with a salt that changes at every launch: sending the same thing twice within ten minutes is one request for the server, also when the app has opened a new session in between, and the ID reveals nothing about the content. Nothing is sent until the server has confirmed its terms while the sheet is open.
+- **Cancelling reaches the server.** The app sends `DELETE /v1/food-drafts/{request_id}`, and the server stops the call to the provider. The same happens when the person withdraws the permission, disconnects the server or asks again with other words.
+- **Erasing removes files, not records.** Removing records needs free space and a file in order. `AppModel.eraseDiary` deletes the folder of the diary first, so it works on a full phone and with a broken file, and then lets every service erase what it keeps elsewhere.
 
 ## What is kept, and for how long
 
 | Data | Where | Until |
 |---|---|---|
-| Diary records and every earlier version of them | SwiftData store in `Application Support`, unreadable while the phone is locked once the file is closed, not in backups | The person erases the diary |
+| Diary records and every earlier version of them | SwiftData store in `Application Support`, unreadable between a restart of the phone and its first unlock, and readable from then on, because a button on an alert can start the app when the phone is about to be locked again. Not in backups | The person erases the diary |
 | Pictures of an open draft | One protected folder per draft | The draft is saved, discarded or a week old |
 | Text recognised in pictures | Memory only. It is read again when a draft is reopened | The conversation closes |
 | Notes, and answers of a cloud analysis, inside a draft | The store, as a `TemporaryRecord`: it goes with its earlier versions and its lines in the journal | The draft is discarded, its entry can no longer be taken back with one tap, or a week |
 | Lines of the conversation | The same way | Two days |
+| Files of a damaged diary, after a new one was started | A protected folder inside the folder of the diary | The person deletes them in the settings, or erases the diary |
+| Chosen theme and language | Settings of the app group, for the Share extension | The app is deleted. Erasing the diary leaves them |
 | Copy of Apple Health totals | One protected file | It is replaced on every refresh, and removed when reading is turned off |
 | Cloud address and permissions; pairing code | Protected file; Keychain | "Disconnect" or erasing the diary |
 | Exports | Protected temporary folder | The share sheet closes |

@@ -25,12 +25,7 @@ struct SaveRecipeSheet: View {
 
     private init(name: String, ingredients: [MealComponent], yield: BatchYield, onSaved: @escaping (UUID) -> Void) {
         _name = State(initialValue: name)
-        // The recipe has its own ingredients. A portion of some other dish is food that is already gone.
-        self.ingredients = ingredients.map {
-            MealComponent(
-                food: $0.food, portion: $0.portion, link: $0.link?.batchID == nil ? $0.link : nil, assumptions: $0.assumptions
-            )
-        }
+        self.ingredients = ingredients.map { $0.served() }
         self.yield = yield
         self.onSaved = onSaved
     }

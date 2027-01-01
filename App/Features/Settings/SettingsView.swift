@@ -190,16 +190,28 @@ private struct ExclusionsView: View {
                     exclusions.remove(atOffsets: offsets)
                     onChange(exclusions)
                 }
-            TextField(tr("settings.addExclusion"), text: $text, prompt: Text(tr("settings.addExclusion")).foregroundStyle(.inkSoft)).onSubmit {
-                let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !value.isEmpty, !exclusions.contains(value) else { return }
-                exclusions.append(value)
-                onChange(exclusions)
-                text = ""
+            HStack(spacing: Space.s) {
+                TextField(tr("settings.addExclusion"), text: $text, prompt: Text(tr("settings.addExclusion")).foregroundStyle(.inkSoft))
+                    .onSubmit(add)
+                    .accessibilityIdentifier("exclusions.field")
+                if !text.isEmpty {
+                    Button(tr("common.add"), action: add).compactActionStyle()
+                        .accessibilityIdentifier("exclusions.add")
+                }
             }
         }
+        // Whoever types a food and goes back means it.
+        .onDisappear(perform: add)
         .navigationTitle(tr("settings.exclusions"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func add() {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = ""
+        guard !value.isEmpty, !exclusions.contains(where: { $0.localizedCaseInsensitiveCompare(value) == .orderedSame }) else { return }
+        exclusions.append(value)
+        onChange(exclusions)
     }
 }
 
@@ -280,7 +292,8 @@ private struct DataSettings: View {
             }
             .accessibilityIdentifier("settings.eraseConfirm")
         } message: {
-            Text(tr("settings.eraseEffect"))
+            // The values stand in the app itself, where erasing cannot reach.
+            Text(tr("settings.eraseEffect") + (PrivatePreset.bundled() == nil ? "" : " " + tr("settings.eraseKeepsPreset")))
         }
     }
 }

@@ -327,4 +327,33 @@ import Testing
         let answered = try #require(pack.snapshot.answering(.cookedYield, with: "3.5"))
         #expect(MealComponent(food: answered, quantity: proposed.portion.entered).contribution?[.energy]?.value == Rational(200 * 346, 350))
     }
+
+    /// "Йогурт 200 г" was learned with 60 kcal. After the product was corrected, the words mean the corrected one.
+    @Test func wordsMeanTheProductAsItIsNow() throws {
+        let item = FoodItem(snapshot: label("Йогурт", 60))
+        try bench.save(item)
+        func reply() throws -> MealEntry { try #require(try bench.reply(to: "йогурт 200 г").entries().first).meal }
+        let first = try reply()
+        try bench.commit(try EntryConfirmation(
+            meal: first, isPlan: false, operationID: UUID(), phrases: [first.components[0].id: "йогурт"]
+        ).preview(with: bench.editor))
+        var corrected = item
+        corrected.snapshot.nutrients[.energy] = NutrientAmount(96)
+        var transaction = DiaryTransaction(action: .saveFood)
+        try transaction.update(corrected, expecting: 1)
+        try bench.engine.apply(transaction)
+        let again = try reply()
+        #expect(again.totals[.energy].known == 192 && again.components[0].link == .food(item.id))
+    }
+
+    /// The powder was only ever used in shakes that were divided.
+    @Test func whatWentIntoADividedShakeIsKnownByItsName() throws {
+        let shake = Batch(name: "Коктейль", createdAt: at("2026-12-20", "18:00"), zoneID: "Europe/Kyiv", ingredients: [
+            MealComponent(food: label("Сироватковий концентрат", 390), quantity: EnteredQuantity(40, .gram)),
+        ])
+        let half = DiaryEditor.component(of: shake, EnteredQuantity(1, .batch, fraction: Rational(1, 2)))
+        try bench.commit(try bench.editor.createBatch(shake, portions: [Sample.meal([half], at: at("2026-12-20", "20:00"))]))
+        let found = try #require(try bench.reply(to: "сироватковий концентрат 30 г").entries().first?.meal.components.first)
+        #expect(found.contribution?[.energy]?.value == 117)
+    }
 }

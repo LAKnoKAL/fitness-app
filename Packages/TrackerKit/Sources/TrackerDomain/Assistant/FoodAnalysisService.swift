@@ -7,6 +7,7 @@ public struct AnalysisFailure: Error, Sendable, Hashable {
         case consentRequired, notEligible, notConfigured, unsupportedInput
         // Reported by the provider or the connection.
         case offline, unauthorized, planScopeMissing, refused, timeout, rateLimited, spendLimit, malformed, tooLarge, cancelled
+        case providerSpendLimit
         case providerFailure
         // An answer came back and was discarded.
         case invalidAnswer, outOfScope, nothingFound
@@ -34,6 +35,7 @@ public struct AnalysisFailure: Error, Sendable, Hashable {
         case .timeout: .timeout
         case .rateLimited: .rateLimited
         case .spendLimit: .spendLimit
+        case .providerSpendLimit: .providerSpendLimit
         case .malformed: .malformed
         case .tooLarge: .tooLarge
         case .cancelled: .cancelled

@@ -64,13 +64,13 @@ struct Display: Equatable {
         }
     }
 
-    /// Calories of one food. What was judged from a picture or a menu is rounded to tens, so that it does not look
-    /// weighed.
+    /// Calories of one food. What was judged from a picture or a menu, or worked out from the macros, is rounded to tens,
+    /// so that it does not look weighed or printed.
     func energy(of component: MealComponent) -> String {
         guard let energy = component.contribution?[.energy]?.value else { return Self.unknown }
         // A scoop or a spoon is never exactly full, whoever measured it.
         let isJudged = component.portion.evidence.source == .visualEstimate || component.food.source.kind == .estimate
-            || component.portion.resolved?.isEstimate == true
+            || component.portion.resolved?.isEstimate == true || component.food.energyOrigin == .estimatedFromMacros
         guard isJudged || component.contributionRange != nil else { return self.energy(energy) }
         return "≈\u{00A0}" + style.string((energyValue(energy) / 10).rounded(places: 0) * 10) + "\u{00A0}" + energyUnit
     }
@@ -151,9 +151,11 @@ struct Display: Equatable {
     /// What the person entered: "200 г", "½ порції".
     func quantity(_ entered: EnteredQuantity) -> String { measure(entered.value * entered.fraction, entered.unit) }
 
+    /// "300 г", or "300 г − 100 г" when some of it was not eaten.
     func portion(_ component: MealComponent) -> String {
         if component.portion.problem != nil { return tr("common.amountUnknown") }
-        return quantity(component.portion.entered)
+        let amounts = [component.portion.entered] + component.portion.deductions.map(\.quantity)
+        return amounts.map(quantity).joined(separator: " − ")
     }
 
     func bodyWeight(_ kilograms: Rational?, unit: Bool = true) -> String {
@@ -167,8 +169,11 @@ struct Display: Equatable {
 
     func time(_ instant: Date) -> String { calendar.localTime(of: instant).text }
 
-    /// "Київ" for Europe/Kyiv. A zone that belongs to no city, such as GMT, keeps its technical name.
-    func zone(_ id: String) -> String { id.contains("/") ? city(id) : id }
+    /// "Київ" for Europe/Kyiv. A zone that belongs to no city, such as GMT or Etc/GMT+3, and one this phone does not know
+    /// keep their technical name.
+    func zone(_ id: String) -> String {
+        id.contains("/") && !id.hasPrefix("Etc/") && TimeZone(identifier: id) != nil ? city(id) : id
+    }
 
     /// "Сьогодні", "Вчора" or "пн, 21 грудня".
     func dayTitle(_ day: LocalDate, today: LocalDate) -> String {

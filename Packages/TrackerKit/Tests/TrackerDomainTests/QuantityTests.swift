@@ -124,6 +124,28 @@ import Testing
         #expect(try amount(EnteredQuantity(2, .piece, state: .raw), eggs) == 120)
     }
 
+    /// Juice with values per 100 ml, "1 шт.": 330 g was answered, and the same question came back for good.
+    @Test func anAnsweredQuestionIsNeverAskedAgain() throws {
+        var juice = Sample.food("Сік", [45, 0, 0, 11], basis: .per100ml)
+        #expect(problem(EnteredQuantity(1, .piece), juice) == .missing(.pieceWeight))
+        juice = try #require(juice.answering(.pieceWeight, with: 330))
+        #expect(problem(EnteredQuantity(1, .piece), juice) == .missing(.density))
+
+        for basis in [Measure.per100g, .per100ml, Measure(1, .serving), Measure(1, .piece), Measure(1, .package), Measure(1, .batch)] {
+            for unit in MeasureUnit.allCases where !(unit == .batch && basis.unit != .batch) && !(unit == .package && basis.unit == .batch) {
+                for packaging in [Packaging.none, Packaging(pieces: 6), Packaging(servings: 4)] {
+                    var food = Sample.food("x", [100, 1, 1, 1], basis: basis, packaging: packaging), asked: [MissingFact] = []
+                    while case .missing(let fact) = problem(EnteredQuantity(1, unit), food), asked.count < 5 {
+                        #expect(!asked.contains(fact), "\(unit) with values per \(basis.unit): \(fact) after \(asked)")
+                        asked.append(fact)
+                        food = try #require(food.answering(fact, with: 2, entered: unit))
+                    }
+                    #expect(problem(EnteredQuantity(1, unit), food) == nil, "\(unit) with values per \(basis.unit)")
+                }
+            }
+        }
+    }
+
     /// A table, a restaurant or a message gives the values of what is on the plate, and some products are sold ready.
     @Test(arguments: [
         ("Рис", FoodSource.Kind.usda, PreparationState.unknown), ("Плов", .restaurant, .unknown), ("Каша", .manual, .unknown),

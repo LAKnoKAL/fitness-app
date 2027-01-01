@@ -206,6 +206,16 @@ public enum QuantityResolver {
         return edges
     }
 
+    /// Every unit that stated facts connect with this one.
+    private static func reachable(from start: MeasureUnit, fill: SpoonCalibration.Fill, food: FoodSnapshot) -> Set<MeasureUnit> {
+        let edges = edges(for: food, fill: fill)
+        var known: Set<MeasureUnit> = [start], frontier = [start]
+        while let unit = frontier.popLast() {
+            for edge in edges where edge.from == unit && known.insert(edge.to).inserted { frontier.append(edge.to) }
+        }
+        return known
+    }
+
     /// Shortest chain of stated facts between two units.
     private static func path(
         from start: MeasureUnit, to goal: MeasureUnit, fill: SpoonCalibration.Fill, food: FoodSnapshot
@@ -231,12 +241,24 @@ public enum QuantityResolver {
         return nil
     }
 
-    /// Picks the most useful single question to ask.
+    /// Picks the most useful single question to ask. Never one that has an answer already.
     private static func missingFact(
         from unit: MeasureUnit, fill: SpoonCalibration.Fill, food: FoodSnapshot
     ) -> MissingFact {
         let pack = food.packaging
         let needsContent: MissingFact = food.containerUnit == .batch ? .batchYield : .packageNetContent
+        func isWeighed(_ unit: MeasureUnit) -> Bool {
+            !reachable(from: unit, fill: fill, food: food).isDisjoint(with: [.gram, .milliliter])
+        }
+        // Once the weight is known, only the way from there to the values is missing.
+        if isWeighed(unit) {
+            if isWeighed(food.basis.unit) { return .density }
+            switch food.basis.unit {
+            case .piece, .slice: return .pieceWeight
+            case .serving: return .servingSize
+            default: return needsContent
+            }
+        }
         switch unit {
         case .tablespoon, .teaspoon, .scoop:
             return .spoonCalibration(unit, fill)
@@ -249,12 +271,7 @@ public enum QuantityResolver {
         case .package, .batch:
             return food.basis.unit == .piece || food.basis.unit == .slice ? .piecesPerPackage : needsContent
         case .gram, .milliliter:
-            switch food.basis.unit {
-            case .gram, .milliliter: return .density
-            case .piece, .slice: return .pieceWeight
-            case .serving: return .servingSize
-            default: return needsContent
-            }
+            return .density
         }
     }
 }

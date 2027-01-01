@@ -62,4 +62,44 @@ import TrackerDomain
         let known = try await app.load { try $0.find(FoodItem.self, item.id)?.value.snapshot }
         #expect(known?.calibrations.map(\.equals) == [Measure(32, .gram)])
     }
+
+    /// The app asks to compare a catalogue entry with the pack. Whoever corrected it lost it for the library.
+    @Test func aCorrectedCatalogueEntryIsKept() async throws {
+        let app = await open()
+        var found = powder
+        (found.barcode, found.source) = ("4820000000017", FoodSource(kind: .openFoodFacts, attribution: "Open Food Facts, ODbL"))
+        var meal = app.blankMeal()
+        meal.components = [MealComponent(food: found, quantity: EnteredQuantity(40, .gram))]
+        let composer = MealComposer(new: meal)
+        composer.keptComponents = [meal.components[0].id]
+        var form = FoodDraftForm(found), part = meal.components[0]
+        form.energy = 396
+        part.setFood(try #require(form.snapshot))
+        composer.update(part)
+        #expect(await composer.save(in: app))
+        let kept = try await app.load { try $0.fetch(FoodItem.self).map(\.value.snapshot) }
+        #expect(kept.map { $0.nutrients[.energy]?.value } == [396] && kept.first?.source.attribution == "Open Food Facts, ODbL")
+    }
+
+    /// Yesterday 100 g of the 300 g stayed on the plate, and there were bones. Today there will be bones again.
+    @Test func aCopyIsAWholePortion() async {
+        let app = await open(), gram = { (amount: Rational) in EnteredQuantity(amount, .gram) }
+        var meal = app.blankMeal()
+        meal.components = [MealComponent(food: powder, quantity: gram(300), deductions: [
+            PortionDeduction(reason: .leftover, quantity: gram(100)), PortionDeduction(reason: .inedible, quantity: gram(50)),
+        ])]
+        #expect(app.composer(copying: meal).meal.components[0].portion.resolved?.amount == 250)
+        let display = Display(preferences: Preferences())
+        #expect(display.portion(meal.components[0]) == [300, 100, 50].map { display.quantity(gram($0)) }.joined(separator: " − "))
+    }
+
+    /// Repeated in the evening and moved to breakfast: it must not stand after lunch.
+    @Test func aRepeatedMealFollowsItsName() async throws {
+        let app = await open()
+        var meal = app.blankMeal()
+        meal.components = [MealComponent(food: powder, quantity: EnteredQuantity(40, .gram))]
+        let eaten = MealEntry(slot: .dinner, state: .consumed, instant: app.clock.now, zoneID: "Europe/Kyiv", components: meal.components)
+        let offered = try #require(MealSuggestions.repeatable(from: [eaten], now: app.clock.now).first)
+        #expect(app.composer(repeating: offered).meal.timePrecision == .mealSlot)
+    }
 }

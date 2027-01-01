@@ -469,7 +469,7 @@ struct MealHistoryView: View {
                         } else {
                             MealDiffRows(rows: MealDiff.rows(from: version.previous, to: version.meal.value, display: app.display))
                         }
-                        if version.id != versions.first?.id, !version.meal.isDeleted, versions.first?.meal.isDeleted == false {
+                        if version.id != versions.first?.id, !version.meal.isDeleted, isThere(versions.first) {
                             Button(tr("meal.restoreVersion")) { restoring = version }.rowActionStyle()
                         }
                     }
@@ -493,6 +493,11 @@ struct MealHistoryView: View {
             }
         }
         .reloads(for: mealID, in: app, load)
+    }
+
+    /// A deleted entry comes back by undo and not as an older version.
+    private func isThere(_ newest: Version?) -> Bool {
+        newest.map { !$0.meal.isDeleted && $0.meal.value.state != .voided } ?? false
     }
 
     private func load() async {

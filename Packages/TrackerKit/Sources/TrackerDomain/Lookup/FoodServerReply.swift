@@ -25,6 +25,18 @@ public enum FoodServerReply {
         public let dailyLimit: Rational?
         public let hasGenericFoods: Bool
         public let hasProducts: Bool
+        public let limits: Limits
+    }
+
+    /// What the server takes in one request. Whoever runs it can set these. One that does not say has the usual ones, and
+    /// the app never sends more than its own limits allow.
+    public struct Limits: Sendable, Hashable {
+        public var pictures = FoodAnalysisRequest.Limits.inputs
+        public var pictureBytes = FoodAnalysisRequest.Limits.pictureBytes
+        /// How long the model may take. The way there and back comes on top.
+        public var answerSeconds = 90
+
+        public init() {}
     }
 
     // MARK: Decoding
@@ -40,7 +52,9 @@ public enum FoodServerReply {
     public static func failure(in reply: Data) -> Failure? {
         guard let error = object(reply)?["error"], let code = error["code"]?.string else { return nil }
         return Failure(
-            code: code, reason: error["reason"]?.string, retryAfterSeconds: error["retry_after_seconds"]?.integer
+            code: code, reason: error["reason"]?.string,
+            // The longest wait there is ends at midnight. Anything else is no answer to "when".
+            retryAfterSeconds: error["retry_after_seconds"]?.integer.flatMap { (1...86_400).contains($0) ? $0 : nil }
         )
     }
 
@@ -75,8 +89,16 @@ public enum FoodServerReply {
             analysis: analysis, isSampleData: isSample, spentToday: drafts["spending"]?["used_today_usd"]?.amount,
             dailyLimit: drafts["spending"]?["daily_limit_usd"]?.amount,
             hasGenericFoods: body["foods"]?["available"]?.bool ?? false,
-            hasProducts: body["products"]?["available"]?.bool ?? false
+            hasProducts: body["products"]?["available"]?.bool ?? false, limits: limits(body["limits"])
         )
+    }
+
+    private static func limits(_ stated: StrictJSON?) -> Limits {
+        var limits = Limits()
+        if let pictures = stated?["images"]?.integer, pictures > 0 { limits.pictures = min(limits.pictures, pictures) }
+        if let bytes = stated?["image_bytes"]?.integer, bytes > 0 { limits.pictureBytes = min(limits.pictureBytes, bytes) }
+        if let seconds = stated?["answer_timeout_seconds"]?.integer, (1...3600).contains(seconds) { limits.answerSeconds = seconds }
+        return limits
     }
 
     private static func ceiling(_ parts: StrictJSON) -> ProviderDescriptor.TokenPrice.Ceiling? {

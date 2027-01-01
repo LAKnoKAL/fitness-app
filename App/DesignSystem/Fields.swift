@@ -51,7 +51,10 @@ struct DecimalField: View {
 
     /// `nil` for empty or unreadable text. Never negative.
     static func parse(_ text: String) -> Rational? {
-        let normalized = TextNormalizer.normalize(text).filter { $0 != " " }
+        var normalized = TextNormalizer.normalize(text).filter { $0 != " " }
+        // "12," is on its way to 12,5 and means 12 until then. ",5" is a half.
+        if let last = normalized.last, ",.".contains(last) { normalized.removeLast() }
+        if let first = normalized.first, ",.".contains(first) { normalized = "0" + normalized }
         let numbers = NumberScanner.scan(normalized)
         guard numbers.count == 1, numbers[0].range == 0..<normalized.count else { return nil }
         return numbers[0].value
@@ -77,11 +80,14 @@ struct FieldRow<Content: View>: View {
 struct AmountRow: View {
     let title: String
     let unit: String
+    /// "<" or "≈", as it is printed. It goes with the number it belongs to.
+    var sign: String?
     @Binding var value: Rational?
 
     var body: some View {
         FieldRow(title) {
             HStack(spacing: Space.s) {
+                if let sign { Text(sign).foregroundStyle(.inkSoft) }
                 DecimalField(title: unit.isEmpty ? title : title + ", " + unit, value: $value, placeholder: Display.unknown)
                     .frame(minWidth: 60)
                 Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true)

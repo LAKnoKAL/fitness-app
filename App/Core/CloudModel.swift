@@ -11,7 +11,7 @@ final class CloudModel: DiaryService {
     enum Connection: Equatable {
         case none
         case checking
-        case ready(FoodServerReply.Capabilities)
+        case ready
         case failed(String)
     }
 
@@ -30,10 +30,15 @@ final class CloudModel: DiaryService {
     }
 
     private(set) var connection = Connection.none
+    /// What the server said when it last answered. A check that fails later leaves it, so one broken connection does not
+    /// take the help away. No picture goes out on it alone: `OutboundSheet` asks the server again first.
+    private(set) var capabilities: FoodServerReply.Capabilities?
     private(set) var address: URL?
     private(set) var consents = CloudConsents()
     private(set) var running: [UUID: Task<Answer, Never>] = [:]
     private var client: FoodServerClient?
+    private var check: Task<Void, Never>?
+    private let transport: URLSessionConfiguration
     #if DEBUG
     private var isPretending = false
     #endif
@@ -41,30 +46,38 @@ final class CloudModel: DiaryService {
     private var secrets = KeychainStore(service: "food-server")
     private nonisolated static let pairingCode = "pairing-code"
 
+    init(transport: URLSessionConfiguration = .ephemeral) { self.transport = transport }
+
     // MARK: Service
 
     func start(in app: AppModel) async {
         directory = app.diaryDirectory.appending(path: "Cloud", directoryHint: .isDirectory)
-        if app.usesFakeServices { secrets = KeychainStore(service: "food-server-test") }
-        guard let file, let data = try? Data(contentsOf: file), let settings = try? JSONDecoder().decode(Settings.self, from: data) else { return }
+        // Tests run side by side, and each has its own server.
+        if app.usesFakeServices { secrets = KeychainStore(service: "food-server-" + app.diaryDirectory.lastPathComponent) }
+        checkAgain()
+    }
+
+    func becameActive(in app: AppModel) async { checkAgain() }
+
+    /// For whoever comes back to the app or opens a screen that needs the server: asks again unless it has answered.
+    /// Nobody waits for it.
+    func checkAgain() {
+        load()
+        if client != nil, connection != .ready { Task { await refresh() } }
+    }
+
+    func erase() async throws { try disconnect() }
+
+    private var file: URL? { directory?.appending(path: "settings.json", directoryHint: .notDirectory) }
+
+    /// An alert can start the app while the phone is locked, when this file cannot be read. It is tried again later.
+    private func load() {
+        guard address == nil, let file, let data = try? Data(contentsOf: file),
+              let settings = try? JSONDecoder().decode(Settings.self, from: data) else { return }
         address = settings.address
         consents = settings.consents
         connect()
-        // The first screen does not wait for a server.
-        Task { await refresh() }
     }
-
-    func erase() async throws {
-        for task in running.values { task.cancel() }
-        try secrets.removeAll()
-        if let directory { try ProtectedDirectory.remove(directory) }
-        address = nil
-        client = nil
-        consents = CloudConsents()
-        connection = .none
-    }
-
-    private var file: URL? { directory?.appending(path: "settings.json", directoryHint: .notDirectory) }
 
     private func save() throws {
         guard let directory, let file else { return }
@@ -74,15 +87,14 @@ final class CloudModel: DiaryService {
 
     // MARK: Connection
 
-    var capabilities: FoodServerReply.Capabilities? { if case .ready(let capabilities) = connection { capabilities } else { nil } }
-    /// Who would analyse a picture. `nil` while there is no server, or it has no analysis.
+    /// Who would analyse a picture. `nil` until a server has answered, or when it has no analysis.
     var provider: ProviderDescriptor? { capabilities?.analysis }
     /// Every choice there is, with the reason when one cannot be used.
     var providers: [ProviderDescriptor] { service.providers }
 
     private var service: FoodAnalysisService {
-        guard let client, let provider else { return FoodAnalysisService([]) }
-        return FoodAnalysisService([ServerFoodInterpreter(client, descriptor: provider)])
+        guard let client, let capabilities, let provider else { return FoodAnalysisService([]) }
+        return FoodAnalysisService([ServerFoodInterpreter(client, descriptor: provider, limits: capabilities.limits)])
     }
 
     enum Obstacle { case wrongAddress, codeMissing }
@@ -98,7 +110,9 @@ final class CloudModel: DiaryService {
         if !code.isEmpty { try secrets.set(code, for: Self.pairingCode) }
         if url != address {
             // Another server is another recipient.
+            stopAnalyses()
             for service in CloudService.allCases { consents.revoke(service, at: .now) }
+            capabilities = nil
         }
         address = url
         try save()
@@ -107,41 +121,52 @@ final class CloudModel: DiaryService {
         return nil
     }
 
+    /// Forgets the server and everything that was agreed for it.
     func disconnect() throws {
-        for task in running.values { task.cancel() }
-        for service in CloudService.allCases { consents.revoke(service, at: .now) }
-        try secrets.removeAll()
+        stopAnalyses()
+        check?.cancel()
         address = nil
         client = nil
+        capabilities = nil
+        consents = CloudConsents()
         connection = .none
-        try save()
+        // One of them failing is no reason to keep the other.
+        let file = Result { if let directory { try ProtectedDirectory.remove(directory) } }
+        try secrets.removeAll()
+        try file.get()
     }
 
     private func connect() {
         let secrets = secrets
-        client = address.flatMap { FoodServerClient(address: $0) { try secrets.value(for: Self.pairingCode) } }
+        client = address.flatMap { FoodServerClient(address: $0, configuration: transport) { try secrets.value(for: Self.pairingCode) } }
     }
 
-    /// Asks the server what it can do and what it costs now.
+    /// Asks the server what it can do and what it costs now. Only the newest question counts, and closing the screen that
+    /// asked does not stop it: that says nothing about the server.
     func refresh() async {
         #if DEBUG
         if isPretending { return }
         #endif
-        guard let client else {
-            connection = .none
-            return
+        guard let client else { return }
+        check?.cancel()
+        connection = .checking
+        let question = Task {
+            let answer: Connection
+            do {
+                let found = try await client.capabilities()
+                // Meanwhile the person may have disconnected or named another server.
+                guard !Task.isCancelled else { return }
+                capabilities = found
+                answer = .ready
+            } catch let failure as FoodServerClient.Failure {
+                answer = .failed(Self.text(for: failure))
+            } catch {
+                answer = .failed(UserMessage.text(for: error))
+            }
+            if !Task.isCancelled { connection = answer }
         }
-        if capabilities == nil { connection = .checking }
-        let answered = address, answer: Connection
-        do {
-            answer = .ready(try await client.capabilities())
-        } catch let failure as FoodServerClient.Failure {
-            answer = .failed(Self.text(for: failure))
-        } catch {
-            answer = .failed(UserMessage.text(for: error))
-        }
-        // Meanwhile the person may have disconnected or named another server.
-        if address == answered { connection = answer }
+        check = question
+        await question.value
     }
 
     private static func text(for failure: FoodServerClient.Failure) -> String {
@@ -161,7 +186,13 @@ final class CloudModel: DiaryService {
     func allows(_ disclosure: CloudDisclosure) -> Bool { consents.allows(disclosure) }
 
     func set(_ disclosure: CloudDisclosure, isAllowed: Bool, in app: AppModel) throws {
-        if isAllowed { consents.grant(disclosure, at: app.clock.now) } else { consents.revoke(disclosure.service, at: app.clock.now) }
+        if isAllowed {
+            consents.grant(disclosure, at: app.clock.now)
+        } else {
+            consents.revoke(disclosure.service, at: app.clock.now)
+            // What is on its way was sent with the permission that is gone now.
+            if disclosure.service != .foodLookup { stopAnalyses() }
+        }
         try save()
     }
 
@@ -170,7 +201,11 @@ final class CloudModel: DiaryService {
     /// Sends what the preview showed, once, and keeps the answer with the draft, also when the conversation closes meanwhile.
     func analyse(_ preview: OutboundPreview, for draftID: UUID, in app: AppModel) async -> Answer {
         let service = service, consents = consents, requestID = preview.request.id
+        let earlier = running[draftID]
+        earlier?.cancel()
         let task = Task { () -> Answer in
+            // Asked anew, with other words. The end of the first question must not undo the start of this one.
+            _ = await earlier?.value
             await app.drafts.change(draftID, in: app) { try $0.startAnalysis(preview.provenance) }
             switch await service.analyze(preview, consents: consents) {
             case .answered(let answer, let provenance):
@@ -189,13 +224,17 @@ final class CloudModel: DiaryService {
         }
         running[draftID] = task
         let answer = await task.value
+        guard running[draftID] == task else { return .obsolete }
         running[draftID] = nil
         // What was spent today changed.
         Task { await refresh() }
         return answer
     }
 
+    /// Also tells the server, which stops the call to the provider.
     func cancel(_ draftID: UUID) { running[draftID]?.cancel() }
+
+    private func stopAnalyses() { for task in running.values { task.cancel() } }
 
     // MARK: Lookup
 
@@ -203,7 +242,7 @@ final class CloudModel: DiaryService {
     func lookup(in app: AppModel) -> ServerFoodLookup? {
         guard let client, let capabilities, capabilities.hasGenericFoods || capabilities.hasProducts else { return nil }
         let today = app.today
-        return ServerFoodLookup(client) { today }
+        return ServerFoodLookup(client, language: app.preferences.language) { today }
     }
 
     enum Catalogue { case genericFoods, products }
@@ -245,8 +284,8 @@ extension CloudModel {
             "at_most":{"request_usd":"0.008365","picture_usd":"0.000306","text_usd":"0.000007","thousand_characters_usd":"0.000050"}}},
             "foods":{"available":true},"products":{"available":true}}
             """
-        guard let capabilities = FoodServerReply.capabilities(in: Data(answer.utf8), host: "food.example.com") else { return }
-        connection = .ready(capabilities)
+        capabilities = FoodServerReply.capabilities(in: Data(answer.utf8), host: "food.example.com")
+        connection = .ready
         address = URL(string: "https://food.example.com")
         isPretending = true
     }

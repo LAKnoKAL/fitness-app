@@ -494,6 +494,23 @@
         }
       }
     },
+    "cloud.failure.providerSpendLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ліміт або кошти в OpenAI вичерпано. Перевірте рахунок OpenAI."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The limit or the credit at OpenAI is used up. Check the OpenAI account."
+          }
+        }
+      }
+    },
     "cloud.failure.rateLimited" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -619,13 +636,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фото змінено після надсилання, тому відповідь чекає окремо."
+            "value" : "Поки відповідь була в дорозі, ви змінили фото або описали їжу словами, тому вона чекає окремо."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The photo changed after it was sent, so the answer waits separately."
+            "value" : "While the answer was on its way, you changed the photo or described the food in words, so it waits separately."
           }
         }
       }

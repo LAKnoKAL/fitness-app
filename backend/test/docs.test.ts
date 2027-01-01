@@ -54,6 +54,19 @@ test("the cost examples in the README are what the code computes", () => {
   }
 });
 
+test("a proxy set up as described writes no photo, search word or barcode to its disk", () => {
+  const nginx = readme.split("\n").find((line) => line.startsWith("nginx needs")) ?? "";
+  for (const setting of ["access_log off", "proxy_request_buffering off", "proxy_buffering off"]) {
+    assert.ok(nginx.includes(`\`${setting}\``), setting);
+  }
+});
+
+test("docs/INTEGRATIONS.md counts the foods the app comes with", () => {
+  const foods: unknown[] = JSON.parse(read("../Packages/TrackerKit/Sources/TrackerDomain/Resources/reference-foods.json"));
+  const [, count] = /(\d+) generic foods/.exec(read("../docs/INTEGRATIONS.md")) ?? [];
+  assert.equal(Number(count), foods.length);
+});
+
 test("the failures the mock can play are the ones the README names", () => {
   const source = read("src/drafts/mockProvider.ts");
   const triggers = [...source.matchAll(/"(mock:[\w-]+)"/g)].map((match) => match[1]);

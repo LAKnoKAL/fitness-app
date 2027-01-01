@@ -10,7 +10,7 @@ public actor FoodServerClient {
         case notConfigured, offline, timeout, cancelled, malformed
         /// The server does not accept the pairing code any more.
         case unauthorized
-        case refused(code: String, retryAfterSeconds: Int?)
+        case refused(code: String, reason: String? = nil, retryAfterSeconds: Int?)
     }
 
     public nonisolated let address: URL
@@ -51,9 +51,9 @@ public actor FoodServerClient {
         return capabilities
     }
 
-    func draft(_ body: Data) async throws -> InterpretedAnswer {
-        // A picture on a slow connection, plus the time the model may take.
-        let reply = try await send("POST", "v1/food-drafts", body: body, timeout: 150)
+    func draft(_ body: Data, answerSeconds: Int) async throws -> InterpretedAnswer {
+        // The time the model may take, plus a picture on a slow connection. Giving up earlier would leave a paid call behind.
+        let reply = try await send("POST", "v1/food-drafts", body: body, timeout: TimeInterval(answerSeconds + 60))
         guard let answer = FoodServerReply.answer(in: reply) else { throw Failure.malformed }
         return answer
     }
@@ -111,7 +111,7 @@ public actor FoodServerClient {
         if status == 200 { return data }
         if status == 401 { throw Failure.unauthorized }
         guard let failure = FoodServerReply.failure(in: data) else { throw Failure.malformed }
-        throw Failure.refused(code: failure.code, retryAfterSeconds: failure.retryAfterSeconds)
+        throw Failure.refused(code: failure.code, reason: failure.reason, retryAfterSeconds: failure.retryAfterSeconds)
     }
 }
 
@@ -130,17 +130,20 @@ private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
 public struct ServerFoodInterpreter: FoodInterpreting {
     public let descriptor: ProviderDescriptor
     private let client: FoodServerClient
+    private let answerSeconds: Int
 
-    public init(_ client: FoodServerClient, descriptor: ProviderDescriptor) {
+    /// `limits` as the server stated them, for how long an answer may take.
+    public init(_ client: FoodServerClient, descriptor: ProviderDescriptor, limits: FoodServerReply.Limits = .init()) {
         self.client = client
         self.descriptor = descriptor
+        answerSeconds = limits.answerSeconds
     }
 
     public func interpret(_ request: FoodAnalysisRequest) async throws -> InterpretedAnswer {
         do {
             let body = try JSONEncoder().encode(request)
             return try await withTaskCancellationHandler {
-                try await client.draft(body)
+                try await client.draft(body, answerSeconds: answerSeconds)
             } onCancel: {
                 Task { [client] in await client.cancelDraft(request.wireID) }
             }
@@ -159,7 +162,8 @@ extension InterpreterError {
         case .cancelled: .cancelled
         case .malformed: .malformed
         case .unauthorized: .unauthorized
-        case .refused(let code, let seconds):
+        case .refused(code: "spend_limit", reason: "provider_spend_limit"?, _): .providerSpendLimit
+        case .refused(let code, _, let seconds):
             switch code {
             case "not_configured": .notConfigured
             case "refused": .refused
@@ -179,10 +183,13 @@ extension InterpreterError {
 /// Generic foods from USDA and packaged ones from Open Food Facts, through the person's server.
 public struct ServerFoodLookup: FoodLookup {
     private let client: FoodServerClient
+    /// A product with names in several languages gets the one of the app.
+    private let language: AppLanguage
     private let today: @Sendable () -> LocalDate
 
-    public init(_ client: FoodServerClient, today: @escaping @Sendable () -> LocalDate) {
+    public init(_ client: FoodServerClient, language: AppLanguage = .ukrainian, today: @escaping @Sendable () -> LocalDate) {
         self.client = client
+        self.language = language
         self.today = today
     }
 
@@ -195,9 +202,8 @@ public struct ServerFoodLookup: FoodLookup {
 
     public func searchGeneric(_ text: String, language: AppLanguage, limit: Int) async throws -> [FoodSnapshot] {
         try await translatingErrors {
-            let reply = try await client.send("GET", "v1/foods/search", query: [
-                URLQueryItem(name: "q", value: text), URLQueryItem(name: "locale", value: language.rawValue),
-            ])
+            // The language stays here: the server needs it for nothing the app reads.
+            let reply = try await client.send("GET", "v1/foods/search", query: [URLQueryItem(name: "q", value: text)])
             guard let foods = FoodServerReply.genericFoods(in: reply, accessedOn: today()) else {
                 throw FoodLookupError.malformed
             }
@@ -210,7 +216,7 @@ public struct ServerFoodLookup: FoodLookup {
             return try await translatingErrors {
                 FoodServerReply.genericFood(in: try await client.send("GET", "v1/foods/" + id), accessedOn: today())
             }
-        } catch FoodServerClient.Failure.refused(code: "not_found", _) {
+        } catch FoodServerClient.Failure.refused(code: "not_found", _, _) {
             return nil
         }
     }
@@ -222,14 +228,14 @@ public struct ServerFoodLookup: FoodLookup {
                     "GET", "v1/products/" + barcode, query: [URLQueryItem(name: "market", value: market)]
                 )
                 switch FoodServerReply.product(
-                    in: reply, barcode: barcode, market: market, language: .ukrainian, accessedOn: today()
+                    in: reply, barcode: barcode, market: market, language: language, accessedOn: today()
                 ) {
                 case .found(let food): return food
                 case .notUsable: return nil
                 case .malformed: throw FoodLookupError.malformed
                 }
             }
-        } catch FoodServerClient.Failure.refused(code: "not_found", _) {
+        } catch FoodServerClient.Failure.refused(code: "not_found", _, _) {
             return nil
         }
     }
@@ -239,15 +245,15 @@ public struct ServerFoodLookup: FoodLookup {
             return try await work()
         } catch let failure as FoodServerClient.Failure {
             throw switch failure {
-            case .refused(code: "not_found", _): failure as any Error
+            case .refused(code: "not_found", _, _): failure as any Error
             case .notConfigured, .unauthorized: FoodLookupError.notConfigured
             case .offline: FoodLookupError.offline
             case .timeout: FoodLookupError.timeout
             case .cancelled: FoodLookupError.cancelled
             case .malformed: FoodLookupError.malformed
-            case .refused(code: "rate_limited", let seconds): FoodLookupError.rateLimited(retryAfterSeconds: seconds)
-            case .refused(code: "not_configured", _): FoodLookupError.notConfigured
-            case .refused(code: "timeout", _): FoodLookupError.timeout
+            case .refused(code: "rate_limited", _, let seconds): FoodLookupError.rateLimited(retryAfterSeconds: seconds)
+            case .refused(code: "not_configured", _, _): FoodLookupError.notConfigured
+            case .refused(code: "timeout", _, _): FoodLookupError.timeout
             case .refused: FoodLookupError.providerFailure
             }
         }

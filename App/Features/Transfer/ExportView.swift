@@ -10,6 +10,7 @@ struct ExportView: View {
     /// worked out again.
     @State private var worked: (request: ExportRequest, contents: LoadState<[ExportLine]>)?
     @State private var isMaking = false
+    @State private var making: Task<Void, Never>?
     @State private var shared: SharedFiles?
     @State private var handedOver = false
     @State private var failure: String?
@@ -45,7 +46,7 @@ struct ExportView: View {
             }
         }
         .bottomAction {
-            Button { Task { await make() } } label: {
+            Button { making = Task { await make() } } label: {
                 if isMaking { ProgressView().accessibilityLabel(tr("transfer.making")) } else { Text(tr("transfer.make.\(request.format.rawValue)")) }
             }
             .disabled(isMaking || contents.value?.isEmpty != false)
@@ -55,6 +56,8 @@ struct ExportView: View {
             ShareSheet(files: files) { isDone in finish(isDone) }.presentationDetents([.medium, .large])
         }
         .task { clear() }
+        // Nobody is left to take the file, so it must not stay behind.
+        .onDisappear { making?.cancel() }
         .reloads(for: request, in: app, load)
     }
 
@@ -164,7 +167,11 @@ struct ExportView: View {
         handedOver = false
         do {
             let files = try await ExportMaker(app: app).files(for: request)
-            shared = SharedFiles(urls: try await Task.detached { try ExportFolder.write(files) }.value)
+            guard !Task.isCancelled else { return }
+            let urls = try await Task.detached { try ExportFolder.write(files) }.value
+            // The writing does not hear that the page is gone.
+            guard !Task.isCancelled else { return clear() }
+            shared = SharedFiles(urls: urls)
         } catch {
             clear()
             failure = TransferMessage.text(for: error)

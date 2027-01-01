@@ -51,15 +51,16 @@ export class DraftService {
     this.ledger = new SpendLedger(ai.dailyLimit, now);
   }
 
-  /** Repeats with the same ID and content share one call, whether it is still running or already finished. */
-  async create(
-    sessionId: string, request: DraftRequest, log: CallLog,
-  ): Promise<{ reply: DraftReply; replayed: boolean }> {
-    const key = `${sessionId}/${request.requestId}`;
-    const slot = this.#slots.get(key);
+  /**
+   * Repeats with the same ID and content share one call, whether it is still running or already finished. The ID alone
+   * counts and not the session: the app opens a new one every few minutes, and a repeat would be paid twice. Nobody can
+   * guess an ID, so two phones do not meet.
+   */
+  async create(request: DraftRequest, log: CallLog): Promise<{ reply: DraftReply; replayed: boolean }> {
+    const slot = this.#slots.get(request.requestId);
     if (slot && slot.fingerprint !== request.fingerprint) throw new ApiError("conflict", "request_id_reused");
     const replayed = Boolean(slot?.outcome);
-    const outcome = await (slot?.outcome ?? this.#start(key, request, log));
+    const outcome = await (slot?.outcome ?? this.#start(request, log));
     if (outcome instanceof ApiError) throw outcome;
     return { reply: outcome, replayed };
   }
@@ -68,8 +69,8 @@ export class DraftService {
    * The person does not want the answer any more. The provider stops as soon as it notices. How much it charges for
    * what it did until then is not known, so the day's budget counts the call in full.
    */
-  cancel(sessionId: string, requestId: string): boolean {
-    const call = this.#calls.get(`${sessionId}/${requestId}`);
+  cancel(requestId: string): boolean {
+    const call = this.#calls.get(requestId);
     call?.abort();
     return call !== undefined;
   }
@@ -78,7 +79,8 @@ export class DraftService {
     this.#slots.removeExpired();
   }
 
-  #start(key: string, request: DraftRequest, log: CallLog): Promise<DraftReply | ApiError> {
+  #start(request: DraftRequest, log: CallLog): Promise<DraftReply | ApiError> {
+    const key = request.requestId;
     const remember = (outcome: Slot["outcome"], extraMs = 0) =>
       this.#slots.set(key, { fingerprint: request.fingerprint, outcome }, REPLAY_MINUTES * 60_000 + extraMs);
 

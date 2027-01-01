@@ -14,7 +14,7 @@ struct FoodFacts: View {
                 ForEach(shown, id: \.self) { id in
                     Rule(weight: id == .energy ? .light : .hairline)
                     LabelRow(
-                        name: app.display.name(id), value: app.display.nutrient(id, food.nutrients[id]?.value), isStrong: id == .energy
+                        name: app.display.name(id), value: app.display.amount(id, food.nutrients[id]), isStrong: id == .energy
                     )
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("label.\(id.rawValue)")

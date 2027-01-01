@@ -196,10 +196,9 @@ import TrackerStore
         #expect(app.phase == .ready)
     }
 
-    /// A larger diary often still opens, because only some of its pages are broken. Then no screen shows anything, and
-    /// erasing fails as well.
-    @Test func aDiaryThatIsPartlyBrokenLeadsToTheSameWayOut() async throws {
-        let clock = Clock(at("2026-12-28", "12:00")), whole = await open(clock), directory = whole.diaryDirectory
+    /// The directory of a diary that opens, although the pages with its weights are broken.
+    private func partlyBrokenDiary(_ clock: Clock) async throws -> URL {
+        let whole = await open(clock), directory = whole.diaryDirectory
         try await whole.changePreferences { $0.hasFinishedOnboarding = true }
         do {
             let database = try await DiaryDatabase.open(.directory(directory), clock: clock)
@@ -228,8 +227,12 @@ import TrackerStore
         }
         #expect(broken > 5)
         try bytes.write(to: store)
+        return directory
+    }
 
-        let app = await open(clock, in: directory)
+    /// A larger diary often still opens, because only some of its pages are broken. Then no screen shows anything.
+    @Test func aDiaryThatIsPartlyBrokenLeadsToTheSameWayOut() async throws {
+        let clock = Clock(at("2026-12-28", "12:00")), app = await open(clock, in: try await partlyBrokenDiary(clock))
         #expect(app.preferences.hasFinishedOnboarding, "It opened, and the settings are in the part that is left")
         await #expect(throws: (any Error).self) { try await app.load { try $0.fetch(WeightEntry.self).count } }
         #expect(app.isDamaged && app.phase == .failed(tr("error.damaged")))
@@ -259,6 +262,22 @@ import TrackerStore
         #expect(await open(clock, in: directory).preferences.hasFinishedOnboarding)
         try app.removeDamagedFiles()
         #expect(app.damagedFiles.isEmpty)
+    }
+
+    /// Single records cannot be removed from a broken file, and on a full phone there is no room to. The files still can.
+    @Test func aPartlyBrokenDiaryCanBeErased() async throws {
+        let clock = Clock(at("2026-12-28", "12:00")), app = await open(clock, in: try await partlyBrokenDiary(clock))
+        try await app.eraseDiary()
+        #expect(app.phase == .ready && !app.isDamaged && !app.preferences.hasFinishedOnboarding && app.damagedFiles.isEmpty)
+        #expect(try await app.load { try $0.fetch(WeightEntry.self, .all).count } == 0)
+        #expect(await open(clock, in: app.diaryDirectory).phase == .ready)
+    }
+
+    /// Lunch at one o'clock in New York is lunch, although it is evening in Kyiv.
+    @Test func theClockOfThePhoneNamesTheMealOnATrip() async throws {
+        let clock = Clock(at("2026-12-28", "20:00")), app = await open(clock)
+        await app.reminders.pretendTravel(to: TimeZone(identifier: "America/New_York")!)
+        #expect(app.localTime(of: clock.now).text == "13:00")
     }
 
     @Test func erasingLeavesNothingOfTheDiary() async throws {

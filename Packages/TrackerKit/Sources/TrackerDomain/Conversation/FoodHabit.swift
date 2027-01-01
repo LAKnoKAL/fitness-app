@@ -31,8 +31,9 @@ public struct FoodHabit: DiaryRecord, Hashable {
         self.spelling = spelling
         food = component.food
         foodID = component.link?.foodID
-        // What a picture looks like is not what this person usually takes.
-        let isStated = component.portion.resolved != nil && component.portion.evidence.source != .visualEstimate
+        // What a picture looks like is not what this person usually takes, and neither is a plate with bones on it.
+        let isStated = component.portion.resolved != nil && component.portion.deductions.isEmpty
+            && component.portion.evidence.source != .visualEstimate
         quantity = isStated ? component.portion.entered : nil
         timesConfirmed = 1
         timesSameAmount = quantity == nil ? 0 : 1

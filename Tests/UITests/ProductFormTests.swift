@@ -42,6 +42,29 @@ final class ProductFormTests: XCTestCase {
         XCTAssertFalse(driver["product.save"].isEnabled)
     }
 
+    /// panel-11 and words-7. "1,000 mg" as printed was stored as one milligram.
+    func testAThousandWithACommaIsAQuestion() {
+        let driver = week("form-thousand", screen: "productNew")
+        driver.tap("product.panel")
+        driver.tap("panel.add")
+        choose("nutrient.vitamin_c", in: driver)
+        type("1,000", into: "ingredient.amount", in: driver)
+        XCTAssertTrue(driver["ingredient.amount.1000"].waitForExistence(timeout: 5))
+        XCTAssertFalse(driver["ingredient.save"].isEnabled)
+        capture("panel-thousand")
+        driver.tap("ingredient.amount.1000")
+        driver.tap("ingredient.save")
+        driver.expect("panel.line", shows: "1000 мг")
+        // International units are never printed with three decimals.
+        driver.tap("panel.add")
+        choose("nutrient.vitamin_d", in: driver)
+        type("5,000", into: "ingredient.amount", in: driver)
+        driver.app.buttons.matching(identifier: "ingredient.amount").firstMatch.tap()
+        driver.app.buttons["МО"].firstMatch.tap()
+        driver.tap("ingredient.save")
+        XCTAssertTrue(driver.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "5000\u{00A0}МО")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// Capsules become drops. The plan and the stock are counted in capsules, so the form asks what the numbers mean now.
     func testANewUnitIsAQuestion() {
         let driver = week("form-unit", screen: "productPage")

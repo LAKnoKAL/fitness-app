@@ -14,6 +14,8 @@ struct LaunchConfiguration {
     var screen: String?
     /// Replaces Health, notifications and recognition with predictable stand-ins.
     var usesFakeServices = false
+    /// How the food server is reached. Tests answer from memory.
+    var serverTransport = URLSessionConfiguration.ephemeral
     var resetsStore = false
     /// Writes over the diary once, before it is opened: what a file looks like after its storage went bad.
     var damagesStore = false

@@ -124,12 +124,13 @@ struct FoodFinder {
             found.append(FoodMatch(food: food, origin: origin, usualQuantity: usual, score: best.score + bonus, isOwn: best.hasEveryWord))
         }
 
-        let phrase = FoodHabit.phrase(name)
+        // The person may have corrected a product since they last ate it.
+        let products = CurrentProducts(context.foods), phrase = FoodHabit.phrase(name)
         for habit in context.habits where habit.phrase == phrase || FoodHabit.phrase(habit.spelling) == phrase {
             // "Кава з молоком" and "кава без молока" are the same words to a habit.
             guard SearchableName(habit.spelling).words.filter(\.isLeftOut).map(\.stem) == query.words.filter(\.isLeftOut).map(\.stem) else { continue }
             found.append(FoodMatch(
-                food: habit.food, origin: habit.foodID.map(FoodMatch.Origin.saved) ?? .habit,
+                food: products.food(habit.foodID, insteadOf: habit.food), origin: habit.foodID.map(FoodMatch.Origin.saved) ?? .habit,
                 usualQuantity: habit.usualQuantity, score: habit.isRecurring ? 1.5 : 1.25, isOwn: true
             ))
         }
@@ -138,11 +139,14 @@ struct FoodFinder {
             consider(food, [food.name, [food.brand, food.name].compactMap { $0 }.joined(separator: " ")] + item.aliases,
                      .saved(item.id), bonus: item.isFavorite ? 0.25 : 0.2, usual: item.defaultQuantity)
         }
-        for recipe in context.recipes {
+        for recipe in context.recipes.map({ $0.withProducts(from: context.foods) }) {
             let batch = recipe.makeBatch(id: recipe.id, at: context.now, zoneID: context.calendar.zoneID)
             consider(batch.snapshot, [recipe.name], .recipe(recipe.id), bonus: 0.18)
         }
-        let recent = MealSuggestions.recentComponents(from: context.meals.map(\.value) + context.background, limit: 200)
+        let eaten = MealSuggestions.asMade(
+            context.meals.map(\.value) + context.background, batches: context.batches.map(\.value), foods: context.foods
+        )
+        let recent = MealSuggestions.recentComponents(from: eaten, limit: 200)
         // What was only estimated last time is estimated again, with everything it takes for granted.
         for component in recent where component.food.source.kind != .estimate && !component.food.nutrients.isEmpty {
             let origin = component.link?.foodID.map(FoodMatch.Origin.saved) ?? .recent

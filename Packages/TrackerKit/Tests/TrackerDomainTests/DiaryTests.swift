@@ -547,4 +547,90 @@ import Testing
         try bench.commit(try bench.editor.add(entry.meal, as: .consumed))
         #expect(try bench.engine.fetch(MealEntry.self).filter { $0.value.state == .skipped }.count == 1)
     }
+
+    /// Coffee with calories only. The review once said that it has no protein, right after promising that the rest is unknown.
+    @Test func whatNobodyKnowsIsNoChangeOfZero() throws {
+        let bench = Workbench()
+        let coffee = Sample.meal(
+            [MealComponent(food: Sample.food("Кава", [120, nil, nil, nil], basis: Measure(1, .serving)), quantity: EnteredQuantity(1, .serving))],
+            at: at("2026-12-21", "09:00")
+        )
+        let day = try #require(try bench.editor.add(coffee, as: .consumed).days.first)
+        #expect(day.change(in: .energy) == 120 && day.change(in: .protein) == nil)
+        let open = Sample.meal([MealComponent(food: Sample.fish, portion: .unknown(for: Sample.fish))], at: at("2026-12-21", "10:00"))
+        #expect(try bench.editor.add(open, as: .consumed).days.first?.change(in: .energy) == nil)
+        let water = Sample.meal([MealComponent(food: Sample.food("Вода", [0, 0, 0, 0]), quantity: EnteredQuantity(200, .gram))], at: at("2026-12-21", "11:00"))
+        #expect(try bench.editor.add(water, as: .consumed).days.first?.change(in: .energy) == 0, "A real zero is one")
+    }
+
+    /// "Вівсянка, Банан" from the list, without the banana.
+    @Test func aRepeatedMealIsNamedAfterWhatIsInIt() throws {
+        func meal(_ title: String?) -> MealEntry {
+            Sample.meal(
+                ["Вівсянка", "Банан"].map { MealComponent(food: Sample.food($0, [89, 1, 0, 23]), quantity: EnteredQuantity(100, .gram)) },
+                at: at("2026-12-20", "09:00"), slot: .breakfast, title: title
+            )
+        }
+        func repeated(_ meal: MealEntry) throws -> MealEntry {
+            let offered = try #require(MealSuggestions.repeatable(from: [meal], now: at("2026-12-21", "09:00")).first)
+            #expect(offered.title == meal.displayName)
+            var entry = offered.makeEntry(at: at("2026-12-21", "20:00"), slot: .dinner, zoneID: "Europe/Kyiv")
+            #expect(entry.timePrecision == .mealSlot, "Nobody stated an hour")
+            entry.components.removeLast()
+            return entry
+        }
+        #expect(try repeated(meal(nil)).displayName == "Вівсянка")
+        // Meals that were repeated by an earlier version carry the list of their foods as a title.
+        #expect(try repeated(meal("Вівсянка, Банан")).displayName == "Вівсянка")
+        #expect(try repeated(meal("Сніданок чемпіона")).displayName == "Сніданок чемпіона")
+    }
+
+    /// 300 g from a pot of 900 g, and a third of it had spoiled. It does not go back into the pot.
+    @Test(arguments: [(PortionDeduction.Reason.spoiled, Rational(2, 3)), (.inedible, Rational(2, 3)), (.leftover, Rational(7, 9))])
+    func whatLeftTheDishIsNotInItAnyMore(reason: PortionDeduction.Reason, left: Rational) throws {
+        let bench = Workbench()
+        let pot = Batch(name: "Плов", createdAt: at("2026-12-21", "12:00"), zoneID: "Europe/Kyiv", ingredients: [
+            MealComponent(food: Sample.food("Усе разом", [900, 90, 24, 81], basis: Measure(1, .serving)), quantity: EnteredQuantity(1, .serving)),
+        ], yield: BatchYield(Measure(900, .gram), isMeasured: true))
+        var part = DiaryEditor.component(of: pot, EnteredQuantity(300, .gram))
+        part.setPortion(EnteredQuantity(300, .gram), deductions: [PortionDeduction(reason: reason, quantity: EnteredQuantity(100, .gram))])
+        try bench.commit(try bench.editor.createBatch(pot, portions: [Sample.meal([part], at: at("2026-12-21", "13:00"))]))
+        #expect(try bench.editor.ledger(for: pot).available == left)
+        #expect(try bench.energy(.day, "2026-12-21") == 200)
+    }
+
+    /// Saved with 60 kcal by mistake, eaten, and corrected to 96. What the old entry knew about the spoon is not lost.
+    @Test func aCorrectedProductIsUsedByEverythingThatIsMadeAgain() throws {
+        let wrong = Sample.food("Йогурт", [60, 4, 3, 5]), id = UUID()
+        var right = wrong
+        (right.id, right.nutrients[.energy]) = (UUID(), NutrientAmount(96))
+        let library = [FoodItem(id: id, snapshot: right)]
+        let eaten = MealComponent(
+            food: try #require(wrong.answering(.spoonCalibration(.tablespoon, .heaped), with: 25)),
+            quantity: EnteredQuantity(200, .gram), deductions: [PortionDeduction(reason: .leftover, quantity: EnteredQuantity(50, .gram))],
+            link: .food(id)
+        )
+        let meals = MealSuggestions.asMade([Sample.meal([eaten], at: at("2026-12-20", "09:00"))], batches: [], foods: library)
+        let recipe = Recipe(name: "Десерт", ingredients: [eaten]).withProducts(from: library)
+        let offered = try #require(MealSuggestions.repeatable(from: meals, now: at("2026-12-21", "09:00")).first)
+        for part in [offered.components[0], recipe.makeBatch(at: at("2026-12-21", "09:00"), zoneID: "Europe/Kyiv").ingredients[0]] {
+            #expect(part.contribution?[.energy]?.value == 192, "The whole portion with the corrected value")
+            #expect(Portion(EnteredQuantity(1, .tablespoon, fill: .heaped), for: part.food).resolved?.amount == 25)
+        }
+        #expect(MealSuggestions.recentComponents(from: meals).first?.food.nutrients == right.nutrients)
+    }
+
+    /// "Гречка варена" from the table was saved as a product. The entry from before has no link to it.
+    @Test func aRecentFoodThatWasSavedIsNotOfferedForSavingAgain() {
+        func part(_ name: String, barcode: String? = nil) -> MealComponent {
+            var food = Sample.food(name, [92, 3, 1, 20])
+            food.barcode = barcode
+            return MealComponent(food: food, quantity: EnteredQuantity(100, .gram))
+        }
+        var pack = Sample.food("Йогурт полуничний", [80, 3, 2, 12])
+        pack.barcode = "4820000000017"
+        let library = [FoodItem(snapshot: Sample.food("гречка варена", [92, 3, 1, 20])), FoodItem(snapshot: pack)]
+        let recent = [part("Гречка варена"), part("Рис"), part("Йогурт", barcode: "4820000000017")]
+        #expect(MealSuggestions.unsaved(recent, library: library).map(\.food.name) == ["Рис"])
+    }
 }

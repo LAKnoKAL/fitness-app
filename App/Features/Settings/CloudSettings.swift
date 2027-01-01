@@ -15,15 +15,13 @@ struct CloudSettings: View {
             Section { FootNote(tr("cloud.intro")) }
             providers
             server
-            if let capabilities = app.cloud.capabilities {
-                consents
+            if app.cloud.capabilities != nil || !agreed.isEmpty { consents }
+            if let spent = app.cloud.capabilities?.spentToday, let limit = app.cloud.capabilities?.dailyLimit {
                 Section {
-                    if let spent = capabilities.spentToday, let limit = capabilities.dailyLimit {
-                        LabelRow(
-                            name: tr("cloud.spent"), value: CloudText.dollars(spent, display: app.display),
-                            target: "/ " + CloudText.dollars(limit, display: app.display)
-                        )
-                    }
+                    LabelRow(
+                        name: tr("cloud.spent"), value: CloudText.spent(spent, display: app.display),
+                        target: "/ " + CloudText.dollars(limit, display: app.display)
+                    )
                 }
             }
             if app.cloud.address != nil {
@@ -34,7 +32,10 @@ struct CloudSettings: View {
         }
         .navigationTitle(tr("cloud.title"))
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { address = app.cloud.address?.absoluteString ?? "" }
+        .onAppear {
+            app.cloud.checkAgain()
+            address = app.cloud.address?.absoluteString ?? ""
+        }
         .confirmationDialog(tr("cloud.disconnectQuestion"), isPresented: $isDisconnecting, titleVisibility: .visible) {
             Button(tr("cloud.disconnect"), role: .destructive) {
                 do { try app.cloud.disconnect() } catch { problem = UserMessage.text(for: error) }
@@ -57,7 +58,7 @@ struct CloudSettings: View {
         switch app.cloud.connection {
         case .none: tr("cloud.off")
         case .checking: tr("cloud.checking")
-        case .ready(let capabilities): tr(capabilities.isSampleData ? "cloud.sample" : capabilities.analysis == nil ? "cloud.off" : "cloud.connected")
+        case .ready: tr(app.cloud.capabilities?.isSampleData == true ? "cloud.sample" : app.cloud.provider == nil ? "cloud.off" : "cloud.connected")
         case .failed: tr("cloud.noAnswer")
         }
     }
@@ -66,9 +67,9 @@ struct CloudSettings: View {
         switch app.cloud.connection {
         case .none, .checking: return tr("cloud.provider.openAIResponses.detail")
         case .failed(let reason): return reason
-        case .ready(let capabilities):
-            if capabilities.isSampleData { return tr("cloud.sampleData") }
-            guard let provider = capabilities.analysis else { return tr("cloud.noAnalysis") }
+        case .ready:
+            if app.cloud.capabilities?.isSampleData == true { return tr("cloud.sampleData") }
+            guard let provider = app.cloud.provider else { return tr("cloud.noAnalysis") }
             return [provider.model, provider.price.map { CloudText.price($0, display: app.display) }].compactMap(\.self).joined(separator: ", ")
         }
     }
@@ -91,12 +92,17 @@ struct CloudSettings: View {
         }
     }
 
+    /// What was agreed to earlier. A server that does not answer is no reason to hide the way to take it back.
+    private var agreed: [CloudDisclosure] { CloudService.allCases.compactMap { app.cloud.consents.current($0)?.disclosure } }
+
     private var consents: some View {
         ListSection(tr("cloud.allowed"), note: tr("cloud.allowedHint")) {
-            if let provider = app.cloud.provider, let disclosure = CloudDisclosure(provider) {
+            if let disclosure = app.cloud.provider.flatMap(CloudDisclosure.init) ?? agreed.first(where: { $0.service != .foodLookup }) {
                 consent(disclosure, title: tr("cloud.consent.analysis"))
             }
-            if let lookup = app.cloud.lookup(in: app) { consent(CloudDisclosure(lookup), title: tr("cloud.consent.lookup")) }
+            if let disclosure = app.cloud.lookup(in: app).map(CloudDisclosure.init) ?? agreed.first(where: { $0.service == .foodLookup }) {
+                consent(disclosure, title: tr("cloud.consent.lookup"))
+            }
             if app.cloud.capabilities?.hasProducts == true {
                 // The same barcode can stand for another recipe abroad.
                 Picker(tr("cloud.market"), selection: Binding(get: { app.preferences.market }, set: { choose(market: $0) })) {
@@ -124,13 +130,24 @@ struct CloudSettings: View {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(title)
                 Text(tr("cloud.consentTo", disclosure.recipient.organization, disclosure.recipient.host) + " " + tr("outbound.retention") + ": "
-                    + (disclosure.retentionDays.map { tr("outbound.days", $0) } ?? tr("outbound.retentionUnknown")) + ".")
+                    + (disclosure.retentionDays.map { tr("outbound.days", $0) } ?? tr("outbound.retentionUnknown")) + "."
+                    + exception(disclosure))
                     .font(.footnote).foregroundStyle(.inkSoft)
             }
             .padding(.vertical, Space.s)
         }
         .tint(Theme.switchOn)
         .accessibilityIdentifier("cloud.consent.\(disclosure.service.rawValue)")
+    }
+
+    /// What the line above it would leave out.
+    private func exception(_ disclosure: CloudDisclosure) -> String {
+        switch disclosure.service {
+        case .foodLookup: " " + tr("lookup.withCountry")
+        // Sample data stays on the server, and nobody checks it.
+        case .openAIResponses where disclosure.retentionDays != 0: " " + tr("outbound.retentionFlagged")
+        case .openAIResponses, .chatGPTPlan: ""
+        }
     }
 
     private func connect() async {

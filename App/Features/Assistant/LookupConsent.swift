@@ -24,7 +24,8 @@ private struct LookupConsent: ViewModifier {
                 Button(tr("lookup.allow")) { allow(words) }.accessibilityIdentifier("lookup.allow")
             } message: { _ in
                 if let recipient = app.cloud.lookup(in: app)?.recipient {
-                    Text(tr("lookup.explain", recipient.organization, recipient.host))
+                    let market = app.preferences.market
+                    Text(tr("lookup.explain", recipient.organization, recipient.host, Localizer.locale.localizedString(forRegionCode: market) ?? market))
                 }
             }
             .alert(problem ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {}

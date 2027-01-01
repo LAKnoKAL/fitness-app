@@ -35,18 +35,17 @@ export class Sessions {
     return { token: `${payload}.${this.#sign(payload)}`, expiresAt };
   }
 
-  /** Returns the session ID from an Authorization header. */
-  verify(authorization: string | undefined): string {
+  /** Throws unless an Authorization header carries a token of ours that has not run out. */
+  verify(authorization: string | undefined): void {
     const [, payload, signature] = /^Bearer ([\w-]{1,300})\.([\w-]{43})$/i.exec(authorization ?? "") ?? [];
     if (!payload || !signature) throw new ApiError("unauthorized", "missing_token");
     if (!this.#sameText(signature, this.#sign(payload))) throw new ApiError("unauthorized", "invalid_token");
     // The signature is ours, so the payload is what `open` wrote.
     const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (!isRecord(claims) || typeof claims.sid !== "string" || typeof claims.exp !== "number") {
+    if (!isRecord(claims) || typeof claims.exp !== "number") {
       throw new ApiError("unauthorized", "invalid_token");
     }
     if (claims.exp <= this.#now()) throw new ApiError("unauthorized", "expired_token");
-    return claims.sid;
   }
 
   #sign(payload: string): string {

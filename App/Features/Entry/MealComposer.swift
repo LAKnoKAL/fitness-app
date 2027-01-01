@@ -101,7 +101,10 @@ final class MealComposer: Identifiable {
         let state: MealState = savesAsPlan ? .planned : .consumed
         let confirmation = EntryConfirmation(
             meal: meal, isPlan: savesAsPlan, operationID: id, action: action, phrases: phrases,
-            products: meal.components.filter { keptComponents.contains($0.id) && [.label, .openFoodFacts].contains($0.food.source.kind) }.map(\.food),
+            // A catalogue entry that was corrected against the pack counts as typed by hand.
+            products: meal.components.filter {
+                keptComponents.contains($0.id) && [.label, .openFoodFacts, .manual].contains($0.food.source.kind)
+            }.map(\.food),
             draftID: draftID
         )
         return { editor in
@@ -120,6 +123,12 @@ final class MealComposer: Identifiable {
     func update(_ component: MealComponent) {
         guard let index = meal.components.firstIndex(where: { $0.id == component.id }) else { return }
         meal.components[index] = component
+    }
+
+    /// Another food in its place. What was to be kept with the entry was the one before it.
+    func replace(with component: MealComponent) {
+        keptComponents.remove(component.id)
+        update(component)
     }
 
     func remove(_ componentID: UUID) { meal.components.removeAll { $0.id == componentID } }

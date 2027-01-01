@@ -307,6 +307,23 @@
         }
       }
     },
+    "entry.dishValues" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Склад цієї порції змінюється разом зі стравою."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is in this portion changes with the dish."
+          }
+        }
+      }
+    },
     "entry.eaten" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -15,7 +15,10 @@ final class PrivacyCover: NSObject {
     /// The system takes its picture right after this returns, so the cover is a window that is there at once.
     @objc private func cover(_ notification: Notification) {
         guard let scene = notification.object as? UIWindowScene else { return }
+        // A theme picked in the app is set on its windows, and this one is new.
+        let style = scene.windows.first?.overrideUserInterfaceStyle ?? .unspecified
         let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = style
         window.windowLevel = .alert + 1
         window.backgroundColor = UIColor(Theme.paper)
         window.rootViewController = UIViewController()

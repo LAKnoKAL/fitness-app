@@ -140,8 +140,9 @@ public struct Recipe: DiaryRecord, Hashable {
     }
 
     public func makeBatch(id: UUID = UUID(), at instant: Date, zoneID: String) -> Batch {
-        Batch(id: id, name: name, createdAt: instant, zoneID: zoneID, ingredients: ingredients, yield: yield,
-              recipeID: self.id)
+        // A recipe can come from a meal of which something was left.
+        Batch(id: id, name: name, createdAt: instant, zoneID: zoneID, ingredients: ingredients.map { $0.served(id: $0.id) },
+              yield: yield, recipeID: self.id)
     }
 }
 
@@ -166,9 +167,7 @@ public struct BatchLedger: Sendable, Equatable {
         allocations = meals.flatMap { meal -> [Allocation] in
             guard meal.state == .consumed || meal.state == .planned else { return [] }
             return meal.components.compactMap { component in
-                guard component.link?.batchID == batch.id, let fraction = component.portion.resolved?.amount else {
-                    return nil
-                }
+                guard component.link?.batchID == batch.id, let fraction = component.taken else { return nil }
                 return Allocation(
                     mealID: meal.id, componentID: component.id, instant: meal.instant, state: meal.state,
                     fraction: fraction
@@ -185,6 +184,14 @@ public struct BatchLedger: Sendable, Equatable {
 }
 
 extension MealComponent {
+    /// What a portion takes out of its dish. Bones, and what had spoiled on the plate, are gone as well. What was left over
+    /// can still be eaten.
+    fileprivate var taken: Rational? {
+        guard portion.resolved != nil else { return nil }
+        let left = portion.deductions.filter { $0.reason == .leftover }
+        return Portion(portion.entered, deductions: left, for: food).resolved?.amount
+    }
+
     /// The amount or the composition was judged and not measured. Nothing that is worked out from it may look measured.
     private var isEstimate: Bool {
         portion.resolved?.isEstimate == true || portion.evidence.source == .visualEstimate || food.source.kind == .estimate

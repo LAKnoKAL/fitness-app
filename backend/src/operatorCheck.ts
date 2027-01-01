@@ -76,7 +76,7 @@ export async function runCheck(
   const service = new DraftService(ai, new OpenAiProvider(ai, dependencies), dependencies.now);
   const log: { upstream_status?: number; upstream_code?: string } = {};
   try {
-    const { reply } = await service.create("check", request, log);
+    const { reply } = await service.create(request, log);
     print(`Answer from ${reply.extraction.model}: accepted by the schema and all checks.`);
     print(`Input tokens: ${estimate} estimated, ${reply.usage.input_tokens ?? "not"} reported.`);
     print(`Output tokens: ${reply.usage.output_tokens ?? "not reported"}. Cost: $${reply.usage.cost_usd}.`);

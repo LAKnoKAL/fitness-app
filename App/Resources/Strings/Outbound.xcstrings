@@ -585,6 +585,23 @@
         }
       }
     },
+    "outbound.retentionFlagged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото, яке позначила автоматична перевірка OpenAI, можуть зберігати довше."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A photo that OpenAI’s automatic check flags can be kept longer."
+          }
+        }
+      }
+    },
     "outbound.retentionNote" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -717,6 +734,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Too much. Leave out some photos."
+          }
+        }
+      }
+    },
+    "outbound.tooManyPictures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш сервер приймає не більше %lld фото за раз. Зайві залиште або надішліть текстом."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server takes at most %lld photos at a time. Leave some out or send them as text."
           }
         }
       }

@@ -23,6 +23,26 @@ import Testing
         #expect(failure == .init(code: "rate_limited", reason: "too_many_requests", retryAfterSeconds: 12))
     }
 
+    /// Such a number once ended the app while it counted the minutes.
+    @Test func aWaitThatNobodyCanMeanIsDropped() {
+        func wait(_ seconds: String) -> Int? {
+            FoodServerReply.failure(in: Data(#"{"error":{"code":"rate_limited","retry_after_seconds":\#(seconds)}}"#.utf8))?.retryAfterSeconds
+        }
+        #expect(wait("9223372036854775807") == nil && wait("86401") == nil && wait("0") == nil && wait("-5") == nil)
+        #expect(wait("86400") == 86400 && wait("1") == 1)
+    }
+
+    @Test func theLimitsOfTheServerCount() throws {
+        func limits(_ text: String) throws -> FoodServerReply.Limits {
+            try #require(FoodServerReply.capabilities(in: Data(#"{"food_drafts":{"available":false}\#(text)}"#.utf8), host: "food.example")).limits
+        }
+        let stated = try limits(#","limits":{"images":5,"image_bytes":500000,"answer_timeout_seconds":300}"#)
+        #expect(stated.pictures == 5 && stated.pictureBytes == 500_000 && stated.answerSeconds == 300)
+        // An older server says nothing, and a generous one does not change what the app sends at most.
+        #expect(try limits("") == .init())
+        #expect(try limits(#","limits":{"images":50,"image_bytes":20000000,"answer_timeout_seconds":null}"#) == .init())
+    }
+
     @Test func aSessionNeedsATokenAndALifetime() {
         #expect(FoodServerReply.session(in: Data(#"{"token":"a.b","expires_in":900}"#.utf8))?.lifetimeSeconds == 900)
         #expect(FoodServerReply.session(in: Data(#"{"token":"","expires_in":900}"#.utf8)) == nil)

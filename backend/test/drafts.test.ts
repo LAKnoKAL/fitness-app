@@ -78,14 +78,17 @@ test("the same request ID with other content is a conflict, before, during and a
     assert.equal(server.internet.calls.length, 1);
   }));
 
-test("request IDs of two sessions do not meet", () =>
+test("a repeat after the token was renewed is not paid twice", () =>
   withServer(MANY, async (server) => {
     server.internet.answer(goodAnswer);
     const body = draftBody();
     await server.draft(body);
-    const other = await server.draft({ ...body, note: "інша" }, { token: await server.newToken() });
-    assert.equal(other.status, 200);
-    assert.equal(server.internet.calls.length, 2);
+    const token = await server.newToken();
+    const again = await server.draft(body, { token });
+    assert.equal(again.status, 200);
+    assert.equal(again.headers.get("idempotency-replayed"), "true");
+    assert.equal((await server.draft({ ...body, note: "інша" }, { token })).status, 409, "the ID stays bound to its content");
+    assert.equal(server.internet.calls.length, 1);
   }));
 
 test("after a temporary failure the same request may try again, but only with the same content", () =>
@@ -281,16 +284,16 @@ test("cancelling stops the call to the provider, and the same content may be sen
     assert.deepEqual(late.body, { cancelled: false }, "nothing is running any more");
   }));
 
-test("one phone cannot cancel the analysis of another", () =>
+test("cancelling still works after the token was renewed", () =>
   withServer(MANY, async (server) => {
-    const { answer, release } = heldAnswer();
-    server.internet.answer(answer);
+    server.internet.answer(neverAnswer);
     const body = draftBody();
     const waiting = server.draft(body);
     await until(() => server.internet.calls.length > 0);
-    const other = await server.newToken();
-    const cancelled = await server.call("DELETE", `/v1/food-drafts/${body.request_id}`, { token: other });
-    assert.deepEqual(cancelled.body, { cancelled: false });
-    release();
-    assert.equal((await waiting).status, 200);
+    const token = await server.newToken();
+    const stranger = await server.call("DELETE", `/v1/food-drafts/${crypto.randomUUID()}`, { token });
+    assert.deepEqual(stranger.body, { cancelled: false });
+    const cancelled = await server.call("DELETE", `/v1/food-drafts/${body.request_id}`, { token });
+    assert.deepEqual(cancelled.body, { cancelled: true });
+    assert.equal((await waiting).body.error.reason, "cancelled");
   }));

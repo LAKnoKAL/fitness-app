@@ -38,6 +38,8 @@ struct FoodDraftForm: Equatable, Hashable {
     var state = PreparationState.asSold
     var dairy = DairyStatus.unknown
     var source = FoodSource.manual
+    /// False while a printed energy waits for somebody to read it. The macros must not answer in its place.
+    var estimatesEnergy = true
     /// Facts from the original that this form does not show.
     private var base: FoodSnapshot?
 
@@ -52,7 +54,8 @@ struct FoodDraftForm: Equatable, Hashable {
         basisUnit = food.basis.unit
         // An estimate is recalculated from the macros instead of being frozen as if it were printed.
         energy = food.energyOrigin == .estimatedFromMacros ? nil : food.nutrients[.energy]?.value
-        for (id, amount) in food.nutrients.amounts where id != .energy {
+        // Carbohydrates with fibre have no field of their own. They follow from the two that have one.
+        for (id, amount) in food.nutrients.amounts where id != .energy && id != .totalCarbohydrate {
             values[id] = amount.value
             qualifiers[id] = amount.qualifier
         }
@@ -74,6 +77,21 @@ struct FoodDraftForm: Equatable, Hashable {
         source = food.source
     }
 
+    /// What somebody types is exact. "<0,5" corrected to 3 is 3 and no longer "less than".
+    subscript(_ id: NutrientID) -> Rational? {
+        get { values[id] }
+        set { (values[id], qualifiers[id]) = (newValue, nil) }
+    }
+
+    /// The sign printed in front of a value.
+    func sign(_ id: NutrientID) -> String? {
+        switch qualifiers[id] {
+        case .lessThan: "<"
+        case .approximate: "≈"
+        case .equals, nil: nil
+        }
+    }
+
     /// What packs and servings of such a food are usually measured in.
     var contentUnit: MeasureUnit { basisUnit == .milliliter ? .milliliter : .gram }
 
@@ -93,7 +111,29 @@ struct FoodDraftForm: Equatable, Hashable {
         guard let basis else { return nil }
         var facts = values.map { LabelFact($0.key, $0.value, $0.key.definition.unit, qualifier: qualifiers[$0.key] ?? .equals) }
         if let energy { facts.append(LabelFact(.energy, energy, energyUnit)) }
-        return LabelNormalizer.normalize(facts.sorted { $0.nutrient.rawValue < $1.nutrient.rawValue }, basis: basis, convention: convention)
+        return LabelNormalizer.normalize(
+            facts.sorted { $0.nutrient.rawValue < $1.nutrient.rawValue }, basis: basis, convention: convention, allowMacroEnergy: estimatesEnergy
+        )
+    }
+
+    /// The values with everything the form cannot show: that a value is only a part, or "about". Whatever nobody touched
+    /// is as it was.
+    private func nutrients(of label: NormalizedLabel) -> NutrientVector {
+        guard let base, let before = self.base.map(FoodDraftForm.init), basis == before.basis, convention == before.convention else {
+            return label.nutrients
+        }
+        var nutrients = label.nutrients
+        for (id, amount) in base.nutrients.amounts where values[id] != nil && values[id] == before.values[id]
+            && qualifiers[id] == before.qualifiers[id] {
+            nutrients[id] = amount
+        }
+        if energy != nil, energy == before.energy, energyUnit == before.energyUnit { nutrients[.energy] = base.nutrients[.energy] }
+        if let total = base.nutrients[.totalCarbohydrate] {
+            let parts = [NutrientID.carbohydrate, .fiber], isKept = parts.allSatisfy { values[$0] == before.values[$0] }
+            let sum = nutrients[.carbohydrate].flatMap { carbohydrate in nutrients[.fiber].map { carbohydrate.value + $0.value } }
+            nutrients[.totalCarbohydrate] = isKept ? total : sum.map { NutrientAmount($0) }
+        }
+        return nutrients
     }
 
     /// Whose numbers these are now. Somebody who corrects a catalogue entry has typed them, and what is left of it still
@@ -125,6 +165,8 @@ struct FoodDraftForm: Equatable, Hashable {
 
     /// A label may show the values and not the name. Its food then carries the fallback until the person names it.
     func snapshot(fallbackName: String) -> FoodSnapshot? {
+        // Looking at the values is no change.
+        if let base, self == FoodDraftForm(base) { return base }
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines), trimmed = typed.isEmpty ? fallbackName : typed
         guard !trimmed.isEmpty, let basis, let label = normalized, !label.nutrients.isEmpty else { return nil }
         var packaging = base?.packaging ?? .none
@@ -141,7 +183,7 @@ struct FoodDraftForm: Equatable, Hashable {
         let trimmedBrand = brand.trimmingCharacters(in: .whitespacesAndNewlines)
         return FoodSnapshot(
             name: trimmed, brand: trimmedBrand.isEmpty ? nil : trimmedBrand, barcode: barcode, basis: basis,
-            nutrients: label.nutrients, packaging: packaging, density: density, calibrations: calibrations,
+            nutrients: nutrients(of: label), packaging: packaging, density: density, calibrations: calibrations,
             cookedYield: cookedYield, state: state, carbohydrateConvention: label.convention, dairy: dairy,
             energyOrigin: label.energyOrigin, source: sourceOfValues, originalFacts: base?.originalFacts ?? [],
             energyRange: hasOriginalValues ? base?.energyRange : nil
@@ -189,7 +231,7 @@ struct FoodFormFields<Extra: View>: View {
                     }
                 }
             }
-            NutrientListSection(title: tr("food.vitaminsMinerals"), values: $draft.values)
+            NutrientListSection(title: tr("food.vitaminsMinerals"), draft: $draft)
             extra
         }
     }
@@ -227,7 +269,7 @@ struct FoodFormFields<Extra: View>: View {
     }
 
     private func valueRow(_ id: NutrientID) -> some View {
-        AmountRow(title: app.display.name(id), unit: tr("common.unit.\(id.definition.unit.rawValue)"), value: $draft.values[id])
+        AmountRow(title: app.display.name(id), unit: tr("common.unit.\(id.definition.unit.rawValue)"), sign: draft.sign(id), value: $draft[id])
             .accessibilityIdentifier("food.\(id.rawValue)")
     }
 
@@ -342,16 +384,23 @@ extension FoodFormFields where Extra == EmptyView {
 /// All values of a food in the usual form, for this entry only. No product is saved by it.
 struct FoodValuesSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State var draft: FoodDraftForm
-    let onDone: (FoodDraftForm) -> Void
+    private let opened: FoodDraftForm
+    @State private var draft: FoodDraftForm
+    private let onDone: (FoodDraftForm) -> Void
+
+    init(draft: FoodDraftForm, onDone: @escaping (FoodDraftForm) -> Void) {
+        opened = draft
+        _draft = State(initialValue: draft)
+        self.onDone = onDone
+    }
 
     var body: some View {
         NavigationStack {
             FoodFormFields(draft: $draft)
                 .navigationTitle(tr("label.edit"))
                 .navigationBarTitleDisplayMode(.inline)
+                .carefulClose(tr("common.cancel"), isUnsaved: draft != opened, id: "label.cancel") { dismiss() }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("common.done")) {
                             onDone(draft)
@@ -368,16 +417,42 @@ struct FoodValuesSheet: View {
 /// Creates or edits a food in the library. Entries already in the diary keep the values they had.
 struct FoodEditorForm: View {
     @Environment(AppModel.self) private var app
-    @State var draft: FoodDraftForm
+    private let opened: FoodDraftForm
+    @State private var draft: FoodDraftForm
     /// `nil` creates a new food.
-    let itemID: UUID?
-    @State var isFavorite = false
-    let onSaved: (FoodItem) -> Void
+    private let itemID: UUID?
+    @State private var isFavorite: Bool
+    /// Behind another screen it has a way back, and on its own a button that closes it.
+    private let isPushed: Bool
+    private let onCancel: () -> Void
+    private let onSaved: (FoodItem) -> Void
     @State private var failure: String?
     /// Identity of a new food, the same for a second tap on "Save".
     @State private var newID = UUID()
 
+    init(
+        draft: FoodDraftForm, itemID: UUID?, isFavorite: Bool = false, isPushed: Bool = false, onCancel: @escaping () -> Void = {},
+        onSaved: @escaping (FoodItem) -> Void
+    ) {
+        opened = draft
+        _draft = State(initialValue: draft)
+        self.itemID = itemID
+        _isFavorite = State(initialValue: isFavorite)
+        self.isPushed = isPushed
+        self.onCancel = onCancel
+        self.onSaved = onSaved
+    }
+
     var body: some View {
+        // A whole label is a lot of typing.
+        if isPushed {
+            form.carefulBack(isUnsaved: draft != opened, id: "food.back", close: onCancel)
+        } else {
+            form.carefulClose(tr("common.cancel"), isUnsaved: draft != opened, id: "food.cancel", close: onCancel)
+        }
+    }
+
+    private var form: some View {
         FoodFormFields(draft: $draft, hasMeasures: true) {
             Section {
                 Toggle(tr("library.favorite"), isOn: $isFavorite)
@@ -432,8 +507,9 @@ struct FoodEditorForm: View {
 struct NutrientListSection: View {
     @Environment(AppModel.self) private var app
     let title: String
-    @Binding var values: [NutrientID: Rational]
-    @State private var added: [NutrientID] = []
+    @Binding var draft: FoodDraftForm
+    /// Chosen here, or there from the start. An empty field stays in its place while somebody types into it.
+    @State private var listed: Set<NutrientID> = []
 
     private static let groups: [(String, [NutrientID])] = [
         ("vitamins", NutrientID.vitamins), ("minerals", NutrientID.minerals), ("fattyAcids", NutrientID.fattyAcids),
@@ -442,22 +518,26 @@ struct NutrientListSection: View {
     var body: some View {
         ListSection(title) {
             ForEach(shown, id: \.self) { id in
-                AmountRow(title: app.display.name(id), unit: tr("common.unit.\(id.definition.unit.rawValue)"), value: $values[id])
+                AmountRow(
+                    title: app.display.name(id), unit: tr("common.unit.\(id.definition.unit.rawValue)"), sign: draft.sign(id), value: $draft[id]
+                )
+                .accessibilityIdentifier("food.\(id.rawValue)")
             }
             Menu(tr("food.addNutrient"), systemImage: "plus") {
                 ForEach(Self.groups, id: \.0) { name, ids in
                     Menu(tr("nutrient.group.\(name)")) {
                         ForEach(ids.filter { !shown.contains($0) }, id: \.self) { id in
-                            Button(app.display.name(id)) { added.append(id) }
+                            Button(app.display.name(id)) { listed.insert(id) }
                         }
                     }
                 }
             }
         }
+        .onAppear { listed.formUnion(draft.values.keys) }
     }
 
     private var shown: [NutrientID] {
-        Self.groups.flatMap(\.1).filter { values[$0] != nil || added.contains($0) }
+        Self.groups.flatMap(\.1).filter { draft.values[$0] != nil || listed.contains($0) }
     }
 }
 

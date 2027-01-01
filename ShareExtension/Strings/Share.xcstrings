@@ -18,6 +18,23 @@
         }
       }
     },
+    "share.diskFull" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На телефоні немає місця. Звільніть пам’ять і спробуйте ще раз. Усе введене лишається тут."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone is full. Free some space and try again. What you typed stays here."
+          }
+        }
+      }
+    },
     "share.done" : {
       "extractionState" : "manual",
       "localizations" : {

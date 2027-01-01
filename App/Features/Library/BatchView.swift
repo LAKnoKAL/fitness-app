@@ -170,11 +170,10 @@ struct BatchView: View {
     private func prepareAgain(_ batch: Batch) async {
         let again = Batch(
             name: batch.name, createdAt: app.clock.now, zoneID: app.zoneID,
-            ingredients: batch.ingredients.map { MealComponent(food: $0.food, portion: $0.portion, link: $0.link, assumptions: $0.assumptions) },
-            yield: batch.yield, recipeID: batch.recipeID
+            ingredients: batch.ingredients.map { $0.served() }, yield: batch.yield, recipeID: batch.recipeID
         )
         do {
-            try await app.perform { try $0.createBatch(again) }
+            try await app.perform { try $0.createBatch(again.withProducts(from: $0.reader.fetch(FoodItem.self, .all).map(\.value))) }
             failure = nil
             app.router.push(.batch(again.id))
         } catch {

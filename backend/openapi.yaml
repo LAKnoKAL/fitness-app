@@ -51,7 +51,7 @@ paths:
               additionalProperties: false
       responses:
         "200":
-          description: A new session. Request IDs of food drafts are remembered per session.
+          description: A new session. Request IDs of food drafts stay known across sessions.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Session" }

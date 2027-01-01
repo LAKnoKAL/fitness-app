@@ -36,7 +36,8 @@ struct DayNote: View {
 private struct DayNoteSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    let day: LocalDate
+    /// The day it was opened for. At midnight the screen behind it moves on, and these words stay with the old day.
+    @State var day: LocalDate
     @State var text: String
     @State private var failure: String?
     @FocusState private var isFocused: Bool
@@ -44,10 +45,12 @@ private struct DayNoteSheet: View {
     var body: some View {
         NavigationStack {
             LabelList {
-                TextField(tr("today.note"), text: $text, prompt: Text(tr("today.noteHint")).foregroundStyle(.inkSoft), axis: .vertical)
-                    .lineLimit(4...12)
-                    .focused($isFocused)
-                    .accessibilityIdentifier("day.noteText")
+                ListSection(app.display.dayTitle(day, today: app.today).capitalizedFirst) {
+                    TextField(tr("today.note"), text: $text, prompt: Text(tr("today.noteHint")).foregroundStyle(.inkSoft), axis: .vertical)
+                        .lineLimit(4...12)
+                        .focused($isFocused)
+                        .accessibilityIdentifier("day.noteText")
+                }
                 if let failure { Notice(.problem, failure) }
             }
             .navigationTitle(tr("today.note"))

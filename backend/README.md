@@ -35,7 +35,7 @@ tracker.example.com {
 }
 ```
 
-nginx needs three changes to its defaults: `client_max_body_size 16m`, `proxy_read_timeout 120s` and `access_log off`. It would otherwise reject photos over 1 MB, give up on a slow answer after 60 seconds, and write every search word and barcode to its log, because those stand in the address of a request. Caddy keeps no access log unless you add one.
+nginx needs five changes to its defaults: `client_max_body_size 16m`, `proxy_read_timeout 120s`, `access_log off`, `proxy_request_buffering off` and `proxy_buffering off`. It would otherwise reject photos over 1 MB, give up on a slow answer after 60 seconds, write every search word and barcode to its log, because those stand in the address of a request, and put photos and long answers into temporary files on the disk. Caddy passes them on without files and keeps no access log unless you add one.
 
 In the app, enter the address and the `PAIRING_CODE` from `.env`. The app trades the code for a token that lasts 15 minutes and fetches a new one when it needs it. To lock out every phone, change `PAIRING_CODE` and `SESSION_SECRET` and restart.
 
@@ -107,7 +107,7 @@ The daily limit counts in memory, so a restart forgets it. Set a hard limit in y
 
 ## What is kept, and where
 
-On this server: nothing on disk. `npm start` runs Node without permission to write files. Finished drafts stay in memory for 10 minutes so a repeated request is not charged twice. Answers from the food databases stay for up to a day.
+On this server: nothing on disk, as long as the proxy in front of it is set up as described above. `npm start` runs Node without permission to write files. Finished drafts stay in memory for 10 minutes so a repeated request is not charged twice. Answers from the food databases stay for up to a day.
 
 The log has one line per request: a random ID, the route, status, outcome, duration, model, token counts and the provider's error code. Pictures, notes, answers, search words, barcodes, session tokens and addresses are never logged.
 

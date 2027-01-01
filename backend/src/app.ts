@@ -43,7 +43,6 @@ interface Call {
   request: IncomingMessage;
   url: URL;
   parameter: string;
-  sessionId: string;
   log: RequestLog;
 }
 
@@ -112,11 +111,11 @@ export function createBackend(config: Config, overrides: Partial<Dependencies> =
       path: "/v1/food-drafts",
       access: "session",
       limiter: perMinute(config.limits.draftsPerMinute),
-      async handle({ request, sessionId, log: entry }) {
+      async handle({ request, log: entry }) {
         if (!config.ai || !drafts) throw new ApiError("not_configured", "food_analysis_off");
         const body = await readJson(request, config.limits.bodyBytes);
         const draftRequest = parseDraftRequest(body, config.limits, config.ai.supportsImages);
-        const { reply, replayed } = await drafts.create(sessionId, draftRequest, entry);
+        const { reply, replayed } = await drafts.create(draftRequest, entry);
         if (!replayed) return { status: 200, body: reply };
         entry.outcome = "replayed";
         return { status: 200, body: reply, headers: { "idempotency-replayed": "true" } };
@@ -127,8 +126,8 @@ export function createBackend(config: Config, overrides: Partial<Dependencies> =
       path: "/v1/food-drafts/{request_id}",
       access: "session",
       limiter: lookups,
-      handle: ({ parameter, sessionId }) => ({
-        status: 200, body: { cancelled: drafts?.cancel(sessionId, parameter.toLowerCase()) ?? false },
+      handle: ({ parameter }) => ({
+        status: 200, body: { cancelled: drafts?.cancel(parameter.toLowerCase()) ?? false },
       }),
     },
     {
@@ -177,10 +176,10 @@ export function createBackend(config: Config, overrides: Partial<Dependencies> =
       const parameter = url && request.method === route.method ? matchPath(route.path, url.pathname) : null;
       if (!url || parameter === null) continue;
       entry.route = `${route.method} ${route.path}`;
-      const sessionId = route.access === "session" ? sessions.verify(request.headers.authorization) : "";
+      if (route.access === "session") sessions.verify(request.headers.authorization);
       const wait = route.limiter?.take() ?? 0;
       if (wait > 0) throw new ApiError("rate_limited", "too_many_requests", { retryAfterSeconds: wait });
-      return route.handle({ request, url, parameter, sessionId, log: entry });
+      return route.handle({ request, url, parameter, log: entry });
     }
     throw new ApiError("not_found", "no_such_route");
   }

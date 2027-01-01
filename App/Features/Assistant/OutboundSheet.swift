@@ -36,6 +36,10 @@ struct OutboundSheet: View {
         NavigationStack {
             LabelList {
                 if let provider = app.cloud.provider {
+                    if case .failed(let reason) = app.cloud.connection {
+                        Notice(.problem, reason, actionTitle: tr("common.retry")) { Task { await app.cloud.refresh() } }
+                            .accessibilityIdentifier("outbound.noServer")
+                    }
                     terms(provider)
                     ForEach(pictures) { pictureSection($0) }
                     ListSection(tr("outbound.note")) {
@@ -51,12 +55,15 @@ struct OutboundSheet: View {
                         if let problem { Notice(.problem, problem) }
                     }
                 } else {
-                    EmptyNote(tr("cloud.notReady"), hint: tr("cloud.notReadyHint")) { EmptyView() }
+                    EmptyNote(tr("cloud.notReady"), hint: tr("cloud.notReadyHint")) {
+                        Button(tr("common.retry")) { Task { await app.cloud.refresh() } }.secondaryActionStyle()
+                    }
                 }
             }
             .bottomAction {
                 Button(tr(isAllowed ? "outbound.send" : "outbound.allowAndSend")) { send() }
-                    .disabled(preview == nil)
+                    // Who gets it and for how long is what the server says now, not what it said this morning.
+                    .disabled(preview == nil || app.cloud.connection != .ready)
                     .accessibilityIdentifier("outbound.send")
             }
             .navigationTitle(tr("outbound.title"))
@@ -89,21 +96,22 @@ struct OutboundSheet: View {
     private var isAllowed: Bool { app.cloud.provider.flatMap(CloudDisclosure.init).map(app.cloud.allows) ?? false }
 
     private func terms(_ provider: ProviderDescriptor) -> some View {
-        Section {
-            LabelRow(name: tr("outbound.recipient"), value: provider.recipient?.organization ?? "", detail: app.cloud.capabilities?.isSampleData == true ? tr("cloud.sampleData") : nil,
+        let isSample = app.cloud.capabilities?.isSampleData == true
+        return Section {
+            LabelRow(name: tr("outbound.recipient"), value: provider.recipient?.organization ?? "", detail: isSample ? tr("cloud.sampleData") : nil,
                      valueDetail: provider.recipient.map { tr("outbound.via", $0.host) })
                 .accessibilityIdentifier("outbound.recipient")
             LabelRow(name: tr("outbound.purpose"), value: tr("outbound.purpose.\(mode.rawValue)"))
             LabelRow(name: tr("outbound.language"), value: tr("outbound.language.\(app.preferences.language.rawValue)"))
             LabelRow(name: tr("outbound.retention"), value: provider.retentionDays.map { tr("outbound.days", $0) } ?? tr("outbound.retentionUnknown"),
-                     detail: tr("outbound.retentionNote"))
+                     detail: isSample ? nil : tr("outbound.retentionNote") + " " + tr("outbound.retentionFlagged"))
             LabelRow(name: tr("outbound.model"), value: provider.model ?? "", detail: provider.price.map { CloudText.price($0, display: app.display) })
             if let spent = app.cloud.capabilities?.spentToday, let limit = app.cloud.capabilities?.dailyLimit {
-                LabelRow(name: tr("cloud.spent"), value: CloudText.dollars(spent, display: app.display), target: "/ " + CloudText.dollars(limit, display: app.display))
+                LabelRow(name: tr("cloud.spent"), value: CloudText.spent(spent, display: app.display), target: "/ " + CloudText.dollars(limit, display: app.display))
             }
             if let preview {
                 if let most = provider.price?.most(for: preview.request) {
-                    LabelRow(name: tr("outbound.cost"), value: tr("outbound.costUpTo", CloudText.dollars(most, display: app.display)))
+                    LabelRow(name: tr("outbound.cost"), value: tr("outbound.costUpTo", CloudText.atMost(most, display: app.display)))
                         .accessibilityIdentifier("outbound.cost")
                 }
                 LabelRow(name: tr("outbound.size"), value: Int64(preview.byteCount).formatted(.byteCount(style: .file).locale(Localizer.locale)))
@@ -115,7 +123,7 @@ struct OutboundSheet: View {
         Section {
             HStack(spacing: Space.s) {
                 ForEach(Part.allCases, id: \.self) { part in
-                    if part != .text || hasText(picture) {
+                    if part == .nothing || (part == .text ? hasText(picture) : takesPictures) {
                         Button(tr("outbound.part.\(part.rawValue)")) { parts[picture.id] = part }
                             .buttonStyle(ChoiceButtonStyle(isChosen: chosen(picture) == part))
                             .accessibilityAddTraits(chosen(picture) == part ? .isSelected : [])
@@ -155,6 +163,7 @@ struct OutboundSheet: View {
     }
 
     private func hasText(_ picture: Picture) -> Bool { !(picture.reading?.lines.isEmpty ?? true) }
+    private var takesPictures: Bool { app.cloud.provider?.capabilities.contains(.pictures) ?? false }
 
     /// Read from the request, so the screen cannot name one thing while another is sent.
     private func chosen(_ picture: Picture) -> Part? {
@@ -184,8 +193,8 @@ struct OutboundSheet: View {
     private func prepare() async {
         preview = nil
         problem = nil
-        guard let provider = app.cloud.provider else { return }
-        var inputs: [FoodAnalysisRequest.Input] = []
+        guard let provider = app.cloud.provider, let limits = app.cloud.capabilities?.limits else { return }
+        var inputs: [FoodAnalysisRequest.Input] = [], pictureCount = 0
         for picture in pictures {
             let reading = await picture.finishedReading()
             guard !Task.isCancelled else { return }
@@ -193,15 +202,17 @@ struct OutboundSheet: View {
                 let personal = PersonalLines.find(in: reading?.lines.map(\.text) ?? [])
                 leftOut[picture.id] = LeftOut(edition: picture.edition, lines: personal, personal: personal)
             }
-            let part = parts[picture.id] ?? ((reading?.lines.count ?? 0) >= 4 ? .text : .picture)
+            let lineCount = reading?.lines.count ?? 0
+            let part = parts[picture.id] ?? (lineCount >= 4 ? .text : takesPictures ? .picture : lineCount > 0 ? .text : .nothing)
             usual[picture.id] = part
             switch part {
             case .nothing: continue
             case .text:
                 if let input = reading.flatMap({ FoodAnalysisRequest.Input($0, without: leftOut[picture.id]?.lines ?? []) }) { inputs.append(input) }
             case .picture:
+                pictureCount += 1
                 guard let jpeg = await picture.small(
-                    maxBytes: FoodAnalysisRequest.Limits.pictureBytes / 2, covering: leftOut[picture.id]?.lines ?? []
+                    maxBytes: min(FoodAnalysisRequest.Limits.pictureBytes / 2, limits.pictureBytes), covering: leftOut[picture.id]?.lines ?? []
                 ) else {
                     problem = tr("picture.unreadable")
                     return
@@ -210,11 +221,17 @@ struct OutboundSheet: View {
             }
         }
         guard !Task.isCancelled else { return }
+        guard pictureCount <= limits.pictures else {
+            problem = tr("outbound.tooManyPictures", limits.pictures)
+            return
+        }
         do {
             let language = app.preferences.language
             preview = OutboundPreview(request: try FoodAnalysisRequest(
                 id: RequestIdentity.id(mode, language, note, inputs), mode: mode, language: language, note: note, inputs: inputs
             ), provider: provider)
+        } catch FoodAnalysisRequest.Problem.nothingToSend where !takesPictures {
+            problem = tr("cloud.failure.unsupportedInput")
         } catch let error as FoodAnalysisRequest.Problem {
             problem = CloudText.problem(error)
         } catch {
@@ -235,8 +252,8 @@ struct OutboundSheet: View {
     }
 }
 
-/// The same content gets the same identifier while the app runs. After a lost connection, sending it again then fetches
-/// the finished answer from the server instead of paying for a second one.
+/// The same content gets the same identifier while the app runs. After a lost connection, sending it again within ten
+/// minutes then fetches the finished answer from the server instead of paying for a second one.
 private enum RequestIdentity {
     /// Random, so the identifier says nothing about the content.
     private static let salt = UUID().uuidString
@@ -302,6 +319,18 @@ enum CloudText {
         "$\u{00A0}" + display.number(value, places: value < 1 ? 3 : 2, trimmingZeros: true)
     }
 
+    /// The most something can cost. Rounded up, so it never looks cheaper than it is.
+    static func atMost(_ value: Rational, display: Display) -> String {
+        let places = value < 1 ? 3 : 2, near = value.rounded(places: places)
+        return dollars(near < value ? near + Rational(1, places == 3 ? 1000 : 100) : near, display: display)
+    }
+
+    /// What was spent. A little is not nothing.
+    static func spent(_ value: Rational, display: Display) -> String {
+        let least = Rational(1, 1000)
+        return value.isPositive && value < least ? "< " + dollars(least, display: display) : dollars(value, display: display)
+    }
+
     static func price(_ price: ProviderDescriptor.TokenPrice, display: Display) -> String {
         tr("cloud.price", dollars(price.input, display: display), dollars(price.output, display: display))
     }
@@ -313,6 +342,8 @@ enum CloudText {
     }
 
     static func failure(_ failure: FoodLookupError) -> String {
+        // The other sentence speaks of the analysis. The client answers the same when the pairing code has changed.
+        if failure == .notConfigured { return tr("lookup.notConfigured") }
         let code: AnalysisFailure.Code
         var seconds: Int?
         switch failure {

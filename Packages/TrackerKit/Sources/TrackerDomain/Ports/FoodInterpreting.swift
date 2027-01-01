@@ -32,8 +32,10 @@ public enum InterpreterError: Error, Sendable, Hashable {
     case refused
     case timeout
     case rateLimited(retryAfterSeconds: Int?)
-    /// The server's own daily budget, or the one at the provider, is used up.
+    /// The server's own daily budget is used up. It starts anew the next day.
     case spendLimit(retryAfterSeconds: Int?)
+    /// The limit or the money at the provider is used up. Waiting does not help.
+    case providerSpendLimit
     case malformed
     case tooLarge
     case cancelled

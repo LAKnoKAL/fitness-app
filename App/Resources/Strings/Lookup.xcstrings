@@ -58,13 +58,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отримають: %@ через %@. Надсилаються лише ці слова або код. Чи зберігають їх журнали, не повідомляється. Дозвіл можна забрати в Параметрах."
+            "value" : "Отримають: %1$@ через %2$@. Надсилаються лише слова пошуку або штрихкід. Разом зі штрихкодом ваш сервер отримує країну покупки: %3$@. Скільки це зберігають, не повідомляється. Дозвіл діє й надалі, забрати його можна в Параметрах."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Goes to %@ through %@. Only these words or this code are sent. How long their logs keep them is not stated. You can withdraw this in Settings."
+            "value" : "Goes to %1$@ through %2$@. Only search words or a barcode are sent. Along with a barcode your server gets the country where you shop: %3$@. How long they keep it is not stated. The permission stays until you withdraw it in Settings."
           }
         }
       }
@@ -82,6 +82,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The record does not say for which country."
+          }
+        }
+      }
+    },
+    "lookup.notConfigured" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер не налаштовано на пошук, або код підключення змінився."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is not set up for searches, or the pairing code has changed."
           }
         }
       }
@@ -167,6 +184,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Searching for “%@”"
+          }
+        }
+      }
+    },
+    "lookup.withCountry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разом зі штрихкодом ваш сервер отримує країну покупки."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Along with a barcode your server gets the country where you shop."
           }
         }
       }

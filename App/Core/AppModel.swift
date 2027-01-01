@@ -43,7 +43,7 @@ final class AppModel {
     let health = HealthModel()
     let reminders = ReminderModel()
     let drafts = DraftModel()
-    let cloud = CloudModel()
+    let cloud: CloudModel
     private let exports = ExportService()
     private var services: [any DiaryService] { [health, reminders, cloud, drafts, exports] }
 
@@ -58,6 +58,7 @@ final class AppModel {
         self.configuration = configuration
         appearance = configuration.appearance ?? SharedChoices.appearance
         clock = configuration.clock
+        cloud = CloudModel(transport: configuration.serverTransport)
         #if DEBUG
         if configuration.damagesStore {
             // The newest changes stand in a second file, and a store that is broken alone is repaired from them.
@@ -76,6 +77,9 @@ final class AppModel {
     var calendar: ReportingCalendar { preferences.calendar }
     /// Zone the phone is in now. New entries keep it, so that lunch abroad stays lunch at one o'clock.
     var zoneID: String { reminders.deviceZone.identifier }
+    /// What a clock on the wall shows here. A meal gets its name from it, also on a trip, where the zone of the diary goes
+    /// on deciding the day.
+    func localTime(of moment: Date) -> LocalTime { ReportingCalendar(zoneID: zoneID).localTime(of: moment) }
     var display: Display { Display(preferences: preferences) }
     var usesFakeServices: Bool { configuration.usesFakeServices }
     var diaryDirectory: URL { configuration.storeDirectory }
@@ -129,7 +133,10 @@ final class AppModel {
             #endif
         } catch {
             // The settings are in the diary that did not open. The language is also known without it.
-            if let language = SharedChoices.language.flatMap(AppLanguage.init(rawValue:)) { Localizer.use(language) }
+            if let language = SharedChoices.language.flatMap(AppLanguage.init(rawValue:)) {
+                preferences.language = language
+                Localizer.use(language)
+            }
             if await !stopIfDamaged() { phase = .failed(UserMessage.text(for: error, otherwise: tr("error.notOpened"))) }
         }
     }
@@ -163,7 +170,10 @@ final class AppModel {
 
     private func reloadPreferences() async throws {
         let stored = try await load { try $0.find(Preferences.self, Preferences.recordID) }
-        preferences = stored?.value ?? Preferences()
+        // An empty diary after a damaged or an erased one: the person still reads the same language.
+        var fresh = Preferences()
+        fresh.language = preferences.language
+        preferences = stored?.value ?? fresh
         preferencesRevision = stored?.revision
         Localizer.use(preferences.language)
         SharedChoices.language = preferences.language.rawValue
@@ -331,15 +341,33 @@ final class AppModel {
     // MARK: Erase
 
     /// Removes the diary and everything next to it from this phone. Apple Health is not touched.
+    ///
+    /// The files go as a whole and before anything else. Removing single records needs free space and a file in order, and
+    /// this has to work on a full phone and with a broken diary too.
     func eraseDiary() async throws {
         guard let database else { throw AppError.notReady }
-        for service in services { try await service.erase() }
-        try await database.eraseEverything()
-        self.database = nil
         undoOffer = nil
-        try ProtectedDirectory.remove(configuration.storeDirectory)
-        self.database = try await DiaryDatabase.open(.directory(configuration.storeDirectory), clock: clock)
-        try await reloadPreferences()
+        // For whoever is still waiting to read, such as the reminders. They must not bring anything back.
+        try? await database.eraseEverything()
+        self.database = nil
+        var trouble = tr("settings.eraseIncomplete")
+        do {
+            try ProtectedDirectory.remove(configuration.storeDirectory)
+            var leftover: (any Error)?
+            for service in services {
+                do { try await service.erase() } catch { leftover = leftover ?? error }
+            }
+            if let leftover { throw leftover }
+            trouble = tr("error.notOpened")
+            self.database = try await DiaryDatabase.open(.directory(configuration.storeDirectory), clock: clock)
+            try await reloadPreferences()
+        } catch {
+            // Without a diary no screen works. The start screen says what happened and opens it again.
+            phase = .failed(trouble)
+            throw error
+        }
+        isDamaged = false
+        phase = .ready
         router.reset()
         followToday()
         selectedDay = today

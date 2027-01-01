@@ -13,6 +13,8 @@ final class ShareModel {
     /// Small copies for the screen. Ten decoded photos would be more than iOS lets an extension use.
     private(set) var thumbnails: [UIImage] = []
     private(set) var skipped = 0
+    /// Why the last attempt to save failed. Words and pictures are still there, so it can be tried again.
+    private(set) var problem: String?
     var note = ""
     /// More words than the diary keeps. The rest is cut off, and the person has to know.
     var isTooLong: Bool { note.count > SharedInbox.Limits.textLength }
@@ -44,6 +46,7 @@ final class ShareModel {
 
     func save() async {
         guard canSave else { return }
+        problem = nil
         phase = .saving
         guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String,
               let inbox = SharedInbox(appGroup: group) else {
@@ -53,8 +56,12 @@ final class ShareModel {
         do {
             try inbox.save(text: note, pictures: pictures, at: .now)
             phase = .saved
+        } catch CocoaError.fileWriteOutOfSpace {
+            problem = ShareText.tr("share.diskFull")
+            phase = .ready
         } catch {
-            phase = .failed(ShareText.tr("share.notSaved"))
+            problem = ShareText.tr("share.notSaved")
+            phase = .ready
         }
     }
 

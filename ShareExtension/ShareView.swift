@@ -39,6 +39,7 @@ struct ShareView: View {
             }
         case .ready:
             LabelPage {
+                if let problem = model.problem { problemNote(problem) }
                 if !model.pictures.isEmpty { pictures }
                 if model.skipped > 0 { FootNote(tr("share.skipped")).accessibilityIdentifier("share.skipped") }
                 TextField(tr("share.note"), text: $model.note, prompt: Text(tr("share.note")).foregroundStyle(.inkSoft), axis: .vertical)
@@ -66,6 +67,13 @@ struct ShareView: View {
             }
             .scrollIndicators(.hidden)
         }
+    }
+
+    private func problemNote(_ problem: String) -> some View {
+        Label(problem, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(Theme.clay)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("share.problem")
     }
 
     private func tr(_ key: String) -> String { ShareText.tr(key) }

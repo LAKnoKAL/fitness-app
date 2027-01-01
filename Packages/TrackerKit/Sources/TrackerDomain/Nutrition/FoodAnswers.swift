@@ -18,9 +18,9 @@ extension FoodSnapshot {
         case .piecesPerPackage: .piece
         case .pieceWeight, .cookedYield, .density: .gram
         case .amount: basis.unit
-        case .packageNetContent, .batchYield:
+        case .packageNetContent, .batchYield, .servingSize:
             if let entered, entered == .milliliter || entered == .gram { entered } else { contentUnit }
-        case .servingSize, .spoonCalibration: contentUnit
+        case .spoonCalibration: contentUnit
         }
     }
 
@@ -77,4 +77,12 @@ extension FoodSnapshot {
             return copy
         }
     }
+}
+
+extension MealComponent {
+    /// What can be taken for granted about an amount. It no longer holds when somebody states one. The rest is about the food.
+    public static let assumptionsAboutAmount = Set(
+        [ProposedItem.Assumption.unit, .total, .usualAmount].map(\.rawValue) + [ItemResolver.approximate]
+            + [DishAssumption.typicalPortion, .splitOfPrintedWeight, .volumeAsWeight, .ediblePartOfWhole].map(\.rawValue)
+    )
 }

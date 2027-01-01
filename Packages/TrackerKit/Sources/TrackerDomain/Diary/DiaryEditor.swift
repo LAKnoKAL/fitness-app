@@ -7,8 +7,11 @@ public struct DayImpact: Sendable, Equatable, Identifiable {
     public let after: NutrientTotals
     public var id: LocalDate { date }
 
-    public func change(in nutrient: NutrientID) -> Rational {
-        after[nutrient].known - before[nutrient].known
+    /// `nil` when the only thing that changed is how much is unknown.
+    public func change(in nutrient: NutrientID) -> Rational? {
+        let before = before[nutrient], after = after[nutrient]
+        if before.knownCount == after.knownCount, before.unknownCount != after.unknownCount { return nil }
+        return after.known - before.known
     }
 }
 
@@ -35,10 +38,13 @@ public struct PortionSplit: Sendable, Hashable {
     public struct Rest: Sendable, Hashable {
         public var instant: Date
         public var slot: MealSlot
+        /// Exact only when somebody stated the hour.
+        public var precision: TimePrecision
 
-        public init(instant: Date, slot: MealSlot) {
+        public init(instant: Date, slot: MealSlot, precision: TimePrecision = .mealSlot) {
             self.instant = instant
             self.slot = slot
+            self.precision = precision
         }
     }
 
@@ -355,7 +361,7 @@ public struct DiaryEditor {
         if let rest = split.rest, split.eaten < 1 {
             changes.append((nil, MealEntry(
                 id: StableID.make("split-rest", operationID.uuidString), title: batch.name, slot: rest.slot,
-                state: .planned, instant: rest.instant, zoneID: zoneID,
+                state: .planned, instant: rest.instant, zoneID: zoneID, timePrecision: rest.precision,
                 components: [part(1 - split.eaten, "rest")], origin: EntryOrigin(.batch)
             )))
         }

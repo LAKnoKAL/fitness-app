@@ -150,6 +150,32 @@ final class FirstStartTests: XCTestCase {
     }
 }
 
+/// Settings that take something over without a button of their own, and the one that removes everything.
+@MainActor
+final class SettingsTests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    /// Going back is enough. The food once vanished without a word, and the next menu advice could recommend it.
+    func testAFoodThatWasTypedIsKeptOnTheWayBack() {
+        let driver = AppDriver().launch(store: "exclusions", demo: "empty", extra: ["-uiTestScreen", "settings"])
+        driver.tapText("Не пропонувати")
+        driver.type("арахіс", into: "exclusions.field")
+        capture("settings-exclusions")
+        driver.app.navigationBars.buttons.firstMatch.tap()
+        driver.tapText("Не пропонувати")
+        XCTAssertTrue(driver.app.staticTexts["арахіс"].waitForExistence(timeout: 8))
+    }
+
+    /// Whoever reads English gets the first screen of the empty diary in English too.
+    func testErasingStartsOverInTheSameLanguage() {
+        let driver = AppDriver().launch(store: "erase", demo: "fish", language: "en")
+        driver.tap("settings.button")
+        driver.tap("settings.erase")
+        driver.tap("settings.eraseConfirm")
+        driver.expect("onboarding.start", shows: "Set daily targets")
+    }
+}
+
 /// A broken file must not lock anybody out of the app, and nothing of it is thrown away in silence.
 @MainActor
 final class DamagedDiaryTests: XCTestCase {

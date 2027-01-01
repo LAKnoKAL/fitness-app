@@ -409,6 +409,40 @@
         }
       }
     },
+    "settings.eraseIncomplete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стерти вдалося не все. Відкрийте щоденник і зітріть його ще раз."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not everything was erased. Open the diary and erase it once more."
+          }
+        }
+      }
+    },
+    "settings.eraseKeepsPreset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваші початкові значення, вбудовані в цю збірку програми, лишаться, доки ви не видалите саму програму."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your starting values that are built into this copy of the app stay until you delete the app itself."
+          }
+        }
+      }
+    },
     "settings.eraseQuestion" : {
       "extractionState" : "manual",
       "localizations" : {

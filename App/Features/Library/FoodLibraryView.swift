@@ -80,29 +80,22 @@ struct FoodLibraryView: View {
         }
         .sheet(isPresented: $isAdding) {
             NavigationStack {
-                FoodEditorForm(draft: FoodDraftForm(), itemID: nil) { _ in isAdding = false }
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { isAdding = false } }
-                    }
+                FoodEditorForm(draft: FoodDraftForm(), itemID: nil, onCancel: { isAdding = false }) { _ in isAdding = false }
             }
         }
         .sheet(isPresented: $isNamingRecipe) { SaveRecipeSheet { app.router.push(.recipe($0)) }.labelStyles() }
         // Its values can be looked at, corrected, and kept as a product.
         .sheet(item: $remembered) { component in
             NavigationStack {
-                FoodEditorForm(draft: FoodDraftForm(component.food), itemID: nil) { _ in remembered = nil }
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { remembered = nil } }
-                    }
+                FoodEditorForm(draft: FoodDraftForm(component.food), itemID: nil, onCancel: { remembered = nil }) { _ in remembered = nil }
             }
             .labelStyles()
         }
         .sheet(item: $starter) { starter in
             NavigationStack {
-                FoodEditorForm(draft: starter.draft(in: app.preferences.language), itemID: nil, isFavorite: true) { _ in self.starter = nil }
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { self.starter = nil } }
-                    }
+                FoodEditorForm(
+                    draft: starter.draft(in: app.preferences.language), itemID: nil, isFavorite: true, onCancel: { self.starter = nil }
+                ) { _ in self.starter = nil }
             }
         }
         .reloads(for: 0, in: app, load)
@@ -116,13 +109,14 @@ struct FoodLibraryView: View {
         let now = app.clock.now
         do {
             state = .loaded(try await app.load { store in
-                let foods = try store.fetch(FoodItem.self).map(\.value), saved = Set(foods.map(\.id))
+                let foods = try store.fetch(FoodItem.self).map(\.value)
+                let recent = MealSuggestions.recentComponents(from: try AddHome.recentMeals(before: now, in: store), limit: 8)
                 return Content(
                     foods: foods.sorted { ($0.isFavorite ? 0 : 1, $0.snapshot.name) < ($1.isFavorite ? 0 : 1, $1.snapshot.name) },
-                    recent: MealSuggestions.recentComponents(from: try AddHome.recentMeals(before: now, in: store), limit: 8).filter {
-                        !($0.link?.foodID.map(saved.contains) ?? false) && $0.food.basis.unit != .batch && !$0.food.nutrients.isEmpty
+                    recent: MealSuggestions.unsaved(recent, library: foods).filter {
+                        $0.food.basis.unit != .batch && !$0.food.nutrients.isEmpty
                     },
-                    recipes: try store.fetch(Recipe.self).map(\.value).sorted { $0.name < $1.name },
+                    recipes: try store.fetch(Recipe.self).map { $0.value.withProducts(from: foods) }.sorted { $0.name < $1.name },
                     batches: try BatchContent.open(in: store)
                 )
             })
@@ -154,7 +148,7 @@ struct FoodDetailView: View {
                     HeroNumber(text: app.display.energy(food.nutrients[.energy]?.value, unit: false), unit: app.display.energyUnit)
                     Rule(weight: .heavy)
                     ForEach(NutrientID.allKnown.filter { $0 != .energy && food.nutrients[$0] != nil }, id: \.self) { id in
-                        LabelRow(name: app.display.name(id), value: app.display.nutrient(id, food.nutrients[id]?.value))
+                        LabelRow(name: app.display.name(id), value: app.display.amount(id, food.nutrients[id]))
                         Rule()
                     }
                 }
@@ -180,10 +174,7 @@ struct FoodDetailView: View {
             .toolbar { Button(tr("meal.change")) { isEditing = true } }
             .sheet(isPresented: $isEditing) {
                 NavigationStack {
-                    FoodEditorForm(draft: FoodDraftForm(food), itemID: foodID) { _ in isEditing = false }
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button(tr("common.cancel")) { isEditing = false } }
-                        }
+                    FoodEditorForm(draft: FoodDraftForm(food), itemID: foodID, onCancel: { isEditing = false }) { _ in isEditing = false }
                 }
             }
             .confirmationDialog(tr("food.deleteQuestion"), isPresented: $isConfirmingDelete, titleVisibility: .visible) {
@@ -330,10 +321,15 @@ struct RecipeView: View {
     private func load() async {
         let id = recipeID
         do {
-            guard let recipe = try await app.load({ try $0.find(Recipe.self, id) }) else {
-                throw StoreError.notFound(RecordKey(.recipe, id))
+            let found = try await app.load { store in
+                (recipe: try store.find(Recipe.self, id), foods: try store.fetch(FoodItem.self).map(\.value))
             }
-            state = .loaded(recipe)
+            guard let recipe = found.recipe else { throw StoreError.notFound(RecordKey(.recipe, id)) }
+            // Shown the way it would be cooked now.
+            state = .loaded(Versioned(
+                value: recipe.value.withProducts(from: found.foods), revision: recipe.revision, isDeleted: recipe.isDeleted,
+                updatedAt: recipe.updatedAt
+            ))
         } catch {
             state = .failed(UserMessage.text(for: error))
         }
