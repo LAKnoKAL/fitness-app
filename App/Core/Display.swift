@@ -175,6 +175,9 @@ struct Display: Equatable {
         id.contains("/") && !id.hasPrefix("Etc/") && TimeZone(identifier: id) != nil ? city(id) : id
     }
 
+    /// What was eaten, or the name of the meal when nothing was, as in "no breakfast today".
+    static func name(of meal: MealEntry) -> String { meal.displayName.isEmpty ? tr("meal.\(meal.slot.rawValue)") : meal.displayName }
+
     /// "Сьогодні", "Вчора" or "пн, 21 грудня".
     func dayTitle(_ day: LocalDate, today: LocalDate) -> String {
         switch today.days(until: day) {

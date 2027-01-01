@@ -783,15 +783,12 @@ final class ConversationModel {
         let receipt = try await app.apply(preview.transaction)
         let changed = preview.meals.first.flatMap { $0.after ?? $0.before }
         await settle(
-            turn, tr("operation.\(receipt.operation.action.rawValue)") + ": " + (changed.map(Self.name) ?? ""), operationIDs: [operationID],
+            turn, tr("operation.\(receipt.operation.action.rawValue)") + ": " + (changed.map(Display.name) ?? ""), operationIDs: [operationID],
             mealID: changed?.id, in: app
         )
         // The label did its job, and its pictures are not needed any more.
         if let draftID = turn.draftID { await app.drafts.discard(draftID, in: app) }
     }
-
-    /// A skipped meal has no food to be named after.
-    private static func name(of meal: MealEntry) -> String { meal.displayName.isEmpty ? tr("meal.\(meal.slot.rawValue)") : meal.displayName }
 
     /// The person said whether food that looks logged already is the same or more of it.
     func answerRepeat(_ componentID: UUID, isMore: Bool, of turn: Turn) {

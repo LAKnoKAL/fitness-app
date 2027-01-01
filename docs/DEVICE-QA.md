@@ -16,6 +16,8 @@ The simulator cannot show whether these work. Use invented entries first. Write 
 - [ ] Photograph the front and back of a real pack, add "200 г" and send. Compare every number with the pack.
 - [ ] Photograph a curved can, a shiny pack and one in poor light. Unreadable values are asked about, not invented.
 - [ ] Scan the barcode of a product you saved before.
+- [ ] With a server connected, photograph a plate and answer "Усе". There is one entry with the amount the photo showed.
+- [ ] Write two lines after a photo, close the app and open the draft again. The words and the day are still there.
 - [ ] Take several overlapping screenshots of a delivery app and ask "Підбери обід". No sold-out dish is offered and no price is read as a weight.
 - [ ] Share two screenshots from Photos to Tracker, lock the phone, unlock it and open the app. The draft with both is on Today.
 - [ ] Open the app, go to the home screen and open the app switcher. The card of Tracker is blank.

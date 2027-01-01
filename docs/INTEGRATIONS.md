@@ -31,6 +31,8 @@ OpenAI keeps abuse monitoring logs for up to 30 days even though the server asks
 
 Health data, pills, goals, your profile and the diary are never part of a request. The server refuses any field it does not know.
 
+The server asks the model to quote the printed ingredients of a menu dish. The app reads them for allergies and for its estimate.
+
 ### Why a ChatGPT subscription cannot be used
 
 OpenAI separates signing in from using the subscription of the person who signed in. On 2026-12-27 its documentation offered the second only to open-source apps, locally hosted apps and selected partners. A private iPhone app is in none of these groups. Settings show the option as unavailable and say why. The app does not switch to the paid interface on its own.

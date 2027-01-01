@@ -147,7 +147,7 @@ private struct MealTotal: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(meal.displayName).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Text(Display.name(of: meal)).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text(when).foregroundStyle(.inkSoft).padding(.top, Space.xs)
             if let energy = meal.totals[.energy].knownValue {
                 HeroNumber(
@@ -362,7 +362,7 @@ struct MealChangeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text((change.after ?? change.before)?.displayName ?? "").fontWeight(.semibold)
+            Text((change.after ?? change.before).map(Display.name) ?? "").fontWeight(.semibold)
             if let after = change.after {
                 Text(app.display.dayTitle(app.calendar.localDate(of: after.instant), today: app.today)
                     + ", " + tr("meal.state.\(after.state.rawValue)").lowercased())

@@ -43,7 +43,7 @@ struct MealRow: View {
     var body: some View {
         Button { app.router.push(.meal(meal.id)) } label: {
             LabelRow(
-                name: meal.displayName, value: app.display.total(.energy, meal.totals[.energy]), detail: detail, opens: true
+                name: Display.name(of: meal), value: app.display.total(.energy, meal.totals[.energy]), detail: detail, opens: true
             )
         }
         .buttonStyle(.plain)
