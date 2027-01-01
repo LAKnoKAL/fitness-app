@@ -56,7 +56,7 @@ struct RecordWords {
             let goal = try value(GoalRevision.self), text = goalText(goal.metric)
             return Line(
                 title: text.name + ", " + tr("goals.per.\(goal.period.rawValue)").lowercased(),
-                content: [tr("goals.fromValue", display.dayText(goal.effectiveFrom), text.target(goal.target))]
+                content: [tr("goals.fromValue", display.dayText(goal.effectiveFrom), text.target(goal.target).lowercasedFirst)]
             )
         case .goalOverride:
             let oneOff = try value(GoalOverride.self), text = goalText(oneOff.metric)

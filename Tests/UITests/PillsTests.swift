@@ -419,7 +419,7 @@ final class PillsTests: XCTestCase {
         driver.tap("dose.snooze.30")
         driver.tap("dose.save")
         scrollToTop(driver)
-        reveal("dose.due", "нагадування о 18:1", in: driver)
+        reveal("dose.due", "нагадування о\u{00A0}18:1", in: driver)
     }
 
     // MARK: Today

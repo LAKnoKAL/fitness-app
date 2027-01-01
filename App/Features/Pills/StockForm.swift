@@ -34,8 +34,8 @@ struct StockForm: View {
                                 title: tr(isRefill ? "stock.packSize" : "stock.counted") + ", " + unit, value: $units, placeholder: Display.unknown
                             )
                             .focused($isFocused)
-                            .frame(minWidth: 60)
                             .accessibilityIdentifier("stock.units")
+                            .filledNumber()
                             Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true).layoutPriority(1)
                         }
                     }
@@ -44,7 +44,7 @@ struct StockForm: View {
                             .accessibilityIdentifier("stock.threshold")
                     }
                 } footer: {
-                    FootNote(tr(isRefill ? "stock.refillHint" : "stock.countHint"))
+                    ListNote(tr(isRefill ? "stock.refillHint" : "stock.countHint"))
                 }
                 if let failure { Notice(.problem, failure) }
             }

@@ -49,10 +49,9 @@ struct DoseForm: View {
                 DoseHead(subject: subject)
                 DoseFacts(subject: subject, now: now)
             }
-            if answers.count > 1 {
-                ListSection(tr(subject.recorded == nil ? "dose.answer" : "dose.answer.change")) {
-                    AnswerPicker(answers: answers, answer: $answer).listRowSeparator(.hidden)
-                }
+            // Without a choice the heading still says where the facts end and the form begins.
+            ListSection(tr(subject.recorded == nil ? "dose.answer" : "dose.answer.change")) {
+                if answers.count > 1 { AnswerPicker(answers: answers, answer: $answer).listRowSeparator(.hidden) }
             }
             details
             if let failure { Notice(.problem, failure).accessibilityIdentifier("dose.failure") }
@@ -62,8 +61,9 @@ struct DoseForm: View {
                         .rowActionStyle()
                         .accessibilityIdentifier("dose.withdraw")
                 } footer: {
-                    FootNote(withdrawHint)
+                    ListNote(withdrawHint)
                 }
+                .continuesList()
             }
             if !subject.past.isEmpty { PastSection(steps: subject.past) }
         }
@@ -95,10 +95,13 @@ struct DoseForm: View {
                 WordsField(title: tr("dose.note"), text: $note)
             } footer: {
                 if amountHint != nil || countHint != nil {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         if let hint = amountHint { FootNote(hint) }
                         if let hint = countHint { FootNote(hint).accessibilityIdentifier("dose.beforeCount") }
                     }
+                    .listNote()
+                    // The button to take the record back begins with a line.
+                    .padding(.bottom, Space.s)
                 }
             }
         case .snooze:
@@ -107,17 +110,18 @@ struct DoseForm: View {
             )
         case .skipped:
             Section {
-                WordsField(title: tr("dose.reason"), text: $reason).accessibilityIdentifier("dose.reason")
+                WordsField(title: tr("dose.reason"), text: $reason, id: "dose.reason")
                 ChoiceRow(
                     options: ["notWithMe", "ranOut", "unwell", "doctor"].map { tr("dose.reason.\($0)") }, selection: $reason,
                     title: \.capitalizedFirst, id: { "dose.reason." + $0 }
                 )
+                .padding(.vertical, Space.s)
                 .listRowSeparator(.hidden)
             } footer: {
-                FootNote(tr("dose.skipHint"))
+                ListNote(tr("dose.skipHint")).padding(.bottom, Space.s)
             }
         case .unknown:
-            Section {} footer: { FootNote(tr(subject.returnsToStock ? "dose.unknownHint.stock" : "dose.unknownHint")) }
+            Section {} footer: { ListNote(tr(subject.returnsToStock ? "dose.unknownHint.stock" : "dose.unknownHint")).padding(.bottom, Space.s) }
         }
     }
 
@@ -241,7 +245,7 @@ private struct DoseHead: View {
     var body: some View {
         let label = subject.label
         VStack(alignment: .leading, spacing: 0) {
-            Text(caption).font(.headline)
+            Text(caption).font(.headline).accessibilityIdentifier("dose.planned")
             if let units = shownUnits {
                 HeroNumber(text: app.display.amount(units), unit: app.display.unitWord(for: units, of: label))
                     .accessibilityIdentifier("dose.amount")
@@ -284,18 +288,15 @@ private struct DoseFacts: View {
             valueDetail: isLastIntake ? nil : subject.prompt.lastIntake.map { app.display.units($0.units, of: $0.label) }
         )
         .accessibilityIdentifier("dose.last")
-        if let directions = subject.product.directions {
-            LabelRow(name: tr("pills.directions"), value: "", detail: directions)
-        }
+        if let directions = subject.product.directions { DirectionsRow(text: directions) }
         if let adjustment = subject.occurrence?.adjustment, adjustment != .none {
-            Notice(.info, tr("schedule.adjusted.\(adjustment.rawValue)", subject.occurrence?.time.text ?? ""))
+            Notice(.info, tr("schedule.adjusted.\(adjustment.rawValue)", subject.occurrence?.time.text ?? "")).padding(.vertical, Space.s)
         }
-        if subject.isPaused { Notice(.info, tr(subject.isInPause ? "dose.inPause" : "dose.paused")).accessibilityIdentifier("dose.paused") }
+        if subject.isPaused {
+            Notice(.info, tr(subject.isInPause ? "dose.inPause" : "dose.paused")).padding(.vertical, Space.s).accessibilityIdentifier("dose.paused")
+        }
         if subject.recorded == nil, let occurrence = subject.occurrence, occurrence.instant > now {
-            Notice(.info, tr("dose.early", app.display.planned(
-                occurrence, today: app.reminders.today, phone: app.reminders.deviceZone
-            ).lowercasedFirst))
-            .accessibilityIdentifier("dose.early")
+            Notice(.info, tr("dose.early")).padding(.vertical, Space.s).accessibilityIdentifier("dose.early")
         }
     }
 
@@ -306,6 +307,20 @@ private struct DoseFacts: View {
         guard let last = subject.prompt.lastIntake else { return tr("dose.last.none") }
         if isLastIntake { return tr("dose.last.thisOne") }
         return app.display.moment(of: last, today: app.reminders.today, phone: app.reminders.deviceZone)
+    }
+}
+
+/// What the doctor or the leaflet says, as it was typed. The words matter more than their heading.
+struct DirectionsRow: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(tr("pills.directions")).font(.footnote).foregroundStyle(.inkSoft)
+            Text(text).foregroundStyle(.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, Space.m)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -327,7 +342,7 @@ private struct PastSection: View {
                 name: app.display.state(of: dose, today: app.reminders.today, phone: phone).capitalizedFirst,
                 value: dose.status.isIntake ? app.display.units(dose.units, of: dose.label) : "",
                 detail: [tr("dose.past.entered", moment(step.at).lowercasedFirst), dose.reason, dose.note]
-                    .compactMap(\.self).joined(separator: " · ")
+                    .compactMap(\.self).joined(separator: "\u{00A0}· ")
             )
         case .withdrawn: LabelRow(name: tr("dose.past.withdrawn"), value: "", detail: moment(step.at))
         case .snoozed(let alert):
@@ -357,11 +372,27 @@ private struct AnswerPicker: View {
 struct WordsField: View {
     let title: String
     @Binding var text: String
+    /// Under a heading that names it, a longer text gets the whole width.
+    var isWide = false
+    /// For tests. From outside it would name the surface behind the field as well.
+    var id = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField(title, text: $text, prompt: Text(title).foregroundStyle(.inkSoft), axis: .vertical)
+        if isWide {
+            field(prompt: title).padding(.vertical, Space.s)
+        } else {
+            // There is nothing else to tap here, so the whole row leads to its field.
+            FieldRow(title) { field(prompt: "") }.onTapGesture { isFocused = true }
+        }
+    }
+
+    private func field(prompt: String) -> some View {
+        TextField(title, text: $text, prompt: Text(prompt).foregroundStyle(.inkSoft), axis: .vertical)
             .lineLimit(1...6)
-            .padding(.vertical, Space.m)
+            .focused($isFocused)
+            .accessibilityIdentifier(id)
+            .filledWords()
     }
 }
 
@@ -381,10 +412,11 @@ private struct TimeChoice: View {
                     row(choices).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(tr("dose.when")).padding(.top, Space.m)
+                    Text(tr("dose.when")).padding(.top, Space.xs)
                     row(choices)
                 }
             }
+            .padding(.vertical, Space.s)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         if time.asksForDay(at: now) {
@@ -446,7 +478,7 @@ private struct SnoozeChoice: View {
                 .listRowSeparator(.hidden)
             }
         } footer: {
-            FootNote(tr("dose.snooze.hint"))
+            ListNote(tr("dose.snooze.hint"))
         }
     }
 }

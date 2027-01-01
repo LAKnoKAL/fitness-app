@@ -242,11 +242,11 @@ import TrackerDomain
 
     // MARK: Words
 
-    /// «Об одинадцятій», and «о» before every other hour. Words that end in «о» stay as they are.
+    /// «Об одинадцятій», and «о» before every other hour, on one line with it. Words that end in «о» stay as they are.
     @Test func elevenOClockTakesItsOwnPreposition() {
         Localizer.use(.ukrainian)
-        #expect(tr("dose.state.takenAt", "11:05") == "прийнято об 11:05" && tr("dose.state.takenAt", "08:05") == "прийнято о 08:05")
-        #expect(tr("reminder.hours.taken", "11:00").hasPrefix("Об 11:00") && tr("dose.remindAt", "21:11") == "Нагадати о 21:11")
+        #expect(tr("dose.state.takenAt", "11:05") == "прийнято об\u{00A0}11:05" && tr("dose.state.takenAt", "08:05") == "прийнято о\u{00A0}08:05")
+        #expect(tr("reminder.hours.taken", "11:00").hasPrefix("Об\u{00A0}11:00") && tr("dose.remindAt", "21:11") == "Нагадати о\u{00A0}21:11")
         #expect(tr("schedule.today.dropped", "було 11:00") == "Сьогодні вже не буде: було 11:00.")
     }
 

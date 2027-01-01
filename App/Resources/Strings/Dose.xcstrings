@@ -364,13 +364,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цей прийом ще попереду. Заплановано на %@."
+            "value" : "Цей прийом ще попереду."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This dose is still ahead. Planned for %@."
+            "value" : "This dose is still ahead."
           }
         }
       }
@@ -536,13 +536,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Враховано прийоми, час яких уже настав. Паузи й прийоми за потреби сюди не входять."
+            "value" : "Пораховано заплановані прийоми, час яких уже настав. Паузи не враховано, а прийоми поза розкладом показано окремо."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Counts doses that were already due. Pauses and as-needed doses are not included."
+            "value" : "Counts planned doses that were already due. Pauses are left out, off-schedule doses are shown separately."
           }
         }
       }
@@ -602,15 +602,51 @@
       "extractionState" : "manual",
       "localizations" : {
         "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Заплановано %lld"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld прийом"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld прийоми"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld прийомів"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld прийому"
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld planned"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dose"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld doses"
+                }
+              }
+            }
           }
         }
       }

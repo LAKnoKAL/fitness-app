@@ -45,7 +45,7 @@ struct PanelEditor: View {
                     Notice(.caution, tr("panel.problem.serving")).accessibilityIdentifier("panel.serving.missing")
                 }
             } footer: {
-                FootNote(tr("panel.servingHint"))
+                ListNote(tr("panel.servingHint"))
             }
             if !unclearMinerals.isEmpty {
                 Notice(
@@ -72,7 +72,7 @@ struct PanelEditor: View {
             } header: {
                 ListTitle(tr("panel.title"))
             } footer: {
-                FootNote(tr("panel.linesHint"))
+                ListNote(tr("panel.linesHint"))
             }
         }
         .navigationTitle(tr("panel.title"))
@@ -121,12 +121,12 @@ struct IngredientRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             LabelRow(
-                name: app.display.name(line.nutrient), value: line.isUnstated ? tr("panel.unstated") : sign + app.display.stated(line.amount),
+                name: app.display.name(line.nutrient), value: line.isUnstated ? tr("panel.unstated") : app.display.stated(line.amount, line.qualifier),
                 detail: line.form.map { form in
                     [tr("panel.form.\(form.rawValue)"), line.amount.carotene.map { tr("panel.carotene.\($0.rawValue)").lowercasedFirst }]
                         .compactMap(\.self).joined(separator: ", ")
                 },
-                valueDetail: line.restated.map(app.display.stated), opens: opens
+                valueDetail: line.restated.map { app.display.stated($0, line.qualifier) }, opens: opens
             )
             if let issue {
                 Text(issue).font(.footnote).foregroundStyle(Theme.clay).padding(.bottom, Space.m)
@@ -135,13 +135,15 @@ struct IngredientRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
+}
 
-    /// "<" and "≈" of the label. Such a value counts differently.
-    private var sign: String {
-        switch line.qualifier {
-        case .equals: ""
-        case .lessThan: "<\u{00A0}"
-        case .approximate: "≈\u{00A0}"
+private extension NutrientAmount.Qualifier {
+    /// As it is printed in front of a number. Such a value counts differently.
+    var sign: String? {
+        switch self {
+        case .equals: nil
+        case .lessThan: "<"
+        case .approximate: "≈"
         }
     }
 }
@@ -168,11 +170,12 @@ extension Display {
         return nil
     }
 
-    /// "25 мкг", "1000 МО" or "125 % норми ЄС", as printed.
-    func stated(_ amount: StatedAmount) -> String {
-        let number = exact(amount.value) + "\u{00A0}"
-        guard amount.unit == .percentDV else { return number + tr("common.unit.\(amount.unit.rawValue)") }
-        return number + (amount.reference.map { tr("panel.reference.\($0.rawValue)") } ?? tr("common.unit.percent_DV"))
+    /// "25 мкг", "< 1000 МО" or "125 % норми ЄС", as printed.
+    func stated(_ amount: StatedAmount, _ qualifier: NutrientAmount.Qualifier) -> String {
+        let number = (qualifier.sign.map { $0 + "\u{00A0}" } ?? "") + exact(amount.value)
+        guard amount.unit == .percentDV else { return number + "\u{00A0}" + tr("common.unit.\(amount.unit.rawValue)") }
+        // The words begin with the percent sign, and only Ukrainian has a space in front of it.
+        return number + Self.percentSign.dropLast() + (amount.reference.map { tr("panel.reference.\($0.rawValue)") } ?? tr("common.unit.percent_DV"))
     }
 }
 
@@ -201,7 +204,7 @@ private struct IngredientSheet: View {
                     .accessibilityIdentifier("ingredient.nutrient")
                     Toggle(tr("panel.isStated"), isOn: $draft.isStated.animation()).accessibilityIdentifier("ingredient.isStated")
                 } footer: {
-                    if !draft.isStated { FootNote(tr("panel.unstatedHint")) }
+                    if !draft.isStated { ListNote(tr("panel.unstatedHint")) }
                 }
                 if draft.isStated { amounts }
                 if !draft.forms.isEmpty { form }
@@ -213,9 +216,9 @@ private struct IngredientSheet: View {
                         )
                         .listRowSeparator(.hidden)
                     } header: {
-                        ListTitle(tr("panel.carotene", app.display.stated(statement.amount)))
+                        ListTitle(tr("panel.carotene", app.display.stated(statement.amount, draft.qualifier)))
                     } footer: {
-                        FootNote(tr("panel.caroteneHint"))
+                        ListNote(tr("panel.caroteneHint"))
                     }
                 }
             }
@@ -244,7 +247,7 @@ private struct IngredientSheet: View {
             } header: {
                 ListTitle(tr("panel.form.mineral"))
             } footer: {
-                FootNote(tr("panel.form.mineralHint"))
+                ListNote(tr("panel.form.mineralHint"))
             }
         } else {
             Section {
@@ -253,7 +256,7 @@ private struct IngredientSheet: View {
                 }
                 .accessibilityIdentifier("ingredient.form")
             } footer: {
-                FootNote(tr("panel.form.vitaminHint"))
+                ListNote(tr("panel.form.vitaminHint"))
             }
         }
     }
@@ -262,19 +265,22 @@ private struct IngredientSheet: View {
 
     private var amounts: some View {
         Section {
-            StatedAmountRow(title: tr("panel.amount"), units: draft.units, text: $draft.text, unit: $draft.unit, reference: $draft.reference)
-                .accessibilityIdentifier("ingredient.amount")
+            StatedAmountRow(
+                title: tr("panel.amount"), units: draft.units, sign: draft.qualifier.sign, text: $draft.text, unit: $draft.unit,
+                reference: $draft.reference
+            )
+            .accessibilityIdentifier("ingredient.amount")
             unclear(isSecond: false)
             Toggle(tr("panel.restated"), isOn: $draft.isRestated.animation())
             if draft.isRestated {
                 StatedAmountRow(
-                    title: tr("panel.amount.second"), units: draft.units, text: $draft.secondText, unit: $draft.secondUnit,
-                    reference: $draft.reference
+                    title: tr("panel.amount.second"), units: draft.units, sign: draft.qualifier.sign, text: $draft.secondText,
+                    unit: $draft.secondUnit, reference: $draft.reference
                 )
                 unclear(isSecond: true)
             }
         } footer: {
-            FootNote(draft.visibleText.map { tr("panel.inPicture", $0) } ?? tr("panel.amountHint"))
+            ListNote(draft.visibleText.map { tr("panel.inPicture", $0) } ?? tr("panel.amountHint"))
         }
     }
 
@@ -291,6 +297,8 @@ private struct IngredientSheet: View {
 private struct StatedAmountRow: View {
     let title: String
     let units: [NutrientUnit]
+    /// "<" or "≈", when the label says so.
+    let sign: String?
     /// Kept as typed, because the unit is often chosen after the number and decides what "5,000" means.
     @Binding var text: String
     @Binding var unit: NutrientUnit
@@ -300,18 +308,19 @@ private struct StatedAmountRow: View {
     var body: some View {
         FieldRow(title) {
             HStack(spacing: Space.s) {
+                if let sign { Text(sign).foregroundStyle(.inkSoft) }
                 TextField(title, text: $text, prompt: Text(verbatim: Display.unknown).foregroundStyle(.inkSoft))
                     .keyboardType(.decimalPad)
                     .focused($isFocused)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
-                    .frame(minWidth: 60)
                     .accessibilityLabel(title)
                     .onChange(of: isFocused) { _, focused in
                         // Like every other number: the next digit replaces the old one.
                         guard focused, !text.isEmpty else { return }
                         Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
                     }
+                    .filledNumber()
                 Picker(tr("entry.unit"), selection: $unit) {
                     ForEach(units, id: \.self) { Text(tr("common.unit.\($0.rawValue)")).tag($0) }
                 }
@@ -349,7 +358,7 @@ private struct UnclearAmount: View {
 }
 
 /// One line as it is being typed.
-private struct IngredientDraft {
+struct IngredientDraft {
     var nutrient: NutrientID?
     var isStated = true
     var text = ""
@@ -361,8 +370,9 @@ private struct IngredientDraft {
     var form: NutrientForm?
     private var carotene: CaroteneWeight?
     private var secondCarotene: CaroteneWeight?
-    /// Kept from a scanned or imported label.
-    private var qualifier = NutrientAmount.Qualifier.equals
+    /// Kept from a scanned or imported label, until somebody types another number.
+    var qualifier: NutrientAmount.Qualifier { text == printed.text ? printed.qualifier : .equals }
+    private var printed = (text: "", qualifier: NutrientAmount.Qualifier.equals)
     private(set) var visibleText: String?
     private let decimalSeparator: String
 
@@ -387,7 +397,6 @@ private struct IngredientDraft {
         guard let line else { return }
         nutrient = line.nutrient
         form = line.form
-        qualifier = line.qualifier
         visibleText = line.visibleText
         unit = line.nutrient.definition.unit
         guard !line.isUnstated else {
@@ -396,6 +405,7 @@ private struct IngredientDraft {
             return
         }
         text = typed(line.amount.value)
+        printed = (text, line.qualifier)
         unit = line.amount.unit
         reference = line.amount.reference ?? line.restated?.reference
         carotene = line.amount.carotene

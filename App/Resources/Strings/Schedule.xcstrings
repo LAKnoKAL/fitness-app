@@ -7,13 +7,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дії"
+            "value" : "Змінити"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actions"
+            "value" : "Change"
           }
         }
       }
@@ -366,13 +366,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Є останній день"
+            "value" : "Закінчити в певний день"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Has a last day"
+            "value" : "Stop on a certain day"
           }
         }
       }

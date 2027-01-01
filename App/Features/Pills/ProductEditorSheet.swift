@@ -259,15 +259,19 @@ private struct ProductForm: View {
             packageSection
             panelSection
             Section {
-                WordsField(title: tr("pills.directionsField"), text: $draft.directions).accessibilityIdentifier("product.directions")
+                WordsField(title: tr("pills.directionsField"), text: $draft.directions, isWide: true, id: "product.directions")
             } header: {
                 ListTitle(tr("pills.directions"))
             } footer: {
-                FootNote(tr("pills.directionsHint"))
+                ListNote(tr("pills.directionsHint"))
             }
             stockSection
             // Next to the button it would cover the field that is being typed in.
-            if let missing, typeSize.isAccessibilitySize { Section {} footer: { FootNote(missing) } }
+            if let missing, typeSize.isAccessibilitySize {
+                Section {
+                    Notice(.info, missing).padding(.vertical, Space.m).listRowSeparator(.hidden).accessibilityIdentifier("product.missing")
+                }
+            }
         }
         .navigationTitle(tr(draft.isNew ? "pills.new" : "pills.edit"))
         .bottomAction {
@@ -327,14 +331,16 @@ private struct ProductForm: View {
         Section {
             TextField(tr("pills.name"), text: $draft.name, prompt: Text(tr("pills.name")).foregroundStyle(.inkSoft))
                 .font(.title3.weight(.semibold))
-                .padding(.vertical, Space.m)
                 .focused($nameIsFocused)
                 .accessibilityIdentifier("product.name")
+                .filledWords()
+                .padding(.vertical, Space.s)
             if draft.isNew, draft.name.trimmed.isEmpty, !starters.isEmpty { starterNames }
             ChoiceRow(
                 options: ProductLabel.Category.allCases, selection: $draft.category,
                 title: { tr("pills.category.\($0.rawValue)") }, id: { "product.category.\($0.rawValue)" }
             )
+            .padding(.vertical, Space.s)
             Picker(tr("pills.form"), selection: $draft.form) {
                 if draft.form == nil { Text(tr("panel.nutrient.choose")).tag(DosageForm?.none) }
                 ForEach(DosageForm.allCases, id: \.self) { Text(tr("pills.form.\($0.rawValue)").capitalizedFirst).tag(DosageForm?.some($0)) }
@@ -347,7 +353,7 @@ private struct ProductForm: View {
                 }
                 .accessibilityIdentifier("product.unit")
                 if draft.unit == .other {
-                    WordsField(title: tr("pills.customUnit"), text: $draft.customUnit).accessibilityIdentifier("product.customUnit")
+                    WordsField(title: tr("pills.customUnit"), text: $draft.customUnit, id: "product.customUnit")
                 }
             }
             FieldRow(tr("pills.strength")) {
@@ -359,21 +365,24 @@ private struct ProductForm: View {
                         .focused($strengthIsFocused)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
-                        .frame(minWidth: 60)
                         .accessibilityIdentifier("product.strength")
+                        .filledNumber()
+                    // A question and not a value: whoever reads "500 mg" here would not see why saving is refused.
                     TextField(
-                        tr("pills.strengthUnit"), text: $draft.strengthUnit, prompt: Text(tr("pills.strengthUnit")).foregroundStyle(.inkSoft)
+                        tr("pills.strengthUnit"), text: $draft.strengthUnit,
+                        prompt: Text(tr("pills.strengthUnitPrompt")).fontWeight(.regular).foregroundStyle(.inkSoft)
                     )
-                        .frame(maxWidth: 96)
+                        .multilineTextAlignment(.leading)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .accessibilityIdentifier("product.strengthUnit")
+                        .filledNumber()
                 }
             }
         } header: {
             ListTitle(tr("pills.package"))
         } footer: {
-            FootNote(tr("pills.strengthHint"))
+            ListNote(tr("pills.strengthHint"))
         }
     }
 
@@ -413,7 +422,7 @@ private struct ProductForm: View {
             .accessibilityIdentifier("product.panel")
             if draft.category == .supplement { PanelScanButton(onRead: take) }
         } footer: {
-            FootNote(tr(draft.category == .supplement ? "panel.hint.supplement" : "panel.hint.medication"))
+            ListNote(tr(draft.category == .supplement ? "panel.hint.supplement" : "panel.hint.medication"))
         }
         .confirmationDialog(
             tr("panel.scan.replace"),
@@ -462,7 +471,7 @@ private struct ProductForm: View {
         } header: {
             ListTitle(tr("stock.title"))
         } footer: {
-            FootNote(tr("stock.hint"))
+            ListNote(tr("stock.hint"))
         }
     }
 

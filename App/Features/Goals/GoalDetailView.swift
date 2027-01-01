@@ -23,11 +23,10 @@ struct GoalDetailView: View {
             LabelList {
                 Section {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(GoalText.period(key.period, of: key.metric)).font(.headline)
+                        Text(title(of: current?.target)).font(.headline)
                         if let target = current?.target {
                             HeroNumber(text: text.format.target(target, unit: false), unit: text.unit).accessibilityIdentifier("goal.value")
-                            Text(tr("goals.style.\(target.style.rawValue)") + ". " + tr("goals.since", app.display.dayText(current!.start(in: app.calendar), year: true)))
-                                .foregroundStyle(.inkSoft)
+                            Text(tr("goals.since", app.display.dayText(current!.start(in: app.calendar), year: true))).foregroundStyle(.inkSoft)
                         } else {
                             Text(tr("goals.none")).font(.title2.weight(.bold)).accessibilityIdentifier("goal.value")
                         }
@@ -60,18 +59,24 @@ struct GoalDetailView: View {
         .reloads(for: key, in: app, load)
     }
 
+    /// "На тиждень, не менше": whether the number is a floor or a ceiling. A range says it itself.
+    private func title(of target: GoalTarget?) -> String {
+        let style = target.flatMap { $0.style == .range ? nil : tr("goals.style.\($0.style.rawValue)").lowercased() }
+        return [GoalText.period(key.period, of: key.metric), style].compactMap(\.self).joined(separator: ", ")
+    }
+
     @ViewBuilder private func sums(_ target: TargetReport, _ text: GoalText) -> some View {
         if let rolled = target.rolled {
             Section {
-                LabelRow(name: tr("goals.rolled"), value: text.format.target(rolled), detail: tr("goals.rolledDays", target.rolledDays))
+                LabelRow(
+                    name: tr("goals.rolled"), value: text.format.target(rolled),
+                    detail: MetricFormat.joined(tr("goals.rolledDays", target.rolledDays), GoalText.rolledNote(target, text.format))
+                )
                 if let explicit = target.explicit { LabelRow(name: GoalText.period(key.period, of: key.metric), value: text.format.target(explicit)) }
-                if let difference = target.explicitDifference {
-                    LabelRow(name: tr("goals.difference"), value: text.format.value(difference, signed: true))
-                }
             } header: {
                 ListTitle(tr("goals.now.\(key.period.rawValue)"))
             } footer: {
-                if target.explicit != nil { FootNote(tr("goals.notAdded")) }
+                if target.explicit != nil { ListNote(tr("goals.notAdded")) }
             }
         }
     }
@@ -115,7 +120,7 @@ struct GoalDetailView: View {
             } header: {
                 ListTitle(tr("goals.history"))
             } footer: {
-                FootNote(tr("goals.historyHint"))
+                ListNote(tr("goals.historyHint"))
             }
         }
     }

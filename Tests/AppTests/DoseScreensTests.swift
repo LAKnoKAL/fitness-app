@@ -199,8 +199,19 @@ private struct Desk {
             == ["0,125 таблетки", "½ таблетки", "1,5 таблетки", "0,0625 таблетки", "2 таблетки", "⅓ таблетки"])
         // words-6: the space of the thousands stands inside the number.
         #expect([1000, 2, 1].map { display.unitWord(for: $0, of: tablet) } == ["таблеток", "таблетки", "таблетка"])
-        #expect(display.stated(StatedAmount("0.0025", .mg)) == "0,0025\u{00A0}мг")
-        #expect(display.stated(StatedAmount(1000, .iu)) == "1000\u{00A0}МО")
+        #expect(display.stated(StatedAmount("0.0025", .mg), .equals) == "0,0025\u{00A0}мг")
+        #expect(display.stated(StatedAmount(1000, .iu), .equals) == "1000\u{00A0}МО")
+        #expect(display.stated(StatedAmount(80, .mg), .lessThan) == "<\u{00A0}80\u{00A0}мг")
+        #expect(display.stated(StatedAmount(80, .mg), .approximate) == "≈\u{00A0}80\u{00A0}мг")
+    }
+
+    /// "< 80 mg" of a label stood in the form as a plain 80, so a person confirmed a number that is not printed.
+    @Test func theSignOfALabelStaysWithItsNumber() {
+        let line = IngredientLine(.vitaminC, StatedAmount(80, .mg), qualifier: .lessThan)
+        var draft = IngredientDraft(line, decimalSeparator: ",")
+        #expect(draft.qualifier == .lessThan && draft.line == line)
+        draft.text = "100"
+        #expect(draft.qualifier == .equals && draft.line?.qualifier == .equals, "A number somebody typed is what it says")
     }
 
     /// Nobody typed a clock time, so none is shown. The moment of a tap costs nothing and stays.
@@ -218,7 +229,7 @@ private struct Desk {
         #expect(desk.app.display.moment(of: event, today: today, phone: kyiv.zone) == "Вчора, обід")
         try await desk.record { try $0.correct(event.id, at: at("2026-12-21", "13:10")) }
         let tapped = try #require(try await desk.subject(dose.id).recorded?.value)
-        #expect(desk.app.display.state(of: tapped) == "прийнято о 13:10")
+        #expect(desk.app.display.state(of: tapped) == "прийнято о\u{00A0}13:10")
     }
 
     /// pills-37. A moment is a value on its own and begins with a capital. In a sentence it does not, except where English
@@ -227,7 +238,7 @@ private struct Desk {
         let display = Display(preferences: Preferences()), today = LocalDate(iso: "2026-12-21")!
         func moment(_ iso: String) -> String { display.moment(at(iso, "08:05"), in: "Europe/Kyiv", today: today, phone: kyiv.zone) }
         #expect(moment("2026-12-20") == "Вчора, 08:05" && moment("2026-12-20").lowercasedFirst == "вчора, 08:05")
-        #expect(moment("2026-12-19") == "Сб, 19 грудня, 08:05" && moment("2026-12-19").lowercasedFirst.hasPrefix("сб"))
+        #expect(moment("2026-12-19") == "Сб, 19\u{00A0}грудня, 08:05" && moment("2026-12-19").lowercasedFirst.hasPrefix("сб"))
         Localizer.use(.english)
         defer { Localizer.use(.ukrainian) }
         #expect(moment("2026-12-20").lowercasedFirst == "yesterday, 08:05" && moment("2026-12-19").lowercasedFirst.hasPrefix("Sat"))
@@ -247,6 +258,36 @@ private struct Desk {
         #expect(inside.isInPause && inside.isPaused && !after.isPaused && after.canSnooze)
     }
 
+    /// The dose of this hour was "now" on the Pills tab and "no answer" in the history. And two products of one evening stood in
+    /// another order every day.
+    @Test func theHistorySaysTheSameAsTheListOfToday() async throws {
+        let desk = await Desk(), names = ["Вітамін D3", "Магній"], today = LocalDate(iso: "2026-12-21")!
+        for name in names.reversed() {
+            var product = tablets
+            product.id = UUID()
+            product.label.name = name
+            let saved = product
+            try await desk.edit { try $0.save(saved) }
+            try await desk.edit { try $0.addSchedule(plan(1), productID: saved.id, scheduleID: UUID()).transaction }
+        }
+        func shown(at time: String, on iso: String) async throws -> (names: [String], states: [DoseState]) {
+            let now = at(iso, time)
+            desk.clock.now = now
+            let items = try await desk.app.load {
+                try DoseHistory.load(
+                    DayRange(start: today, end: today.adding(days: 3)), productID: nil, now: now, overdueAfterMinutes: 60, calendar: kyiv, from: $0
+                ).sections.flatMap(\.items)
+            }
+            return (items.map(\.name), items.compactMap { if case .unanswered(_, _, let state) = $0 { state } else { nil } })
+        }
+        let hour = try #require(try await desk.app.load { try $0.fetch(ScheduleRevision.self).first?.value.plan.slots.first?.time.text })
+        let soon = try await shown(at: String(hour.prefix(3)) + "20", on: "2026-12-22")
+        #expect(soon.states.prefix(2) == [.due, .due])
+        let later = try await shown(at: "23:30", on: "2026-12-23")
+        #expect(Set(later.states) == [.overdue] || Set(later.states) == [.overdue, .unlogged])
+        #expect(later.names == names + names + names)
+    }
+
     /// dose-1, dose-11: the tablet of tomorrow is swallowed tonight. It has to be somewhere, and to say when it was.
     @Test func aDoseOfAnotherDayIsInTheHistoryWithItsDay() async throws {
         let desk = await Desk(), product = tablets, display = desk.app.display
@@ -257,7 +298,10 @@ private struct Desk {
         try await desk.record { try $0.record(.taken(), for: dose.id) }
         let now = desk.clock.now, today = LocalDate(iso: "2026-12-21")!
         let history = try await desk.app.load {
-            try DoseHistory.load(DayRange(start: today.adding(days: -6), end: today.adding(days: 1)), productID: nil, now: now, calendar: kyiv, from: $0)
+            try DoseHistory.load(
+                DayRange(start: today.adding(days: -6), end: today.adding(days: 1)), productID: nil, now: now, overdueAfterMinutes: 60,
+                calendar: kyiv, from: $0
+            )
         }
         let event = try #require(try await desk.subject(dose.id).recorded?.value)
         #expect(history.sections.first?.items.map(\.id) == [event.id])
@@ -269,8 +313,8 @@ private struct Desk {
         desk.clock.now = at("2026-12-21", "22:20")
         try await desk.record { try $0.record(.taken(), for: first.id, at: at("2026-12-21", "08:07")) }
         let taken = try #require(try await desk.subject(first.id).recorded?.value)
-        #expect(display.state(of: taken, today: today, phone: TimeZone(identifier: "Europe/London")!) == "прийнято о 08:07 (Київ)")
-        #expect(display.state(of: taken, today: today, phone: kyiv.zone) == "прийнято о 08:07")
+        #expect(display.state(of: taken, today: today, phone: TimeZone(identifier: "Europe/London")!) == "прийнято о\u{00A0}08:07 (Київ)")
+        #expect(display.state(of: taken, today: today, phone: kyiv.zone) == "прийнято о\u{00A0}08:07")
     }
 
     /// dose-3. "In the morning" is stored as 08:00. After a count at ten it takes nothing from the package, and that is said.
@@ -344,7 +388,7 @@ private struct Desk {
             )
         }
         // The plan goes by Kyiv, where the day begins two hours earlier than on the phone in London.
-        #expect(period(from: at("2026-12-23", "00:00"), now: at("2026-12-22", "20:00")) == "З 23 грудня")
+        #expect(period(from: at("2026-12-23", "00:00"), now: at("2026-12-22", "20:00")) == "З 23\u{00A0}грудня")
         #expect(period(from: at("2026-12-23", "00:30"), now: at("2026-12-23", "00:30")) == nil, "It has begun, whatever date the phone has")
     }
 

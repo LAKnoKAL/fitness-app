@@ -23,7 +23,7 @@ struct ReminderSettings: View {
         } header: {
             ListTitle(tr("reminder.title"))
         } footer: {
-            FootNote(tr("reminder.settingsHint"))
+            ListNote(tr("reminder.settingsHint"))
         }
         HoursSection()
     }
@@ -80,7 +80,7 @@ private struct HoursSection: View {
         } header: {
             ListTitle(tr("reminder.hours"))
         } footer: {
-            FootNote(tr("reminder.hours.hint"))
+            ListNote(tr("reminder.hours.hint"))
         }
     }
 
@@ -128,8 +128,7 @@ private struct PermissionRow: View {
 
     var body: some View {
         let state = app.reminders.authorization
-        LabeledContent(tr("reminder.permission"), value: state.map { tr("reminder.permission.\($0.rawValue)") } ?? Display.unknown)
-            .accessibilityElement(children: .combine)
+        LabelRow(name: tr("reminder.permission"), value: state.map { tr("reminder.permission.\($0.rawValue)") } ?? Display.unknown)
             .accessibilityIdentifier("reminder.permission")
         switch state {
         case .notDetermined:
@@ -180,15 +179,15 @@ struct ReminderDiagnostics: View {
                     .rowActionStyle()
                     .accessibilityIdentifier("check.again")
             } footer: {
-                FootNote(tr("reminder.coverageHint"))
+                ListNote(tr("reminder.coverageHint"))
             }
             Section {
                 PermissionRow()
                 if let delivery = reminders.delivery, reminders.authorization?.canDeliver == true {
-                    LabeledContent(tr("reminder.banners"), value: yesNo(delivery.showsAlerts))
-                    LabeledContent(tr("reminder.lockScreen"), value: yesNo(delivery.showsOnLockScreen))
-                    LabeledContent(tr("reminder.sound"), value: yesNo(delivery.playsSound))
-                    LabeledContent(tr("reminder.summary"), value: yesNo(delivery.isBatched))
+                    LabelRow(name: tr("reminder.banners"), value: yesNo(delivery.showsAlerts))
+                    LabelRow(name: tr("reminder.lockScreen"), value: yesNo(delivery.showsOnLockScreen))
+                    LabelRow(name: tr("reminder.sound"), value: yesNo(delivery.playsSound))
+                    LabelRow(name: tr("reminder.summary"), value: yesNo(delivery.isBatched))
                     if delivery.isBatched { Notice(.caution, tr("reminder.summaryNote")) }
                 }
             } header: {

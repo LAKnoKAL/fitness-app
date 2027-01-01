@@ -16,7 +16,7 @@ struct ReportsView: View {
                 ScopePicker(scope: Binding(get: { shown.scope }, set: { page = ReportPage(scope: $0, day: shown.day) }))
                 ReportBody(content: content)
                 VStack(spacing: 0) {
-                    Rule()
+                    Rule(weight: .heavy)
                     link(tr("goals.title"), id: "report.goals") { app.router.push(.goals) }
                     link(tr("report.export"), id: "report.export") { isExporting = true }
                 }
@@ -56,13 +56,15 @@ struct ReportsView: View {
 struct PeriodHeader: View {
     @Environment(AppModel.self) private var app
     let page: ReportPage
+    /// In a form the first arrow stands at the edge that all rows share.
+    var startsAtEdge = false
     let onChange: (ReportPage) -> Void
     @State private var isPicking = false
 
     var body: some View {
         let engine = app.reportEngine
         HStack(spacing: 0) {
-            step("chevron.left", label: tr("report.previous"), id: "report.previous", to: page.previous(engine))
+            step("chevron.left", label: tr("report.previous"), id: "report.previous", to: page.previous(engine), startsAtEdge ? .leading : .center)
             Button { isPicking = true } label: {
                 Text(app.display.title(page.scope, engine.range(page.scope, containing: page.day), today: app.today))
                     .font(.headline)
@@ -83,9 +85,11 @@ struct PeriodHeader: View {
         }
     }
 
-    private func step(_ symbol: String, label: String, id: String, to target: ReportPage?) -> some View {
+    private func step(
+        _ symbol: String, label: String, id: String, to target: ReportPage?, _ alignment: Alignment = .center
+    ) -> some View {
         Button { if let target { onChange(target) } } label: {
-            Image(systemName: symbol).font(.subheadline.weight(.semibold)).frame(width: 40, height: 44).contentShape(.rect)
+            Image(systemName: symbol).font(.subheadline.weight(.semibold)).frame(width: 40, height: 44, alignment: alignment).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(target == nil ? Theme.hairline : Theme.accent)
@@ -221,8 +225,11 @@ private struct ReportDoses: View {
                 // All products together only when there is more than one.
                 if planned.count > 1 { MetricRows(metrics: [.adherence(nil)], content: content) }
                 ForEach(categories, id: \.category) { category, counts in
-                    LabelRow(name: tr("dose.history.takenOf.\(category.rawValue)"), value: MetricFormat.taken(counts))
-                        .accessibilityIdentifier("report.taken.\(category.rawValue)")
+                    Button { app.router.push(.doseHistory(nil, on: content.report.range.start)) } label: {
+                        LabelRow(name: tr("dose.history.takenOf.\(category.rawValue)"), value: MetricFormat.taken(counts), opens: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("report.taken.\(category.rawValue)")
                     Rule()
                 }
                 MetricRows(metrics: planned, content: content)
@@ -307,7 +314,7 @@ private struct EnergyHeadline: View {
                     Text(content.report.scope == .day ? tr("today.eaten") : words.caption).font(.headline)
                     HeroNumber(text: words.number, unit: words.unit)
                     RuleMeter(progress: words.progress)
-                    ForEach(words.notes, id: \.self) { note in
+                    ForEach(words.notes + words.details, id: \.self) { note in
                         Text(note).font(.subheadline).foregroundStyle(.inkSoft).padding(.top, Space.s)
                     }
                 }

@@ -4,7 +4,7 @@ import SwiftUI
 import TrackerDomain
 
 /// Amounts per day of a period. A whole day is a solid bar and a partly recorded one an outline. A day without
-/// records stays empty, because it is not a zero.
+/// records stays empty, because it is not a zero. A known zero is a stub on the base line.
 struct DayChart: View {
     struct Series: Identifiable {
         let name: String
@@ -20,6 +20,8 @@ struct DayChart: View {
     /// Daily target in force on each day. A goal that changed shows as a step.
     var targets: [DayPoint] = []
     var targetName = tr("chart.target")
+    /// What an outline means here, when that is not a day logged in part.
+    var partialName: String?
     /// Decimal places of the values, for what the chart says aloud.
     var places = 0
     /// Turns stored values into the unit on the axis.
@@ -44,27 +46,29 @@ struct DayChart: View {
     }
 
     private var chart: some View {
-        Chart {
+        let bars = bars, targetLines = targetLines
+        return Chart {
+            // Under the bars, so that the line never takes the top off one that ends at it.
+            ForEach(targetLines) { mark(of: $0, from: $0.start, to: $0.end, Theme.ink) }
             ForEach(bars) { bar in
-                RectangleMark(
-                    xStart: .value(tr("chart.day"), bar.start), xEnd: .value(tr("chart.day"), bar.end),
-                    yStart: .value(unit, 0), yEnd: .value(unit, bar.value)
-                )
-                .foregroundStyle(bar.isWhole ? bar.tint : Theme.paper)
-                if !bar.isWhole { outline(of: bar) }
-            }
-            RuleMark(y: .value(unit, 0)).foregroundStyle(Theme.ink).lineStyle(StrokeStyle(lineWidth: 1))
-            ForEach(targetLines) { line in
-                // The paper under the dashes keeps the line visible where it crosses a bar.
-                ForEach([true, false], id: \.self) { isPaper in
-                    RuleMark(
-                        xStart: .value(tr("chart.day"), line.start), xEnd: .value(tr("chart.day"), line.end),
-                        y: .value(unit, line.value)
+                if bar.value == 0 {
+                    RuleMark(xStart: .value(tr("chart.day"), bar.start), xEnd: .value(tr("chart.day"), bar.end), y: .value(unit, 0))
+                        .foregroundStyle(bar.tint)
+                        .lineStyle(StrokeStyle(lineWidth: 4))
+                        .offset(y: -2)
+                } else {
+                    RectangleMark(
+                        xStart: .value(tr("chart.day"), bar.start), xEnd: .value(tr("chart.day"), bar.end),
+                        yStart: .value(unit, 0), yEnd: .value(unit, bar.value)
                     )
-                    .foregroundStyle(isPaper ? Theme.paper : Theme.ink)
-                    .lineStyle(StrokeStyle(lineWidth: isPaper ? 4 : 1.5, dash: isPaper ? [] : [6, 4]))
+                    .foregroundStyle(bar.isWhole ? bar.tint : Theme.paper)
+                    if !bar.isWhole { outline(of: bar) }
+                }
+                ForEach(targetLines.filter { crosses($0, bar) }) { line in
+                    mark(of: line, from: bar.start, to: bar.end, bar.isWhole ? Theme.paper : Theme.ink)
                 }
             }
+            RuleMark(y: .value(unit, 0)).foregroundStyle(Theme.ink).lineStyle(StrokeStyle(lineWidth: 1))
         }
         .chartXScale(domain: 0...Double(days.count))
         .chartXAxis {
@@ -88,6 +92,21 @@ struct DayChart: View {
         .chartYAxisLabel(position: .top, alignment: .trailing) {
             Text(unit).font(.footnote).foregroundStyle(Theme.inkSoft)
         }
+    }
+
+    /// Where a bar goes well past the line, the line goes on over it. Close to the end of a bar it would eat its top, and the
+    /// bars of a month are so thin that it would cut them in two.
+    private func crosses(_ line: TargetLine, _ bar: Bar) -> Bool {
+        guard days.count <= 7, line.start < bar.end, line.end > bar.start else { return false }
+        let highest = (bars.map(\.value) + targetLines.map(\.value)).max() ?? 0
+        return bar.value - line.value > highest * 0.04
+    }
+
+    /// A target of one or two days is shorter than a few dashes when the chart shows a month, so it is drawn whole.
+    private func mark(of line: TargetLine, from start: Double, to end: Double, _ tint: Color) -> some ChartContent {
+        RuleMark(xStart: .value(tr("chart.day"), start), xEnd: .value(tr("chart.day"), end), y: .value(unit, line.value))
+            .foregroundStyle(tint)
+            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: days.count > 7 && line.end - line.start < 3 ? [] : [6, 4]))
     }
 
     /// Charts cannot stroke a bar, so its two sides and its end are lines.
@@ -180,7 +199,9 @@ struct DayChart: View {
     private var legend: [ChartLegend.Item] {
         var items = series.map { ChartLegend.Item(name: $0.name, shape: .bar, tint: $0.tint) }
         if series.contains(where: { $0.points.contains { $0.value != nil && $0.coverage != .usable } }) {
-            items.append(ChartLegend.Item(name: tr("chart.partial"), shape: .outline, tint: Theme.ink))
+            items.append(ChartLegend.Item(
+                name: partialName ?? tr("chart.partialShort"), shape: .outline, tint: series.count == 1 ? series[0].tint : Theme.ink
+            ))
         }
         if !targetLines.isEmpty { items.append(ChartLegend.Item(name: targetName, shape: .dashes, tint: Theme.ink)) }
         return items
@@ -219,7 +240,7 @@ extension DayChart: @preconcurrency AXChartDescriptorRepresentable {
                 AXDataSeriesDescriptor(name: series.name, isContinuous: false, dataPoints: series.points.map { point in
                     AXDataPoint(
                         x: app.display.dayText(point.date, weekday: true), y: point.value.map { scale($0).doubleValue },
-                        label: point.value == nil ? tr("report.noData") : point.coverage == .usable ? nil : tr("chart.partial")
+                        label: point.value == nil ? tr("report.noData") : point.coverage == .usable ? nil : partialName ?? tr("chart.partial")
                     )
                 })
             }
@@ -250,7 +271,7 @@ struct ChartLegend: View {
         ForEach(items) { item in
             HStack(spacing: Space.s) {
                 mark(item).frame(width: Space.l, height: Space.m)
-                Text(item.name).fixedSize(horizontal: false, vertical: true)
+                Text(item.name.capitalizedFirst).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

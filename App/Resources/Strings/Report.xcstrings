@@ -1,23 +1,6 @@
 {
   "sourceLanguage" : "uk",
   "strings" : {
-    "report.allDaysOfTarget" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "на %1$@ разом %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$@ for all %1$@"
-          }
-        }
-      }
-    },
     "report.axis.sessions" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -58,7 +41,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@, де відомо і їжу, і витрати"
+            "value" : "%@, де відомі і їжа, і витрати"
           }
         },
         "en" : {
@@ -120,6 +103,23 @@
         }
       }
     },
+    "report.before.part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
     "report.before.week" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -143,13 +143,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "читається…"
+            "value" : "Читається…"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "reading…"
+            "value" : "Reading…"
           }
         }
       }
@@ -358,6 +358,23 @@
         }
       }
     },
+    "report.change.part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ проти %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vs %2$@"
+          }
+        }
+      }
+    },
     "report.change.week" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -371,6 +388,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ vs the previous week"
+          }
+        }
+      }
+    },
+    "report.collapsed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "згорнуто"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "collapsed"
           }
         }
       }
@@ -578,7 +612,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "partly %lld"
+            "value" : "%lld taken in part"
           }
         }
       }
@@ -595,7 +629,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "skipped %lld"
+            "value" : "%lld skipped"
           }
         }
       }
@@ -612,7 +646,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "no answer %lld"
+            "value" : "%lld without an answer"
           }
         }
       }
@@ -647,6 +681,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ in total over %2$@"
+          }
+        }
+      }
+    },
+    "report.expanded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "розгорнуто"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "expanded"
           }
         }
       }
@@ -767,7 +818,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Target for the 7 days: %@"
+            "value" : "Goal for the 7 days: %@"
           }
         }
       }
@@ -784,7 +835,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Target for the whole month: %@"
+            "value" : "Goal for the whole month: %@"
           }
         }
       }
@@ -801,7 +852,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Target for the whole week: %@"
+            "value" : "Goal for the whole week: %@"
           }
         }
       }
@@ -845,13 +896,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld full day with a target"
+                  "value" : "%lld full day with a goal"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld full days with a target"
+                  "value" : "%lld full days with a goal"
                 }
               }
             }
@@ -871,7 +922,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Target"
+            "value" : "Goal"
           }
         }
       }
@@ -905,7 +956,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "eaten %1$@, burned %2$@"
+            "value" : "eaten %1$@ and burned %2$@"
           }
         }
       }
@@ -957,23 +1008,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Average per full day"
-          }
-        }
-      }
-    },
-    "report.meanAtLeast" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Щонайменше за день із записами"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At least, per day with records"
           }
         }
       }
@@ -1222,13 +1256,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "немає даних"
+            "value" : "Немає даних"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "no data"
+            "value" : "No data"
           }
         }
       }
@@ -1239,13 +1273,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "без різниці"
+            "value" : "Без різниці"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "no difference"
+            "value" : "No difference"
           }
         }
       }
@@ -1307,13 +1341,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "не було"
+            "value" : "Не заплановано"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "N/A"
+            "value" : "None due"
           }
         }
       }
@@ -1324,13 +1358,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "не вказано"
+            "value" : "Не вказано"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "not stated"
+            "value" : "Not stated"
           }
         }
       }
@@ -1341,13 +1375,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "поки без записів"
+            "value" : "Поки без записів"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "nothing yet"
+            "value" : "Nothing yet"
           }
         }
       }
@@ -1609,23 +1643,6 @@
         }
       }
     },
-    "report.points" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ в. п."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ pp"
-          }
-        }
-      }
-    },
     "report.previous" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1707,6 +1724,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "same as the previous month"
+          }
+        }
+      }
+    },
+    "report.same.part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "так само, як %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "same as %@"
           }
         }
       }
@@ -1951,104 +1985,36 @@
         }
       }
     },
-    "report.soFar.last7Days" : {
+    "report.share" : {
       "extractionState" : "manual",
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поки що %1$@ з %2$@, на всі 7 днів %3$@"
+            "value" : "Частка прийнятого"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "So far %1$@ of %2$@, all 7 days %3$@"
+            "value" : "Share taken"
           }
         }
       }
     },
-    "report.soFar.month" : {
+    "report.shares" : {
       "extractionState" : "manual",
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поки що %1$@ з %2$@, на весь місяць %3$@"
+            "value" : "%1$@ проти %2$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "So far %1$@ of %2$@, whole month %3$@"
-          }
-        }
-      }
-    },
-    "report.soFar.week" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поки що %1$@ з %2$@, на весь тиждень %3$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "So far %1$@ of %2$@, whole week %3$@"
-          }
-        }
-      }
-    },
-    "report.soFarFree.last7Days" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поки що %1$@, на всі 7 днів %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "So far %1$@, all 7 days %2$@"
-          }
-        }
-      }
-    },
-    "report.soFarFree.month" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поки що %1$@, на весь місяць %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "So far %1$@, whole month %2$@"
-          }
-        }
-      }
-    },
-    "report.soFarFree.week" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поки що %1$@, на весь тиждень %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "So far %1$@, whole week %2$@"
+            "value" : "%1$@ vs %2$@"
           }
         }
       }
@@ -2116,7 +2082,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Against the target"
+            "value" : "Against the goal"
           }
         }
       }
@@ -2133,7 +2099,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "above the target"
+            "value" : "above the goal"
           }
         }
       }
@@ -2150,7 +2116,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ above the target"
+            "value" : "%@ above the goal"
           }
         }
       }
@@ -2167,7 +2133,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "below the target"
+            "value" : "below the goal"
           }
         }
       }
@@ -2184,12 +2150,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ below the target"
+            "value" : "%@ below the goal"
           }
         }
       }
     },
-    "report.status.met" : {
+    "report.status.met.about" : {
       "extractionState" : "manual",
       "localizations" : {
         "uk" : {
@@ -2201,7 +2167,58 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "within the target"
+            "value" : "within the goal"
+          }
+        }
+      }
+    },
+    "report.status.met.atLeast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не менше цілі"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not below the goal"
+          }
+        }
+      }
+    },
+    "report.status.met.atMost" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не більше цілі"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not above the goal"
+          }
+        }
+      }
+    },
+    "report.status.met.range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "у межах цілі"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "within the goal"
           }
         }
       }
@@ -2322,7 +2339,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Target for %1$@: %2$@"
+            "value" : "Goal for %1$@: %2$@"
           }
         }
       }
@@ -2339,7 +2356,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Target: %@"
+            "value" : "Goal: %@"
           }
         }
       }

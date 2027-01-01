@@ -43,7 +43,7 @@ struct TravelSheet: View {
                             .rowActionStyle()
                             .accessibilityIdentifier("travel.keep")
                     } footer: {
-                        FootNote(tr("reminder.travel.keepHint"))
+                        ListNote(tr("reminder.travel.keepHint"))
                     }
                     if let failure { Notice(.problem, failure) }
                 } else {
@@ -97,18 +97,20 @@ private struct MoveRow: View {
             let name = label?.name ?? Display.unknown, units = label.map { app.display.units(after.units, of: $0) }
             let day = app.display.nearDay(move.slot.date, today: app.reminders.today).capitalizedFirst
                 + ", " + app.display.hour(after.part, after.time).lowercasedFirst
-            let times = (before: time(before.instant, on: phone), after: time(after.instant, on: phone))
-            LabelRow(name: name, value: times.before + " → " + times.after, detail: day, valueDetail: units)
+            // Far to the east tomorrow's evening rings after midnight. Then both times need their date, each on its own line.
+            let calendar = ReportingCalendar(zoneID: phone)
+            let isDated = [before, after].contains { calendar.localDate(of: $0.instant) != move.slot.date }
+            let times = (before: time(before.instant, in: calendar, isDated: isDated), after: time(after.instant, in: calendar, isDated: isDated))
+            LabelRow(name: name, value: times.before + (isDated ? "\n→\u{00A0}" : " → ") + times.after, detail: day, valueDetail: units)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tr("reminder.travel.spoken", name, day, units ?? "", times.before, times.after))
                 .accessibilityIdentifier("travel.row")
         }
     }
 
-    /// "02:00", with its date when that is not the day the row names. Far to the east tomorrow's evening rings after midnight.
-    private func time(_ instant: Date, on phone: String) -> String {
-        let date = ReportingCalendar(zoneID: phone).localDate(of: instant), time = app.display.time(instant, in: phone)
-        return date == move.slot.date ? time : app.display.dayText(date) + ", " + time
+    private func time(_ instant: Date, in calendar: ReportingCalendar, isDated: Bool) -> String {
+        let time = app.display.time(instant, in: calendar.zoneID)
+        return isDated ? app.display.dayText(calendar.localDate(of: instant)) + ", " + time : time
     }
 }
 

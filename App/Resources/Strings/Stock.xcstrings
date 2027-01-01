@@ -262,13 +262,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перерахувати"
+            "value" : "Перерахувати залишок"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Count again"
+            "value" : "Count what is left"
           }
         }
       }

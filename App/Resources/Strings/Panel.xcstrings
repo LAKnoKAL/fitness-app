@@ -831,7 +831,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "% EU NRV"
+            "value" : "% of the EU reference"
           }
         }
       }
@@ -848,7 +848,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "% US DV"
+            "value" : "% of the US Daily Value"
           }
         }
       }
@@ -910,13 +910,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сфотографувати склад"
+            "value" : "Прочитати склад із фото"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photograph the ingredients"
+            "value" : "Read the ingredients from a photo"
           }
         }
       }
@@ -1063,13 +1063,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Склад указано на"
+            "value" : "Порція"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listed per"
+            "value" : "Serving"
           }
         }
       }

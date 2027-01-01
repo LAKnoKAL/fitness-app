@@ -69,19 +69,36 @@
         }
       }
     },
+    "chart.noAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "є прийом без відповіді"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a dose without an answer"
+          }
+        }
+      }
+    },
     "chart.noRecord" : {
       "extractionState" : "manual",
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "не записано"
+            "value" : "Не записано"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "not logged"
+            "value" : "Not logged"
           }
         }
       }
@@ -99,6 +116,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "partly logged"
+          }
+        }
+      }
+    },
+    "chart.partialShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "частково"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "partial"
           }
         }
       }
@@ -149,7 +183,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "target"
+            "value" : "goal"
           }
         }
       }

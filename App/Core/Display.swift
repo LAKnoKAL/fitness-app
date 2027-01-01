@@ -207,10 +207,6 @@ struct Display: Equatable {
     func weekdayName(_ weekday: Weekday) -> String { format(LocalDate(iso: "2024-01-01")!.adding(days: weekday.rawValue - 1), "EEEE") }
     func weekdayShort(_ weekday: Weekday) -> String { format(LocalDate(iso: "2024-01-01")!.adding(days: weekday.rawValue - 1), "EE") }
 
-    func rangeTitle(_ range: DayRange) -> String {
-        range.count == 1 ? dayText(range.start) : dayText(range.start) + " – " + dayText(range.last)
-    }
-
     private func format(_ day: LocalDate, _ template: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = Localizer.locale

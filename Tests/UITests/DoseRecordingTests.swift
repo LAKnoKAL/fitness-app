@@ -83,7 +83,7 @@ final class DoseRecordingTests: XCTestCase {
         )
         tapRow("dose.later", "Вітамін D3", in: driver)
         driver.expect("dose.last", shows: "Сьогодні, 08:07 (Київ)")
-        driver.expect("dose.early", shows: "завтра")
+        driver.expect("dose.planned", shows: "завтра")
         capture("dose-trip")
         driver.tap("dose.close")
         tapRow("pills.product", "Вітамін D3", in: driver)

@@ -1367,13 +1367,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "невідомо"
+            "value" : "Невідомо"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "unknown"
+            "value" : "Unknown"
           }
         }
       }

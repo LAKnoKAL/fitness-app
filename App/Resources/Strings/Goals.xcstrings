@@ -58,13 +58,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Інша ціль на один раз"
+            "value" : "Додати разову ціль"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One-off target"
+            "value" : "Add a one-off goal"
           }
         }
       }
@@ -218,6 +218,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Change the reference"
+          }
+        }
+      }
+    },
+    "goals.condition" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Умова"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condition"
           }
         }
       }
@@ -653,13 +670,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "без цілі"
+            "value" : "Без цілі"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "no target"
+            "value" : "No goal"
           }
         }
       }
@@ -676,7 +693,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The target for the whole period applies. It is not added to the daily ones."
+            "value" : "The goal for the whole period applies. It is not added to the daily ones."
           }
         }
       }
@@ -744,7 +761,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One-off target"
+            "value" : "One-off goal"
           }
         }
       }
@@ -761,7 +778,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Other target for one day"
+            "value" : "A different goal for one day"
           }
         }
       }
@@ -778,7 +795,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Other target for one month"
+            "value" : "A different goal for one month"
           }
         }
       }
@@ -795,7 +812,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Other target for one week"
+            "value" : "A different goal for one week"
           }
         }
       }
@@ -829,7 +846,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One-off targets"
+            "value" : "One-off goals"
           }
         }
       }
@@ -914,7 +931,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daily target"
+            "value" : "Daily goal"
           }
         }
       }
@@ -987,23 +1004,6 @@
         }
       }
     },
-    "goals.reasonExample" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Причина, наприклад день народження"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reason, for example a birthday"
-          }
-        }
-      }
-    },
     "goals.removeOneOff" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1016,7 +1016,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove the one-off target"
+            "value" : "Remove the one-off goal"
           }
         }
       }
@@ -1033,7 +1033,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daily targets added up"
+            "value" : "Daily goals added up"
           }
         }
       }
@@ -1077,16 +1077,50 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld day with a target"
+                  "value" : "%lld day with a goal"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld days with a target"
+                  "value" : "%lld days with a goal"
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "goals.rolledLess" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "на %@ менше, ніж ціль на весь період"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ less than the goal for the whole period"
+          }
+        }
+      }
+    },
+    "goals.rolledMore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "на %@ більше, ніж ціль на весь період"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ more than the goal for the whole period"
           }
         }
       }
@@ -1103,7 +1137,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daily targets add up to %@"
+            "value" : "Daily goals add up to %@"
           }
         }
       }
@@ -1171,7 +1205,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set a target for the end of the month"
+            "value" : "Set a goal for the end of the month"
           }
         }
       }
@@ -1188,7 +1222,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set a target for the end of the week"
+            "value" : "Set a goal for the end of the week"
           }
         }
       }
@@ -1222,7 +1256,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set a target for the whole month"
+            "value" : "Set a goal for the whole month"
           }
         }
       }
@@ -1239,7 +1273,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set a target for the whole week"
+            "value" : "Set a goal for the whole week"
           }
         }
       }
@@ -1414,6 +1448,23 @@
         }
       }
     },
+    "goals.unchanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Така ціль уже діє. Змініть число або умову."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This goal already applies. Change the amount or the condition."
+          }
+        }
+      }
+    },
     "goals.upper" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1443,7 +1494,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usual target"
+            "value" : "Usual goal"
           }
         }
       }
@@ -1545,7 +1596,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A monthly target covers the whole month: %@."
+            "value" : "A monthly goal covers the whole month: %@."
           }
         }
       }
@@ -1562,7 +1613,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A weekly target covers the whole week: %@."
+            "value" : "A weekly goal covers the whole week: %@."
           }
         }
       }

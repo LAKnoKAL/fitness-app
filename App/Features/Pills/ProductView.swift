@@ -52,14 +52,18 @@ struct ProductView: View {
                 IntakeSection(status: content.status, recordsExtra: content.status.isPlanned && !product.isArchived, waiting: waiting.last)
                 if let panel = product.label.panel { PanelSection(panel: panel, label: product.label) }
                 Section {
-                    Button(tr("pills.edit"), systemImage: "pencil") { app.router.present(.productEditor(productID)) }
-                        .accessibilityIdentifier("product.edit")
-                    if !product.isArchived {
-                        Button(tr("pills.archive"), systemImage: "archivebox", role: .destructive) { isArchiving = true }
-                            .accessibilityIdentifier("product.archive")
+                    Group {
+                        Button(tr("pills.edit"), systemImage: "pencil") { app.router.present(.productEditor(productID)) }
+                            .accessibilityIdentifier("product.edit")
+                        if !product.isArchived {
+                            Button(tr("pills.archive"), systemImage: "archivebox", role: .destructive) { isArchiving = true }
+                                .accessibilityIdentifier("product.archive")
+                        }
                     }
+                    .rowActionStyle()
+                } header: {
+                    ListTitle(tr("pills.section.product"))
                 }
-                .rowActionStyle()
             }
             .navigationTitle(product.label.name)
             .sheet(item: $sheet) { sheet in sheetContent(sheet, product).labelStyles() }
@@ -148,19 +152,20 @@ private struct ProductHead: View {
     var body: some View {
         let label = status.product.label
         VStack(alignment: .leading, spacing: 0) {
-            Text(tr("pills.category.\(label.category.rawValue)") + " · " + app.display.productDetail(label))
+            Text(tr("pills.category.\(label.category.rawValue)") + "\u{00A0}· " + app.display.productDetail(label))
                 .font(.subheadline).foregroundStyle(.inkSoft)
             if let stock = status.stock, !stock.needsRecount {
-                Text(tr("stock.left")).font(.headline).padding(.top, Space.m)
+                let isLow = stock.needsRefill && !status.product.isArchived
+                Text(tr(isLow ? "stock.needsRefill" : "stock.left")).font(.headline)
+                    .foregroundStyle(isLow ? Theme.clay : Theme.ink)
+                    .padding(.top, Space.m)
                 HeroNumber(text: app.display.amount(stock.units), unit: app.display.unitWord(for: stock.units, of: label))
                     .accessibilityIdentifier("product.stock")
             }
         }
         .padding(.vertical, Space.s)
         .listRowSeparator(.hidden)
-        if let directions = status.product.directions {
-            LabelRow(name: tr("pills.directions"), value: "", detail: directions)
-        }
+        if let directions = status.product.directions { DirectionsRow(text: directions) }
     }
 }
 
@@ -189,7 +194,7 @@ private struct ScheduleSection: View {
         } header: {
             ListTitle(tr("schedule.title"))
         } footer: {
-            if status.schedules.isEmpty { FootNote(tr("schedule.noneHint")) }
+            if status.schedules.isEmpty { ListNote(tr("schedule.noneHint")) }
         }
         .confirmationDialog(
             tr("schedule.stopQuestion"), isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }),
@@ -221,15 +226,19 @@ private struct ScheduleRow: View {
     let label: ProductLabel
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+        SplitRow {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(app.display.recurrence(schedule.plan.recurrence))
                 ForEach(app.display.times(schedule.plan, of: label), id: \.self) { Text($0).fontWeight(.semibold).monospacedDigit() }
                 ForEach(facts, id: \.self) { Text($0.capitalizedFirst).font(.footnote).foregroundStyle(.inkSoft) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .multilineTextAlignment(.leading)
-            Text(tr("schedule.actions")).fontWeight(.semibold).foregroundStyle(Theme.accent)
+        } trailing: {
+            HStack(spacing: Space.xs) {
+                Text(tr("schedule.actions")).fontWeight(.semibold)
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.accent)
         }
         .foregroundStyle(.ink)
         .padding(.vertical, Space.m)
@@ -306,9 +315,8 @@ private struct StockSection: View {
             if let stock = status.stock {
                 if stock.needsRecount {
                     Notice(.caution, tr("stock.recountNote"))
-                } else {
-                    if stock.needsRefill { Notice(.caution, tr("stock.needsRefill")).accessibilityIdentifier("stock.refill") }
-                    if let outlook = outlook { LabelRow(name: tr("stock.outlook"), value: outlook, detail: tr("stock.outlookHint")) }
+                } else if let outlook {
+                    LabelRow(name: tr("stock.outlook"), value: outlook, detail: tr("stock.outlookHint"))
                 }
                 if let threshold = stock.threshold {
                     LabelRow(name: tr("stock.threshold"), value: app.display.units(threshold, of: status.product.label))
@@ -445,7 +453,7 @@ private struct PauseSheet: View {
                         DayField(title: tr("schedule.pause.until"), day: Binding(get: { end ?? tomorrow }, set: { end = $0 }), from: tomorrow)
                     }
                 } footer: {
-                    FootNote(tr("schedule.pauseHint"))
+                    ListNote(tr("schedule.pauseHint"))
                 }
                 if let failure { Notice(.problem, failure) }
             }

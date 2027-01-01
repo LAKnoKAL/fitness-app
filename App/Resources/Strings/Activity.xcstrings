@@ -126,13 +126,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "немає даних"
+            "value" : "Немає даних"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "no data"
+            "value" : "No data"
           }
         }
       }

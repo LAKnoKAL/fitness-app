@@ -27,7 +27,7 @@ struct PdfReport {
     var lines: [ExportLine] {
         let lines = content.map { ExportLine(name: $0.title ?? "", value: tr("transfer.rows", $0.count)) }
         let notes = details.dayNotes.count + details.meals.compactMap(note).count + unplanned.flatMap(notes).count
-        return notes == 0 ? lines : lines + [ExportLine(name: tr("transfer.table.notes"), value: display.count(notes))]
+        return notes == 0 ? lines : lines + [ExportLine(name: tr("transfer.table.notes"), value: tr("transfer.records", notes))]
     }
 
     func data() async throws -> Data {
@@ -64,7 +64,7 @@ struct PdfReport {
                 Text(report.scope == .day ? tr("today.eaten") : words.caption).font(.headline)
                 HeroNumber(text: words.number, unit: words.unit)
                 // One day has no list of days that its note could stand in.
-                ForEach(words.notes + (report.scope == .day ? [note(on: report.range.start)].compactMap(\.self) : []), id: \.self) {
+                ForEach(words.notes + words.details + (report.scope == .day ? [note(on: report.range.start)].compactMap(\.self) : []), id: \.self) {
                     Text($0).foregroundStyle(.inkSoft)
                 }
                 if report.scope != .day {
@@ -91,7 +91,12 @@ struct PdfReport {
         report[metric].map { MetricLine($0, in: report, MetricFormat(metric: metric, display: display, productNames: details.productNames)) }
     }
 
-    private func row(_ line: MetricLine) -> AnyView { AnyView(MetricRow(line: line, opens: false)) }
+    /// On paper no row opens a page with more, so everything stands in the row.
+    private func row(_ line: MetricLine) -> AnyView {
+        var line = line
+        line.notes += line.details
+        return AnyView(MetricRow(line: line, opens: false))
+    }
 
     /// Calculated, so it stands apart from what Apple Health recorded.
     private var estimate: PdfSection? {
@@ -139,7 +144,7 @@ struct PdfReport {
         return PdfSection(tr("transfer.table.days"), columns: header(tr("chart.day"), foodColumns), rows: details.startedDays.map { day in
             let status: String? = switch report.days.first(where: { $0.date == day.date })?.status {
             case .partial: tr("chart.partial")
-            case .unlogged: tr("chart.noRecord")
+            case .unlogged: tr("chart.noRecord").lowercasedFirst
             case .open: tr("pdf.dayRunning")
             default: nil
             }

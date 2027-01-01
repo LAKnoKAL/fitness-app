@@ -210,7 +210,7 @@ struct DoseRows: View {
             showsDay && !isToday
                 ? app.display.planned(dose, today: reminders.today, phone: phone) : app.display.plannedHour(dose, phone: phone),
             app.display.state(of: item, today: reminders.today, phone: phone),
-        ].joined(separator: " · ")
+        ].joined(separator: "\u{00A0}· ")
     }
 
     private func lastIntake(_ dose: DoseEvent) -> String {
@@ -229,20 +229,18 @@ struct DoseRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.xs))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.s))
+        let units = Text(amount).fontWeight(.semibold).monospacedDigit()
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            layout {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(name)
-                    Text(detail).font(.footnote).foregroundStyle(needsLook ? Theme.clay : Theme.inkSoft)
-                    if let note { Text(note).font(.footnote).foregroundStyle(Theme.inkSoft) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(amount).fontWeight(.semibold).monospacedDigit()
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(name)
+                // Directly under the name. After the note it would read as what was taken then.
+                if typeSize.isAccessibilitySize, !amount.isEmpty { units }
+                Text(detail).font(.footnote).foregroundStyle(needsLook ? Theme.clay : Theme.inkSoft)
+                if let note { Text(note).font(.footnote).foregroundStyle(Theme.inkSoft) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .multilineTextAlignment(.leading)
+            if !typeSize.isAccessibilitySize { units }
             Disclosure()
         }
         .foregroundStyle(.ink)
@@ -426,7 +424,7 @@ extension Display {
     func plannedHour(_ dose: Occurrence, phone: TimeZone) -> String {
         let hour = hour(of: dose, phone: phone)
         guard !isSameClock(dose.zoneID, phone, at: dose.instant) else { return hour }
-        return time(dose.instant, in: phone.identifier) + " · " + hour.lowercasedFirst
+        return time(dose.instant, in: phone.identifier) + "\u{00A0}· " + hour.lowercasedFirst
     }
 
     /// "Сьогодні, вечір", by the date on this phone.
@@ -436,9 +434,10 @@ extension Display {
 }
 
 extension String {
-    /// "Сьогодні" in the middle of a sentence. English writes "Fri 25 December" with a capital there too.
+    /// "Сьогодні" in the middle of a sentence. English writes "Fri 25 December" with a capital there too, and EPA stays EPA.
     var lowercasedFirst: String {
-        let isWeekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].contains(String(prefix { $0.isLetter }))
-        return isWeekday ? self : prefix(1).lowercased() + dropFirst()
+        let word = String(prefix { $0.isLetter }), isAbbreviation = word.count > 1 && word == word.uppercased()
+        let isWeekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].contains(word)
+        return isWeekday || isAbbreviation ? self : prefix(1).lowercased() + dropFirst()
     }
 }

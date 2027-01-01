@@ -238,7 +238,7 @@ private struct ProposedDoseRow: View {
                 name: product.label.name, value: isTaken ? app.display.units(proposal.dose.units, of: product.label) : tr("dose.state.skipped"),
                 detail: app.display.moment(
                     proposal.dose.instant, in: app.reminders.deviceZone.identifier, today: app.reminders.today, phone: app.reminders.deviceZone
-                ) + " · " + match
+                ) + "\u{00A0}· " + match
             )
             if needsAmount { UnitsRow(title: tr("appleMeds.howMuch"), label: product.label, units: $units) }
             FlowLayout(spacing: Space.s) {

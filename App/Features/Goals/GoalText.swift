@@ -57,6 +57,13 @@ struct GoalText {
         target.style == .range ? format.target(target) : tr("goals.target.\(target.style.rawValue)", format.target(target))
     }
 
+    /// "на 4 000 більше, ніж ціль на весь період": how far the daily goals added up are from the one that applies. As a number of
+    /// its own it would read as what is missing.
+    static func rolledNote(_ target: TargetReport, _ format: MetricFormat) -> String? {
+        guard let difference = target.explicitDifference, !format.isNegligible(difference) else { return nil }
+        return tr(difference.isNegative ? "goals.rolledMore" : "goals.rolledLess", format.value(difference.magnitude))
+    }
+
     // MARK: Typed values
 
     /// Unit next to the field.

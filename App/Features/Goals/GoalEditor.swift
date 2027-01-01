@@ -135,23 +135,36 @@ struct GoalEditorSheet: View {
                 LabelRow(name: tr("goals.metric"), value: text.name)
             }
             .accessibilityIdentifier("goals.metric")
-            ChoiceRow(
-                options: ReportPeriod.allCases, selection: $period,
-                // A one-off is for one day and never for always.
-                title: { start.isOneOff && $0 == .day ? tr("goals.per.day") : GoalText.period($0, of: metric) },
-                id: { "goals.period.\($0.rawValue)" }
-            )
-            .listRowSeparator(.hidden)
+            question(tr("report.scope")) {
+                ChoiceRow(
+                    options: ReportPeriod.allCases, selection: $period,
+                    // A one-off is for one day and never for always.
+                    title: { start.isOneOff && $0 == .day ? tr("goals.per.day") : GoalText.period($0, of: metric) },
+                    id: { "goals.period.\($0.rawValue)" }
+                )
+            }
         }
+    }
+
+    /// Two groups of choices below each other need their names, or they read as one.
+    @ViewBuilder private func question(_ title: String, @ViewBuilder _ choices: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            if canPickMetric { Text(title) }
+            choices()
+        }
+        .padding(.top, canPickMetric ? Space.m : 0)
+        .padding(.bottom, Space.s)
+        .listRowSeparator(.hidden)
     }
 
     private var amount: some View {
         Section {
-            ChoiceRow(
-                options: GoalTarget.Style.allCases, selection: $form.style, title: { tr("goals.style.\($0.rawValue)") },
-                id: { "goals.style.\($0.rawValue)" }
-            )
-            .listRowSeparator(.hidden)
+            question(tr("goals.condition")) {
+                ChoiceRow(
+                    options: GoalTarget.Style.allCases, selection: $form.style, title: { tr("goals.style.\($0.rawValue)") },
+                    id: { "goals.style.\($0.rawValue)" }
+                )
+            }
             AmountRow(title: tr(form.style == .range ? "goals.lower" : "goals.value"), unit: text.unit, value: $form.value)
                 .accessibilityIdentifier("goals.value")
             if form.style == .range {
@@ -162,14 +175,23 @@ struct GoalEditorSheet: View {
             // Without a choice of metric and period the form has to say what it is about. The title names one of them.
             if !canPickMetric { ListTitle(fixed == nil ? GoalText.period(period, of: metric) : text.name) }
         } footer: {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                if form.style == .about { FootNote(tr(metric == .weight ? "goals.aboutWeightHint" : "goals.aboutHint")) }
-                if metric == .weight { FootNote(tr("goals.weightHint")) }
-                if metric == .totalBurnReference { FootNote(tr("goals.burnReferenceHint")) }
-                if [.activeEnergy, .steps, .trainingSessions, .trainingMinutes].contains(metric) { FootNote(tr("goals.healthHint")) }
-                if [.trainingSessions, .trainingMinutes].contains(metric) { FootNote(tr("goals.trainingHint")) }
+            if !hints.isEmpty {
+                VStack(alignment: .leading, spacing: Space.xs) { ForEach(hints, id: \.self) { FootNote(tr($0)) } }
+                    .listNote()
+                    // The next section begins with a line.
+                    .padding(.bottom, Space.s)
             }
         }
+    }
+
+    private var hints: [String] {
+        var keys: [String] = []
+        if form.style == .about { keys.append(metric == .weight ? "goals.aboutWeightHint" : "goals.aboutHint") }
+        if metric == .weight { keys.append("goals.weightHint") }
+        if metric == .totalBurnReference { keys.append("goals.burnReferenceHint") }
+        if [.activeEnergy, .steps, .trainingSessions, .trainingMinutes].contains(metric) { keys.append("goals.healthHint") }
+        if [.trainingSessions, .trainingMinutes].contains(metric) { keys.append("goals.trainingHint") }
+        return keys
     }
 
     private var when: some View {
@@ -182,8 +204,9 @@ struct GoalEditorSheet: View {
             .disabled(fixed != nil)
             .accessibilityIdentifier("goals.from")
         } footer: {
-            if period != .day { FootNote(tr("goals.wholePeriod.\(period.rawValue)", app.display.period(range))) }
+            if period != .day { ListNote(tr("goals.wholePeriod.\(period.rawValue)", app.display.period(range))).padding(.bottom, Space.s) }
         }
+        .continuesList()
     }
 
     private var earliestInstant: Date { app.calendar.instant(on: earliest, at: .noon) }
@@ -194,16 +217,20 @@ struct GoalEditorSheet: View {
 
     private var why: some View {
         Section {
-            TextField(tr("goals.reason"), text: $form.note, prompt: Text(tr("goals.reasonExample")).foregroundStyle(.inkSoft))
-                .accessibilityIdentifier("goals.reason")
+            FieldRow(tr("goals.reason")) {
+                TextField(tr("goals.reason"), text: $form.note, prompt: Text(verbatim: "")).accessibilityIdentifier("goals.reason").filledWords()
+            }
         } footer: {
-            FootNote(tr("goals.oneOffHint"))
+            ListNote(tr("goals.oneOffHint"))
         }
+        .continuesList()
     }
 
     /// The old and the new value side by side, with the date the change happens.
     private func effect(_ content: GoalContent) -> some View {
-        ListSection(tr("entry.changes"), note: start.isOneOff ? nil : tr("goals.pastStays")) {
+        // An empty field explains itself.
+        let note = target != nil && isUnchanged ? tr("goals.unchanged") : start.isOneOff ? nil : tr("goals.pastStays")
+        return ListSection(tr("entry.changes"), note: note) {
             if start.isOneOff {
                 LabelRow(name: tr("goals.usual"), value: text.target(usual))
                 if let existing {

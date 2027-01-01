@@ -319,7 +319,7 @@ private struct RecurrenceSection: View {
         } header: {
             ListTitle(tr("schedule.days"))
         } footer: {
-            FootNote(tr(draft.pattern == .asNeeded ? "schedule.asNeededHint" : "schedule.hoursHint"))
+            ListNote(tr(draft.pattern == .asNeeded ? "schedule.asNeededHint" : "schedule.hoursHint"))
         }
     }
 }
@@ -442,6 +442,7 @@ private struct SlotSection: View {
                 FootNote(tr("schedule.hours", hours.morning.text, hours.midday.text, hours.evening.text))
                 FootNote(tr("schedule.timesHint"))
             }
+            .listNote()
         }
     }
 
@@ -462,17 +463,39 @@ private struct SlotRow: View {
     @Binding var slot: ScheduleDraft.Slot
     let label: ProductLabel
     let onRemove: () -> Void
-    @ScaledMetric private var fieldWidth: CGFloat = 72
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var name: String { app.display.hour(slot.part, slot.time) }
     private var id: String { slot.part?.rawValue ?? "exact" }
 
     var body: some View {
-        SplitRow(alignment: .center) {
-            if slot.part == nil { exactTime } else { part }
-        } trailing: {
-            // Laid out first, so a unit of two words stays on one line while there is room.
-            if slot.isChosen { amount.layoutPriority(1) }
+        Group {
+            if slot.part == nil, typeSize.isAccessibilitySize {
+                // Below each other the amount has to follow its time, not the button that removes both.
+                VStack(alignment: .leading, spacing: Space.s) {
+                    exactTime
+                    amount
+                    removal
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Space.s)
+            } else {
+                SplitRow(alignment: .center) {
+                    if slot.part == nil {
+                        VStack(alignment: .leading, spacing: 0) {
+                            exactTime
+                            removal
+                        }
+                        .padding(.top, Space.s)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        part
+                    }
+                } trailing: {
+                    // Laid out first, so a unit of two words stays on one line while there is room.
+                    if slot.isChosen { amount.layoutPriority(1) }
+                }
+            }
         }
         .padding(.vertical, Space.xs)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -496,18 +519,15 @@ private struct SlotRow: View {
         .accessibilityIdentifier("schedule.part.\(id)")
     }
 
-    private var exactTime: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(name).fontWeight(.semibold).monospacedDigit()
-            Button(tr("schedule.removeTime", name), role: .destructive, action: onRemove)
-                .buttonStyle(.plain)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.clay)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("schedule.removeTime")
-        }
-        .padding(.top, Space.s)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private var exactTime: some View { Text(name).fontWeight(.semibold).monospacedDigit() }
+
+    private var removal: some View {
+        Button(tr("schedule.removeTime", name), role: .destructive, action: onRemove)
+            .buttonStyle(.plain)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.clay)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("schedule.removeTime")
     }
 
     private var amount: some View {
@@ -515,12 +535,8 @@ private struct SlotRow: View {
         return HStack(spacing: Space.s) {
             DecimalField(title: tr("schedule.amountOf", name.lowercasedFirst) + ", " + unit, value: $slot.units, placeholder: Display.unknown)
                 .fontWeight(.semibold)
-                .padding(.horizontal, Space.s)
-                // At the largest text sizes the field gives way, or the unit would break inside a word.
-                .frame(minWidth: 72, maxWidth: fieldWidth)
-                .frame(minHeight: 44)
-                .background(Theme.raised, in: .rect(cornerRadius: Radius.control))
                 .accessibilityIdentifier("schedule.units.\(id)")
+                .filledNumber()
             Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true).layoutPriority(1)
         }
     }
@@ -571,7 +587,7 @@ private struct AlertSection: View {
         } header: {
             ListTitle(tr("reminder.title"))
         } footer: {
-            FootNote(hint)
+            ListNote(hint)
         }
     }
 
@@ -600,7 +616,7 @@ private struct ZoneSection: View {
         } header: {
             ListTitle(tr("schedule.zone"))
         } footer: {
-            FootNote(draft.fixedZoneID.map { tr("schedule.zone.fixedHint", app.display.city($0)) } ?? tr("schedule.zone.localHint"))
+            ListNote(draft.fixedZoneID.map { tr("schedule.zone.fixedHint", app.display.city($0)) } ?? tr("schedule.zone.localHint"))
         }
     }
 }

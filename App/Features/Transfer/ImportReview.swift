@@ -134,7 +134,7 @@ struct ImportReview: View {
                         PageLink { ImportMoves(change: change, words: content.words) } label: {
                             LabelRow(
                                 name: tr(change.isTaken ? "transfer.zoneMoves.mine" : "transfer.zoneMoves.file"),
-                                value: app.display.count(change.moves.count), detail: app.display.dayList(change.days)
+                                value: tr("transfer.records", change.moves.count), detail: app.display.dayList(change.days)
                             )
                         }
                         .accessibilityIdentifier("import.zone.moves")
@@ -156,8 +156,8 @@ struct ImportReview: View {
                         ImportDecisions(status: status, items: items, words: content.words, choices: $choices)
                     } label: {
                         LabelRow(
-                            name: tr("transfer.status.\(status.rawValue)"), value: app.display.count(items.count),
-                            detail: tr("transfer.fromFile", items.filter { accepted.contains($0.id) }.count)
+                            name: tr("transfer.status.\(status.rawValue)"), value: tr("transfer.records", items.count),
+                            detail: tr("transfer.fromFile", items.filter { accepted.contains($0.id) }.count, items.count)
                         )
                     }
                     .accessibilityIdentifier("import.status.\(status.rawValue)")
@@ -170,7 +170,7 @@ struct ImportReview: View {
         let count = preview.items.filter { $0.status == .identical }.count
         if count > 0 {
             ListSection(tr("transfer.unchanged")) {
-                LabelRow(name: tr("transfer.status.identical"), value: app.display.count(count))
+                LabelRow(name: tr("transfer.status.identical"), value: tr("transfer.records", count))
                     .accessibilityIdentifier("import.status.identical")
             }
         }
@@ -274,7 +274,7 @@ private struct ImportDecisions: View {
                         .accessibilityIdentifier("import.all.\(choice.rawValue)")
                 }
             } footer: {
-                FootNote(tr("transfer.statusHint.\(status.rawValue)"))
+                ListNote(tr("transfer.statusHint.\(status.rawValue)"))
             }
             ForEach(items) { item in
                 let (mine, theirs) = words.lines(item.mine, item.imported)
@@ -331,7 +331,7 @@ private struct ImportMoves: View {
                     .accessibilityIdentifier("import.move")
                 }
             } footer: {
-                FootNote(tr("transfer.zoneHint"))
+                ListNote(tr("transfer.zoneHint"))
             }
         }
         .navigationTitle(tr("transfer.zone"))

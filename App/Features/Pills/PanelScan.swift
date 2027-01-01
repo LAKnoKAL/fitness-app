@@ -23,9 +23,10 @@ struct PanelScanButton: View {
 
     var body: some View {
         Button { if hasCamera { isChoosing = true } else { isPicking = true } } label: {
-            HStack(spacing: Space.m) {
-                if isReading { ProgressView() } else { Image(systemName: "camera").accessibilityHidden(true) }
+            Label {
                 Text(tr(isReading ? "panel.scan.reading" : "panel.scan"))
+            } icon: {
+                if isReading { ProgressView() } else { Image(systemName: "camera").accessibilityHidden(true) }
             }
         }
         .rowActionStyle()
@@ -144,7 +145,7 @@ struct SupplementLabelBlock: View {
                     // Two bottles in one message are told apart by what is in them.
                     LabelRow(
                         name: draft.name.isEmpty ? tr("panel.title") : draft.name, value: tr("panel.count", ingredients.count),
-                        detail: ingredients.map(app.display.name).joined(separator: ", ")
+                        detail: ingredients.map { app.display.name($0).lowercasedFirst }.joined(separator: ", ").capitalizedFirst
                     )
                     .accessibilityIdentifier("panel.supplement.read")
                     Button(tr("panel.supplement.add")) { isAdding = true }

@@ -20,7 +20,7 @@ struct MetricView: View {
                     MetricComparison(line: line, report: content.report, format: format)
                     if let sources = line.sources { MetricSources(sources: sources, report: content.report, format: format) }
                     if [.totalBurn, .balance].contains(metric), app.health.state(of: metric, over: content.report.elapsed) != .reading {
-                        MissingDays(metric: metric, statement: content.report.energy)
+                        MissingDays(report: content.report, format: format)
                     }
                     MetricDays(line: line, report: content.report, format: format)
                 }
@@ -43,7 +43,7 @@ struct MetricView: View {
                     Text(words.caption).font(.headline).padding(.top, Space.s)
                     HeroNumber(text: words.number, unit: words.unit).accessibilityIdentifier("metric.value")
                     if let progress = words.progress { RuleMeter(progress: progress).padding(.bottom, Space.s) }
-                    ForEach(words.notes, id: \.self) { note in
+                    ForEach(words.notes + words.details, id: \.self) { note in
                         Text(note).font(.subheadline).foregroundStyle(.inkSoft).padding(.bottom, Space.xs)
                     }
                 }
@@ -92,8 +92,8 @@ private struct MetricChart: View {
                     DayChart(
                         title: format.name + ", " + app.display.period(report.range), unit: unit, days: report.range,
                         series: [DayChart.Series(name: format.name, tint: tint, points: points)], targets: line.series,
-                        targetName: tr(format.isReference ? "chart.reference" : "chart.target"), places: format.places, scale: scale,
-                        label: { format.value($0) }
+                        targetName: tr(format.isReference ? "chart.reference" : "chart.target"), partialName: partialName,
+                        places: format.places, scale: scale, label: { format.value($0) }
                     )
                 }
             }
@@ -116,6 +116,9 @@ private struct MetricChart: View {
 
     /// Energy that leaves the body is drawn in clay everywhere.
     private var tint: Color { [.activeEnergy, .restingEnergy, .totalBurn].contains(line.metric) ? Theme.clay : Theme.ink }
+
+    /// "In part" is the word for a dose that was not taken whole.
+    private var partialName: String? { if case .adherence = line.metric { tr("chart.noAnswer") } else { nil } }
 
     private var unit: String {
         switch line.metric {
@@ -155,9 +158,8 @@ private struct MetricGoal: View {
                     }
                     if let explicit = target.explicit, let period = report.scope.period {
                         LabelRow(name: GoalText.period(period, of: goal), value: GoalText.target(explicit, format))
-                        if !format.isReference, let rolled = target.rolled, let difference = target.explicitDifference {
-                            LabelRow(name: tr("goals.rolled"), value: format.target(rolled))
-                            LabelRow(name: tr("goals.difference"), value: format.value(difference, signed: true))
+                        if !format.isReference, let rolled = target.rolled {
+                            LabelRow(name: tr("goals.rolled"), value: format.target(rolled), detail: GoalText.rolledNote(target, format))
                         }
                     }
                     if let status { LabelRow(name: tr("report.status"), value: status) }
@@ -184,9 +186,9 @@ private struct MetricGoal: View {
                 ListTitle(tr(format.isReference ? "goals.burnReference" : "report.goal"))
             } footer: {
                 if format.isReference {
-                    FootNote(tr("goals.burnReferenceHint"))
+                    ListNote(tr("goals.burnReferenceHint"))
                 } else if line.target?.rolled != nil, line.target?.explicit != nil {
-                    FootNote(tr("goals.notAdded"))
+                    ListNote(tr("goals.notAdded"))
                 }
             }
         }
@@ -226,12 +228,14 @@ private struct MetricGoal: View {
     private var status: String? {
         guard let target = line.target, let status = target.status else { return nil }
         guard [.below, .above].contains(status), let distance = target.full.difference?.magnitude else {
-            return tr("report.status.\(status.rawValue)")
+            // Only a range has bounds to be within.
+            return tr("report.status.\(status.rawValue)" + (status == .met ? ".\(target.full.target.style.rawValue)" : "")).capitalizedFirst
         }
         guard case .adherence = line.metric else { return tr("report.status.\(status.rawValue)By", format.value(distance)) }
-        // A dose without an answer may have been taken, and then the distance is smaller.
-        guard line.figure.doses?.unlogged == 0 else { return tr("report.status.\(status.rawValue)") }
-        return tr("report.status.\(status.rawValue)By", tr("report.points", format.number(distance)))
+        // The page counts doses and the goal is a share. A dose without an answer may have been taken, and then the share is
+        // another one.
+        let words = tr("report.status.\(status.rawValue)")
+        return line.figure.doses?.unlogged == 0 ? format.value(line.figure.actual) + ", " + words : words.capitalizedFirst
     }
 }
 
@@ -250,15 +254,24 @@ private struct MetricComparison: View {
             Section {
                 LabelRow(name: app.display.period(range), value: value(prior), detail: coverage(prior))
                 if let change = line.change {
-                    LabelRow(name: tr("goals.difference"), value: difference(change))
+                    if case .adherence = line.metric {
+                        LabelRow(
+                            name: tr("report.share"), value: tr("report.shares", format.value(line.figure.actual), format.value(prior.actual))
+                        )
+                    } else {
+                        LabelRow(
+                            name: tr("goals.difference"),
+                            value: format.isNegligible(change) ? tr("report.noDifference") : format.value(change, signed: true)
+                        )
+                    }
                 }
             } header: {
                 ListTitle(tr("report.comparison"))
             } footer: {
                 if line.change == nil {
-                    FootNote(reason)
+                    ListNote(reason)
                 } else if isTraining, prior.days != line.figure.days {
-                    FootNote(tr("report.sameLength"))
+                    ListNote(tr("report.sameLength"))
                 }
             }
         }
@@ -284,11 +297,6 @@ private struct MetricComparison: View {
         case .adherence: prior.doses.flatMap(MetricFormat.others)
         default: tr("report.outOf", tr(line.priorGap > 0 ? "report.daysWithData" : "report.fullDays", prior.completeDays), prior.days).capitalizedFirst
         }
-    }
-
-    private func difference(_ change: Rational) -> String {
-        if case .adherence = line.metric { return tr("report.points", format.number(change, signed: true)) }
-        return format.isNegligible(change) ? tr("report.noDifference") : format.value(change, signed: true)
     }
 }
 
@@ -319,27 +327,18 @@ private struct MetricSources: View {
     }
 }
 
-/// Why some days are left out of burn and balance.
+/// Why some days are left out of burn and balance. Every day stands under one reason, the same as in the list of days.
 private struct MissingDays: View {
-    let metric: ReportMetric
-    let statement: EnergyStatement
+    let report: Report
+    let format: MetricFormat
 
     var body: some View {
-        let issues = EnergyIssue.allCases.filter { $0.concerns(metric) }.compactMap { issue in statement.issues[issue].map { (issue, $0) } }
-        if !issues.isEmpty {
+        let reasons = Dictionary(grouping: report.elapsed.days.compactMap { format.reason(on: $0, in: report) }) { $0 }
+        if !reasons.isEmpty {
             ListSection(tr("report.missingDays")) {
-                ForEach(issues, id: \.0) { issue, days in
-                    LabelRow(name: tr("energy.short.\(issue.rawValue)"), value: tr("report.days", days))
-                }
+                ForEach(reasons.keys.sorted(), id: \.self) { LabelRow(name: $0, value: tr("report.days", reasons[$0]?.count ?? 0)) }
             }
         }
-    }
-}
-
-private extension EnergyIssue {
-    /// What is missing about food keeps a day out of the balance only.
-    func concerns(_ metric: ReportMetric) -> Bool {
-        metric == .balance || metric == .totalBurn && ![.intakeIncomplete, .unresolvedFood].contains(self)
     }
 }
 
@@ -368,7 +367,9 @@ private struct MetricDays: View {
         } else {
             let contributions = Dictionary(grouping: items, by: \.date)
             ListSection(tr("report.section.days")) {
-                ForEach(line.series.filter { report.elapsed.contains($0.date) }.reversed()) { point in
+                let points = points
+                if points.isEmpty { Text(tr("weight.periodEmpty")).foregroundStyle(.inkSoft).padding(.vertical, Space.m) }
+                ForEach(points) { point in
                     if let items = contributions[point.date], !isOneNumber {
                         DisclosureGroup {
                             ForEach(items) { ContributionRow(contribution: $0, report: report, format: format) }
@@ -379,7 +380,7 @@ private struct MetricDays: View {
                             // On the group it would take the place of the identifiers inside.
                             row(point).accessibilityIdentifier("metric.day.\(point.date.iso)")
                         }
-                        .tint(Theme.inkSoft)
+                        .disclosureGroupStyle(RowDisclosureStyle())
                     } else if let open = opening(point.date) {
                         Button(action: open) { row(point, opens: true) }
                             .buttonStyle(.plain)
@@ -392,6 +393,11 @@ private struct MetricDays: View {
         }
     }
 
+    /// Nobody steps on the scales every day, and days without a weight would bury the others.
+    private var points: [DayPoint] {
+        line.series.filter { report.elapsed.contains($0.date) && (line.metric != .weight || $0.value != nil) }.reversed()
+    }
+
     /// What Apple Health says about a day is one number, and the page of the day explains it. There is nothing to unfold.
     private var isOneNumber: Bool {
         [.activeEnergy, .restingEnergy, .totalBurn, .balance, .steps, .exerciseMinutes].contains(line.metric)
@@ -400,7 +406,7 @@ private struct MetricDays: View {
     private func row(_ point: DayPoint, opens: Bool = false) -> some View {
         LabelRow(
             name: app.display.dayTitle(point.date, today: app.today), value: value(point), detail: note(point),
-            target: target(of: point).map { "/ " + format.target($0) }, opens: opens
+            target: target(of: point).map { "/ " + format.target($0) }, opens: opens, isMissing: isMissing(point)
         )
     }
 
@@ -423,13 +429,28 @@ private struct MetricDays: View {
         }
     }
 
-    /// Weight is not eaten up towards its goal, and nobody has to reach the burn reference.
+    /// Weight is not eaten up towards its goal, and nobody has to reach the burn reference. Doses are counted here, and their
+    /// goal is a share.
     private func target(of point: DayPoint) -> GoalTarget? {
-        point.value == nil || line.metric == .weight || format.isReference ? nil : point.target
+        if case .adherence = line.metric { return nil }
+        return point.value == nil || line.metric == .weight || format.isReference ? nil : point.target
+    }
+
+    /// The part of a day whose burn is not known as a whole. The chart draws it as an outline.
+    private func recorded(_ point: DayPoint) -> Rational? {
+        guard line.metric == .totalBurn, point.value == nil else { return nil }
+        return report.energy.days.first { $0.date == point.date }?.burnSoFar
+    }
+
+    /// A word stands where the number would be.
+    private func isMissing(_ point: DayPoint) -> Bool {
+        if case .adherence(let product) = line.metric { return counts(product, on: point.date).eligible == 0 }
+        return point.value == nil && recorded(point) == nil
     }
 
     private func value(_ point: DayPoint) -> String {
         if case .adherence(let product) = line.metric { return MetricFormat.taken(counts(product, on: point.date)) }
+        if let part = recorded(point) { return "≥\u{00A0}" + format.value(part) }
         if point.value == nil { return emptyWord(point.date) }
         return target(of: point) == nil
             ? format.bound(format.value(point.value), gap: format.gap(on: point.date, in: report)) : format.number(point.value)
@@ -448,7 +469,7 @@ private struct MetricDays: View {
 
     private func note(_ point: DayPoint) -> String? {
         if case .adherence(let product) = line.metric { return MetricFormat.others(counts(product, on: point.date)) }
-        if point.value == nil { return isAwaited(point.date) ? nil : reason(point.date) }
+        if point.value == nil { return isAwaited(point.date) ? nil : format.reason(on: point.date, in: report) }
         let gap = format.gap(on: point.date, in: report).map { EnergyWords.gap($0, app.display) }
         if line.metric == .balance { return MetricFormat.joined(format.inAndOut(on: point.date, in: report), gap?.lowercasedFirst) }
         if let gap { return gap }
@@ -460,16 +481,28 @@ private struct MetricDays: View {
 
     private func isAwaited(_ date: LocalDate) -> Bool { app.health.state(of: line.metric, over: DayRange(day: date)) == .reading }
 
-    /// Why this day has no burn or no balance.
-    private func reason(_ date: LocalDate) -> String? {
-        report.energy.days.first { $0.date == date }?.issues.first { $0.concerns(line.metric) }.map { tr("energy.short.\($0.rawValue)") }
-    }
-
     private func day(_ date: LocalDate) -> Report.Day? { report.days.first { $0.date == date } }
 
     private func counts(_ product: UUID?, on date: LocalDate) -> AdherenceCounts {
         let doses = day(date)?.doses ?? [:]
         return product.map { doses[$0] ?? AdherenceCounts() } ?? doses.values.reduce(AdherenceCounts(), +)
+    }
+}
+
+/// A row that unfolds, with the same arrow as the rows that open a page. It points down once the row is open.
+private struct RowDisclosureStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        // Side by side and not in a stack, so that the list keeps every record in a row of its own.
+        Button { withAnimation { configuration.isExpanded.toggle() } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                configuration.label
+                Disclosure().rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(tr(configuration.isExpanded ? "report.expanded" : "report.collapsed"))
+        if configuration.isExpanded { configuration.content }
     }
 }
 

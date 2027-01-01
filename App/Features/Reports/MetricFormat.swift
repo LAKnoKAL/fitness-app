@@ -53,7 +53,9 @@ struct MetricFormat {
     /// With the unit, unless the name of the row already is the unit: "Кроки 7 432".
     func value(_ value: Rational?, signed: Bool = false) -> String {
         let text = number(value, signed: signed)
-        return value == nil || metric == .steps || metric == .trainingSessions ? text : text + "\u{00A0}" + unit(for: value)
+        if value == nil || metric == .steps || metric == .trainingSessions { return text }
+        if case .adherence = metric { return text + Display.percentSign }
+        return text + "\u{00A0}" + unit(for: value)
     }
 
     /// The unit as it reads after this number: "7 431 крок", "7 432 кроки".
@@ -80,7 +82,8 @@ struct MetricFormat {
 
     /// The word of a plural form without its number, for places that set the two apart.
     static func word(_ key: String, for count: Int) -> String {
-        String(tr(key, count).drop { $0.isNumber || $0.isWhitespace })
+        // English has a comma between the thousands.
+        String(tr(key, count).drop { !$0.isLetter })
     }
 
     private static func isDigitAboveZero(_ character: Character) -> Bool { character.isNumber && character != "0" }
@@ -117,11 +120,22 @@ extension MetricFormat {
         return report.energy.days.first { $0.date == date }?.gap
     }
 
-    /// "з’їдено 1 800 ккал, витрачено 2 400 ккал": the two sides of the balance of a day.
+    /// Why a day has no burn or no balance. Each day has one reason, the first that applies.
+    func reason(on date: LocalDate, in report: Report) -> String? {
+        guard let issue = report.energy.days.first(where: { $0.date == date })?.issues.first(where: { $0.concerns(metric) }) else { return nil }
+        // A day without any food is called that everywhere else.
+        let hasNoFood = issue == .intakeIncomplete && report.days.contains { $0.date == date && $0.status == .unlogged }
+        return hasNoFood ? tr("report.noFood").capitalizedFirst : tr("energy.short.\(issue.rawValue)")
+    }
+
+    /// "з’їдено 1 800, витрачено 2 400 ккал": the two sides of the balance of a day.
     func inAndOut(on date: LocalDate, in report: Report) -> String {
         let energy = report.energy.days.first { $0.date == date }
         let burn = display.energy(energy?.burn)
-        return tr("report.inAndOut", display.energy(energy?.intake), energy?.gap == nil ? burn : "≥\u{00A0}" + burn)
+        // One unit for both, or the line does not fit next to the balance.
+        return tr(
+            "report.inAndOut", display.energy(energy?.intake, unit: energy?.burn == nil), energy?.gap == nil ? burn : "≥\u{00A0}" + burn
+        )
     }
 
     /// Known amount of the period.
@@ -138,45 +152,40 @@ extension MetricFormat {
         [line.sources?.food.coverage, line.sources?.supplements.coverage].contains(.partial)
     }
 
-    /// "Поки що 6 100 з 6 600 ккал, на весь тиждень 15 400": the part that has passed against its own targets, and the
-    /// whole period next to it. An amount and its target always cover the same days.
-    func progressNote(_ line: MetricReport, in report: Report) -> String? {
-        guard report.scope != .day else { return nil }
-        guard let target = line.target, !isReference else {
-            return line.figure.actual == nil ? nil : tr("report.total", total(line))
-        }
-        if target.full.days < report.range.count { return partlyCovered(line, target, in: report) }
-        guard line.figure.actual != nil else { return tr("report.fullTarget.\(report.scope.rawValue)", self.target(target.full.target)) }
-        if report.isOver { return tr("report.ofTarget", total(line, unit: false), self.target(target.full.target)) }
+    /// The total and how it stands against the goal. The first note says what the bar under the number shows. The details are
+    /// for the page of the metric, a row of the report would drown in them. An amount and its target always cover the same
+    /// days.
+    func goalNotes(_ line: MetricReport, in report: Report, repeatingSum: Bool = true) -> (notes: [String?], details: [String?]) {
+        guard report.scope != .day else { return ([], []) }
+        let actual = line.figure.actual
+        let sum = actual == nil || !repeatingSum ? nil : tr(report.isOver ? "report.total" : "report.soFarTotal", total(line))
+        guard let target = line.target, !isReference else { return ([sum], []) }
+        if target.full.days < report.range.count { return partlyCovered(line, target, sum: sum, in: report) }
+        let whole = tr("report.fullTarget.\(report.scope.rawValue)", self.target(target.full.target))
+        guard actual != nil else { return ([whole], []) }
+        let compared = comparedNote(line)
+        if report.isOver { return ([compared, tr("report.ofTarget", total(line, unit: false), self.target(target.full.target))], []) }
         // Daily targets are no part of one for the whole period, so nothing of it is due by today.
         guard target.explicit == nil, let elapsed = target.elapsed else {
-            return tr("report.soFarFree.\(report.scope.rawValue)", total(line), self.target(target.full.target, unit: false))
+            return ([Self.joined(sum, leftNote(line, in: report)), whole], [])
         }
-        if elapsed == target.full { return tr("report.soFarOf", total(line, unit: false), self.target(elapsed.target)) }
-        return tr(
-            "report.soFar.\(report.scope.rawValue)", known(elapsed.actual, of: line, unit: false), self.target(elapsed.target),
-            self.target(target.full.target, unit: false)
+        return (
+            [compared, tr("report.soFarOf", known(elapsed.actual, of: line, unit: false), self.target(elapsed.target))],
+            [elapsed == target.full ? nil : whole]
         )
     }
 
-    /// "Разом 14 700 ккал. 4 дні з ціллю: 8 400 з 9 600 ккал": a goal that began or ended on the way is compared with
-    /// its own days, and they are counted.
-    private func partlyCovered(_ line: MetricReport, _ target: TargetReport, in report: Report) -> String {
-        let days = tr("report.days", target.full.days)
-        var sentences: [String] = []
-        if line.figure.actual != nil, line.figure.actual != target.full.actual {
-            sentences.append(tr(report.isOver ? "report.total" : "report.soFarTotal", total(line)))
-        }
-        guard let part = target.elapsed, part.actual != nil else {
-            return (sentences + [tr("report.targetForDays", days, self.target(target.full.target))]).joined(separator: ". ")
-        }
-        var compared = tr(
-            "report.daysOfTarget", tr("goals.rolledDays", part.days), known(part.actual, of: line, unit: false), self.target(part.target)
-        )
-        if part.days < target.full.days {
-            compared += ", " + tr("report.allDaysOfTarget", days, self.target(target.full.target, unit: false))
-        }
-        return (sentences + [compared]).joined(separator: ". ")
+    /// "4 дні з ціллю: 8 400 з 9 600 ккал", "Разом 14 700 ккал": a goal that began or ended on the way is compared with its
+    /// own days, and they are counted.
+    private func partlyCovered(
+        _ line: MetricReport, _ target: TargetReport, sum: String?, in report: Report
+    ) -> (notes: [String?], details: [String?]) {
+        let whole = tr("report.targetForDays", tr("report.days", target.full.days), self.target(target.full.target))
+        guard let part = target.elapsed, part.actual != nil else { return ([whole, sum], []) }
+        let days = tr("report.daysOfTarget", tr("goals.rolledDays", part.days), known(part.actual, of: line, unit: false), self.target(part.target))
+        let rest = part.days < target.full.days ? whole : nil
+        if let compared = comparedNote(line) { return ([compared, sum], [days, rest]) }
+        return ([days, line.figure.actual == target.full.actual ? nil : sum], [rest])
     }
 
     /// "лишилось 6 600 ккал", while something can still be eaten. A sum of daily targets has no such rest: it would carry
@@ -212,34 +221,45 @@ extension MetricFormat {
         return tr("report.outOf", known, figure.days)
     }
 
-    /// The days behind the mean, and the change against the period before. "2 повні дні з 5: 4 400 з 4 400 ккал" is what
-    /// the bar shows: it leaves out days that are logged in part, and the sentence about the whole period does not.
-    func dayNotes(_ line: MetricReport, in report: Report) -> [String?] {
-        let coverage = coverageNote(line), change = changeNote(line, in: report)
+    /// "2 повні дні з 5: 4 200 з 4 800 ккал": what the bar compares once it leaves out days that are logged in part. `nil`
+    /// when it leaves out none.
+    private func comparedNote(_ line: MetricReport) -> String? {
         guard let target = line.target, !isReference, target.explicit == nil, let whole = target.completeDays,
-              whole.days < (target.elapsed ?? target.full).days else { return [Self.joined(coverage, change)] }
-        func compared(_ days: String) -> String { tr("report.daysOfTarget", days, number(whole.actual), self.target(whole.target)) }
+              whole.days < (target.elapsed ?? target.full).days else { return nil }
         // Complete days without a target are counted, and only the others are compared.
-        return whole.days == line.figure.completeDays
-            ? [coverage.map(compared), change?.capitalizedFirst]
-            : [compared(tr("report.fullTargetDays", whole.days)), Self.joined(coverage, change)]
+        let days = comparesEveryCompleteDay(line) ? coverageNote(line) : tr("report.fullTargetDays", whole.days)
+        return days.map { tr("report.daysOfTarget", $0, number(whole.actual), self.target(whole.target)) }
+    }
+
+    private func comparesEveryCompleteDay(_ line: MetricReport) -> Bool { line.target?.completeDays?.days == line.figure.completeDays }
+
+    /// The days behind the mean, unless they have been counted already, and the change against the period before.
+    func dayNote(_ line: MetricReport, in report: Report) -> String? {
+        let isCounted = comparedNote(line) != nil && comparesEveryCompleteDay(line)
+        return Self.joined(isCounted ? nil : coverageNote(line), changeNote(line, in: report))
     }
 
     /// Short facts on one line, "5 повних днів з 7 · +47 ккал проти попереднього тижня".
     static func joined(_ notes: String?...) -> String? {
-        let text = notes.compactMap(\.self).joined(separator: " · ").capitalizedFirst
+        // The dot stays with the fact before it.
+        let text = notes.compactMap(\.self).joined(separator: "\u{00A0}· ").capitalizedFirst
         return text.isEmpty ? nil : text
     }
 
-    /// Difference from the period before, on the basis the report engine considers fair.
+    /// Difference from the period before, on the basis the report engine considers fair. A period that is still running is
+    /// compared with as many days of the one before, and then those days are named.
     func changeNote(_ line: MetricReport, in report: Report) -> String? {
+        let part = report.elapsed.count < report.range.count ? report.priorRange.map { display.period($0) } : nil
+        let scope = report.scope.rawValue
         if case .adherence = metric {
             guard let before = line.prior?.doses, before.eligible > 0 else { return nil }
-            return tr("report.before.\(report.scope.rawValue)", Self.taken(before))
+            let taken = Self.taken(before)
+            return part.map { tr("report.before.part", $0, taken) } ?? tr("report.before.\(scope)", taken)
         }
         guard let change = line.change else { return nil }
-        return isNegligible(change)
-            ? tr("report.same.\(report.scope.rawValue)") : tr("report.change.\(report.scope.rawValue)", value(change, signed: true))
+        if isNegligible(change) { return part.map { tr("report.same.part", $0) } ?? tr("report.same.\(scope)") }
+        let text = value(change, signed: true)
+        return part.map { tr("report.change.part", text, $0) } ?? tr("report.change.\(scope)", text)
     }
 
     /// "12 з 14": doses taken in full out of those that were due.
@@ -254,5 +274,12 @@ extension MetricFormat {
             (counts.unlogged, "report.doses.unlogged"),
         ].filter { $0.0 > 0 }.map { tr($0.1, $0.0) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+}
+
+extension EnergyIssue {
+    /// What is missing about food keeps a day out of the balance only.
+    func concerns(_ metric: ReportMetric) -> Bool {
+        metric == .balance || metric == .totalBurn && ![.intakeIncomplete, .unresolvedFood].contains(self)
     }
 }

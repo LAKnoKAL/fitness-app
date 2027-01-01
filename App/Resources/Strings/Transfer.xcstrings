@@ -1741,13 +1741,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Потрібне ваше рішення"
+            "value" : "Можна вибрати"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needs your decision"
+            "value" : "Your choice"
           }
         }
       }
@@ -2098,13 +2098,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "З файлу: %lld"
+            "value" : "Взяти з файлу: %1$lld із %2$lld"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "From the file: %lld"
+            "value" : "Take from the file: %1$lld of %2$lld"
           }
         }
       }
@@ -2115,13 +2115,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Спільні порції"
+            "value" : "Приготовані страви"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shared batches"
+            "value" : "Cooked dishes"
           }
         }
       }
@@ -2612,13 +2612,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Що увійде"
+            "value" : "Що зберегти"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What goes in"
+            "value" : "What to save"
           }
         }
       }
@@ -2731,13 +2731,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ще не було"
+            "value" : "Ще не було"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "none yet"
+            "value" : "None yet"
           }
         }
       }

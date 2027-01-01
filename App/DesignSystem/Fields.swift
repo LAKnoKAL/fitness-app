@@ -10,6 +10,9 @@ struct DecimalField: View {
     @Environment(AppModel.self) private var app
     @State private var text = ""
     @State private var lastWritten: Rational?
+    /// Everything typed since the value last caught up. It comes back with a delay, and an old one shown again would wipe
+    /// out the digits typed in the meantime.
+    @State private var onTheirWay: [Rational?] = []
     /// Text the field set itself. It may be rounded, and reading it back would change the value just by showing it.
     @State private var shown: String?
     @FocusState private var isFocused: Bool
@@ -21,6 +24,7 @@ struct DecimalField: View {
             .focused($isFocused)
             .onChange(of: taps) { isFocused = true }
             .onChange(of: isFocused) { _, focused in
+                onTheirWay = []
                 // The next digit replaces the old amount instead of joining it.
                 guard focused, !text.isEmpty else { return }
                 Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
@@ -29,13 +33,17 @@ struct DecimalField: View {
             .monospacedDigit()
             .accessibilityLabel(title)
             .onAppear { show(value) }
-            .onChange(of: value) { _, new in if new != lastWritten { show(new) } }
+            .onChange(of: value) { _, new in
+                if new == lastWritten { onTheirWay = [] } else if !onTheirWay.contains(new) { show(new) }
+            }
             .onChange(of: text) { _, new in
                 guard new != shown else { return }
                 shown = nil
                 let parsed = Self.parse(new)
+                guard parsed != lastWritten else { return }
+                onTheirWay.append(parsed)
                 lastWritten = parsed
-                if parsed != value { value = parsed }
+                value = parsed
             }
     }
 

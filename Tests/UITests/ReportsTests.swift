@@ -51,7 +51,7 @@ final class ReportsTests: XCTestCase {
         driver.scrollToTop()
         driver.expect("metric.value", shows: "1821 ккал")
         // A day nobody logged leads to the place where it can be made up for.
-        driver.expect("metric.day.2026-12-18", shows: "не записано")
+        driver.expect("metric.day.2026-12-18", shows: "Не записано")
         capture("reports-metric-days")
         driver.tap("metric.day.2026-12-18")
         driver.expect("day.title", shows: "18 грудня")
@@ -88,8 +88,8 @@ final class ReportsTests: XCTestCase {
         XCTAssertTrue(driver.app.staticTexts["9 повних днів з 21"].waitForExistence(timeout: 8), "Not all days were read")
         XCTAssertTrue(driver.app.staticTexts["Оцінка Apple Health"].exists)
         capture("reports-month-burn")
-        // A day without a burn says why, and leads to what Apple Health has about it.
-        driver.expect("metric.day.2026-12-17", shows: "невідомо")
+        // A day without a whole burn says what was recorded and why, and leads to what Apple Health has about it.
+        driver.expect("metric.day.2026-12-17", shows: "≥ 1295 ккал")
         driver.expect("metric.day.2026-12-17", shows: "Витрати записано з перервами")
         capture("reports-burn-days")
         driver.tap("metric.day.2026-12-17")

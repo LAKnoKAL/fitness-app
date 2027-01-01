@@ -22,8 +22,9 @@ enum Localizer {
         let format = bundle.localizedString(forKey: key, value: "⟦\(key)⟧", table: table)
         guard !arguments.isEmpty else { return format }
         let text = String(format: format, locale: locale, arguments: arguments)
-        // «Об одинадцятій»: the one hour that begins with a vowel.
-        return language == .ukrainian ? text.replacing(/\b([Оо]) (?=11:)/) { $0.1 + "б " } : text
+        guard language == .ukrainian else { return text }
+        // «Об одинадцятій»: the one hour that begins with a vowel. A line never ends between "о" and its hour.
+        return text.replacing(/\b([Оо]) (?=11:)/) { $0.1 + "б " }.replacing(/\b([Оо]б?) (?=\d{1,2}:)/) { $0.1 + "\u{00A0}" }
     }
 
     private static func catalog(for language: AppLanguage) -> Bundle {

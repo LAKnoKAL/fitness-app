@@ -549,6 +549,10 @@ private func range(_ from: String, _ to: String) -> DayRange { DayRange(start: d
         #expect(sessions?.figure.coverage == .usable)
         // A day nobody read is still unknown.
         #expect(diary.report(.week, "2026-12-14")[.trainingSessions]?.figure.actual == nil)
+        // So is a day that was read and about which Health has nothing at all.
+        diary.input.activity = [ActivityDay(date: day("2026-06-10"), totals: [], refreshedAt: at("2026-12-28", "09:00"), calendar: kyiv)]
+        #expect(diary.report(.day, "2026-06-10")[.trainingSessions]?.figure.actual == nil)
+        #expect(diary.report(.day, "2026-06-10")[.trainingMinutes]?.figure.actual == nil)
         // So is a day before the history that Health shares.
         diary.input.activity = [ActivityDay(
             date: day("2026-12-21"), totals: [], refreshedAt: at("2026-12-28", "09:00"), calendar: kyiv,

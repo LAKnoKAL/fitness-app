@@ -58,7 +58,7 @@ import TrackerDomain
     private func line(
         _ metric: ReportMetric, _ input: ReportInput, _ scope: ReportScope = .week, on iso: String = "2026-12-21",
         now: Date? = nil, language: AppLanguage = .ukrainian
-    ) throws -> (name: String, caption: String, number: String, value: String, notes: [String], progress: Double?) {
+    ) throws -> (name: String, caption: String, number: String, unit: String, value: String, notes: [String], details: [String], progress: Double?) {
         Localizer.use(language)
         defer { Localizer.use(.ukrainian) }
         var preferences = Preferences()
@@ -69,7 +69,10 @@ import TrackerDomain
             try #require(report[metric]), in: report, MetricFormat(metric: metric, display: Display(preferences: preferences))
         )
         func plain(_ text: String) -> String { text.replacingOccurrences(of: "\u{00A0}", with: " ") }
-        return (plain(words.name), words.caption, plain(words.number), plain(words.value), words.notes.map(plain), words.progress)
+        return (
+            plain(words.name), words.caption, plain(words.number), words.unit, plain(words.value), words.notes.map(plain), words.details.map(plain),
+            words.progress
+        )
     }
 
     private var wednesday: Date { at("2026-12-23", "20:00") }
@@ -93,14 +96,15 @@ import TrackerDomain
 
     @Test func aGoalForSomeDaysIsComparedWithThoseDays() throws {
         let thursday = diary(2100, goal(.energyIntake, .atMost, 2400, from: "2026-12-24"))
-        #expect(try line(.energyIntake, thursday).notes[0] == "Разом 14 700 ккал. 4 дні з ціллю: 8400 з 9600 ккал")
-        #expect(try line(.energyIntake, thursday, language: .english).notes[0]
-            == "14,700 kcal in total. 4 days with a target: 8,400 of 9,600 kcal")
+        #expect(try line(.energyIntake, thursday).notes.prefix(2) == ["4 дні з ціллю: 8400 з 9600 ккал", "Разом 14 700 ккал"])
+        #expect(try line(.energyIntake, thursday, language: .english).notes.prefix(2)
+            == ["4 days with a goal: 8,400 of 9,600 kcal", "14,700 kcal in total"])
         let friday = diary(2100, days: 3, goal(.energyIntake, .atMost, 2400, from: "2026-12-25"))
-        #expect(try line(.energyIntake, friday, now: wednesday).notes[0] == "Поки що 6300 ккал. Ціль на 3 дні: 7200 ккал")
+        #expect(try line(.energyIntake, friday, now: wednesday).notes.prefix(2) == ["Ціль на 3 дні: 7200 ккал", "Поки що 6300 ккал"])
         let started = diary(2100, days: 5, goal(.energyIntake, .atMost, 2400, from: "2026-12-24"))
-        #expect(try line(.energyIntake, started, now: at("2026-12-25", "20:00")).notes[0]
-            == "Поки що 10 500 ккал. 2 дні з ціллю: 4200 з 4800 ккал, на 4 дні разом 9600")
+        let words = try line(.energyIntake, started, now: at("2026-12-25", "20:00"))
+        #expect(words.notes.prefix(2) == ["2 дні з ціллю: 4200 з 4800 ккал", "Поки що 10 500 ккал"])
+        #expect(words.details == ["Ціль на 4 дні: 9600 ккал"])
     }
 
     /// The whole amount stands against the target of the whole week, whatever daily ones there are.
@@ -109,7 +113,7 @@ import TrackerDomain
             2100, days: 3, goal(.energyIntake, .atMost, 16_000, .week), goal(.energyIntake, .atMost, 2400, from: "2026-12-23")
         )
         let running = try line(.energyIntake, both, now: wednesday)
-        #expect(running.notes[0] == "Поки що 6300 ккал, на весь тиждень 16 000 · лишилось 9700 ккал")
+        #expect(running.notes.prefix(2) == ["Поки що 6300 ккал · лишилось 9700 ккал", "Ціль на весь тиждень: 16 000 ккал"])
         #expect(running.progress == 6300.0 / 16_000)
         let alone = try line(.energyIntake, diary(2100, goal(.energyIntake, .atMost, 16_000, .week)))
         #expect(alone.notes[0] == "Разом 14 700 з 16 000 ккал", "Nothing is left of a week that is over")
@@ -117,11 +121,25 @@ import TrackerDomain
         #expect(try line(.steps, diary(2100, goal(.steps, .atLeast, 45_000, .week))).progress == 42_000.0 / 45_000)
     }
 
+    /// "Difference -4,000" between the two goals read as steps that were missing.
+    @Test func theTwoGoalsOfAWeekAreComparedInWords() throws {
+        func note(_ week: Rational) throws -> String? {
+            let engine = ReportEngine(calendar: kyiv, clock: FixedTimeSource(at("2026-12-28", "09:00")))
+            let goals = diary(2100, goal(.steps, .atLeast, 7000), goal(.steps, .atLeast, week, .week))
+            let target = try #require(engine.report(.week, containing: day("2026-12-21"), from: goals)[.steps]?.target)
+            let words = GoalText.rolledNote(target, MetricFormat(metric: .steps, display: Display(preferences: Preferences())))
+            return words?.replacing("\u{00A0}", with: " ")
+        }
+        #expect(try note(45_000) == "на 4000 більше, ніж ціль на весь період")
+        #expect(try note(50_000) == "на 1000 менше, ніж ціль на весь період")
+        #expect(try note(49_000) == nil)
+    }
+
     @Test func whatIsLeftIsSaidWhileTheDayRuns() throws {
         let today = diary(2100, days: 1, complete: 0, goal(.energyIntake, .atMost, 2400))
         let evening = at("2026-12-21", "20:00")
         #expect(try line(.energyIntake, today, .day, now: evening).notes[0] == "Ціль: не більше 2400 ккал · лишилось 300 ккал")
-        #expect(try line(.energyIntake, today, .day, now: evening, language: .english).notes[0] == "Target: at most 2,400 kcal · 300 kcal left")
+        #expect(try line(.energyIntake, today, .day, now: evening, language: .english).notes[0] == "Goal: at most 2,400 kcal · 300 kcal left")
         #expect(try line(.energyIntake, today, .day).notes[0] == "Ціль: не більше 2400 ккал", "Yesterday leaves nothing to eat")
         let past = diary(2500, days: 1, complete: 0, goal(.energyIntake, .atMost, 2400))
         #expect(try line(.energyIntake, past, .day, now: evening).notes[0] == "Ціль: не більше 2400 ккал")
@@ -132,21 +150,51 @@ import TrackerDomain
         unknown.meals.append(meal(nil, on: day("2026-12-21")))
         #expect(try line(.energyIntake, unknown, .day, now: evening).notes[0] == "Ціль: не більше 2400 ккал · лишилось ≤ 300 ккал")
         // Seven daily targets have no common rest.
-        #expect(try line(.energyIntake, diary(2100, days: 3, goal(.energyIntake, .atMost, 2400)), now: wednesday).notes[0]
-            == "Поки що 6300 з 7200 ккал, на весь тиждень 16 800")
+        let days = try line(.energyIntake, diary(2100, days: 3, goal(.energyIntake, .atMost, 2400)), now: wednesday)
+        #expect(days.notes[0] == "Поки що 6300 з 7200 ккал" && days.details == ["Ціль на весь тиждень: 16 800 ккал"])
     }
 
-    /// Five days have passed and two are fully logged. The bar compares the two, the sentence all five.
+    /// Five days have passed and two are fully logged. The bar compares the two, and the sentence about them comes first.
     @Test func theBarSaysWhichDaysItCompares() throws {
         let friday = at("2026-12-25", "20:00")
         let words = try line(.energyIntake, diary(2100, days: 5, complete: 2, goal(.energyIntake, .atMost, 2400)), now: friday)
-        #expect(words.notes == ["Поки що 10 500 з 12 000 ккал, на весь тиждень 16 800", "2 повні дні з 5: 4200 з 4800 ккал"])
+        #expect(words.notes == ["2 повні дні з 5: 4200 з 4800 ккал", "Поки що 10 500 з 12 000 ккал"])
         #expect(words.progress == 4200.0 / 4800)
         #expect(try line(.energyIntake, diary(2100, goal(.energyIntake, .atMost, 2400))).notes[1] == "7 повних днів з 7")
         // Four days are complete, and the goal covers one of them.
         let late = diary(2100, days: 5, complete: 4, goal(.energyIntake, .atMost, 2400, from: "2026-12-24"))
-        #expect(try line(.energyIntake, late, now: friday).notes.suffix(2)
-            == ["1 повний день із ціллю: 2100 з 2400 ккал", "4 повні дні з 5"])
+        let some = try line(.energyIntake, late, now: friday)
+        #expect(some.notes == ["1 повний день із ціллю: 2100 з 2400 ккал", "Поки що 10 500 ккал", "4 повні дні з 5"])
+        #expect(some.details == ["2 дні з ціллю: 4200 з 4800 ккал", "Ціль на 4 дні: 9600 ккал"], "Too much for a row")
+        #expect(some.progress == 2100.0 / 2400)
+    }
+
+    /// On Wednesday only Monday to Wednesday of the week before count, so "the previous week" would be wrong.
+    @Test func aRunningPeriodNamesTheDaysItIsComparedWith() throws {
+        var input = diary(2100, days: 3)
+        let before = days(7, from: "2026-12-14")
+        input.meals += before.map { meal(2000, on: $0) }
+        input.reviews += before.map { DayReview(date: $0, intakeComplete: true) }
+        #expect(try line(.energyIntake, input, now: wednesday).notes.last == "3 повні дні з 3 · +100 ккал проти 14–16 грудня")
+        #expect(try line(.energyIntake, input, now: wednesday, language: .english).notes.last == "3 full days of 3 · +100 kcal vs 14–16 December")
+        #expect(try line(.energyIntake, input).notes.last == "3 повні дні з 7 · +100 ккал проти попереднього тижня", "A week that is over")
+        let product = UUID()
+        input.adherence = [product: [day("2026-12-15"): AdherenceCounts(taken: 1), day("2026-12-19"): AdherenceCounts(unlogged: 1)]]
+        #expect(try line(.adherence(product), input, now: wednesday).notes.last == "14–16 грудня: 1 із 1")
+    }
+
+    /// English puts a comma between the thousands, and the unit began at it: "7,014 ,014 steps".
+    @Test func theUnitRepeatsNothingOfTheNumber() throws {
+        var input = diary(2100)
+        for index in input.activity.indices {
+            input.activity[index] = ActivityDay(
+                date: input.activity[index].date, totals: [HealthDayTotal(.steps, on: input.activity[index].date, value: 7014)],
+                refreshedAt: at("2026-12-28", "08:00"), calendar: kyiv
+            )
+        }
+        let english = try line(.steps, input, language: .english), ukrainian = try line(.steps, input)
+        #expect(english.number == "7,014" && english.unit == "steps")
+        #expect(ukrainian.number == "7014" && ukrainian.unit == "кроків")
     }
 
     // MARK: Burn and balance
@@ -205,8 +253,8 @@ import TrackerDomain
         // Without anything from Health there is a reason instead of a number.
         input.activity = []
         let unknown = try line(.totalBurn, input, .day, now: evening)
-        #expect(unknown.value == "невідомо" && unknown.notes == ["Немає даних, які можна прочитати"])
-        #expect(try line(.balance, input, .day, now: evening).value == "невідомо")
+        #expect(unknown.value == "Невідомо" && unknown.notes == ["Немає даних, які можна прочитати"])
+        #expect(try line(.balance, input, .day, now: evening).value == "Невідомо")
     }
 
     /// Six hours without the watch: the day counts in no mean, and what was recorded is still shown.
@@ -215,7 +263,7 @@ import TrackerDomain
         let burn = try line(.totalBurn, patchy, .day), balance = try line(.balance, patchy, .day)
         #expect(burn.name == "Записана частина витрат" && burn.value == "≥ 2400 ккал")
         #expect(burn.notes == ["Оцінка Apple Health", "Без даних близько 6 год"])
-        #expect(balance.value == "невідомо" && balance.number == "—" && balance.notes == ["Витрати записано з перервами"])
+        #expect(balance.value == "Невідомо" && balance.number == "—" && balance.notes == ["Витрати записано з перервами"])
         #expect(try line(.totalBurn, patchy).value == "—")
     }
 

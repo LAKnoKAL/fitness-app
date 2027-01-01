@@ -16,6 +16,7 @@ narrow number, names on the left and numbers on the right. Everybody who logs fo
 | Words in rows | A value that is a word on its own starts with a capital ("Дозволено"), a word in front of a number does not ("близько 2200 ккал"). Notes under a list start 8 below its line. | `ListNote` |
 | Icons | SF Symbols only, with a visible word next to them. The gear, the arrows of the day switcher and the back button are the exceptions, and each has a spoken name. At the accessibility text sizes the camera and the plus of the bottom bar also stand without a word, because the field between them needs the room. | `RowLabelStyle` |
 | Plans and partial days | Told by words and by the shape of a line, never by colour alone. | `MealSections`, `MonthGrid` |
+| Charts | A whole day is a solid bar, a partly recorded one an outline, a known zero a stub on the base line, and a day without records stays empty. The goal line runs under the bars. In a week it goes on over bars that pass it clearly. | `DayChart` |
 | Glass | Only what iOS draws by itself: the tab bar and the navigation bar buttons. | |
 
 Light and dark are two sets of the same tokens. **Settings → Appearance** picks light, dark or the iPhone's own setting.

@@ -24,8 +24,10 @@ struct GoalsView: View {
                     Button(tr("goals.add"), systemImage: "plus") { editor = .new }.accessibilityIdentifier("goals.add")
                     Button(tr("goals.addOneOff"), systemImage: "calendar") { editor = .oneOff(nil) }
                         .accessibilityIdentifier("goals.addOneOff")
+                } header: {
+                    ListTitle(tr("goals.new"))
                 } footer: {
-                    FootNote(tr("goals.hint"))
+                    ListNote(tr("goals.hint"))
                 }
                 .rowActionStyle()
             }
@@ -162,7 +164,7 @@ private struct GoalRow: View {
     private func notes(_ text: GoalText) -> [String] {
         let versions = content.book.history(of: key.metric, period: key.period, in: app.calendar)
         var notes = versions.filter { $0.start(in: app.calendar) > app.today }.reversed().map {
-            tr("goals.fromValue", app.display.dayText($0.start(in: app.calendar)), text.target($0.target))
+            tr("goals.fromValue", app.display.dayText($0.start(in: app.calendar)), text.target($0.target).lowercasedFirst)
         }
         let range = app.calendar.range(key.period, containing: app.today)
         if key.period != .day, let rolled = content.book.periodTarget(key.metric, period: key.period, range: range).rolled {

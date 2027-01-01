@@ -177,13 +177,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Текст із рецепта або інструкції"
+            "value" : "Як призначено"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text from the prescription or leaflet"
+            "value" : "As prescribed"
           }
         }
       }
@@ -919,6 +919,23 @@
         }
       }
     },
+    "pills.section.product" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Препарат"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Product"
+          }
+        }
+      }
+    },
     "pills.section.products" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1106,6 +1123,23 @@
         }
       }
     },
+    "pills.strengthUnitPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "мг, мкг"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mg, µg"
+          }
+        }
+      }
+    },
     "pills.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1118,7 +1152,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pills & Vitamins"
+            "value" : "Pills and vitamins"
           }
         }
       }

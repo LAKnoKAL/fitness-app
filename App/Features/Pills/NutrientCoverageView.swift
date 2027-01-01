@@ -39,7 +39,7 @@ struct NutrientCoverageView: View {
                             .accessibilityIdentifier("coverage.noData")
                     }
                 }
-                Section {} footer: { FootNote(tr("coverage.referenceHint")) }
+                Section {} footer: { ListNote(tr("coverage.referenceHint")) }
             }
         }
         .navigationTitle(tr("coverage.title"))
@@ -57,7 +57,7 @@ struct NutrientCoverageView: View {
                     .listRowSeparator(.hidden)
             }
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(app.display.rangeTitle(range)).font(.headline)
+                Text(app.display.period(range)).font(.headline)
                 if coverage.foodUnknown > 0 { FootNote(tr("coverage.foodUnknown", coverage.foodUnknown)) }
                 let unanswered = coverage.intake.supplements.unanswered
                 if unanswered > 0 { FootNote(tr("coverage.unanswered", unanswered)) }
@@ -182,7 +182,7 @@ private struct CoverageRow: View {
         func source(_ name: String, _ total: NutrientTotal) -> String {
             name + (total.knownCount > 0 ? " " : ": ") + app.display.sourceTotal(nutrient, total).lowercasedFirst
         }
-        return source(tr("coverage.food"), amount.food) + " · " + source(tr("coverage.supplements").lowercasedFirst, amount.supplements)
+        return source(tr("coverage.food"), amount.food) + "\u{00A0}· " + source(tr("coverage.supplements").lowercasedFirst, amount.supplements)
     }
 }
 
@@ -229,7 +229,7 @@ private struct NutrientSheet: View {
             LabelList {
                 Section {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(app.display.rangeTitle(coverage.intake.range)).font(.headline)
+                        Text(app.display.period(coverage.intake.range)).font(.headline)
                         HeroNumber(text: app.display.total(nutrient, amount.combined, unit: false), unit: unit)
                             .accessibilityIdentifier("nutrient.total")
                         if let mean = app.display.perDay(nutrient, coverage.intake) {
@@ -249,7 +249,7 @@ private struct NutrientSheet: View {
                         .rowActionStyle()
                     }
                 } footer: {
-                    if amount.food.knownCount > 0, Self.lostInCooking.contains(nutrient) { FootNote(tr("coverage.cooking")) }
+                    if amount.food.knownCount > 0, Self.lostInCooking.contains(nutrient) { ListNote(tr("coverage.cooking")) }
                 }
                 doses
                 reference
@@ -282,7 +282,7 @@ private struct NutrientSheet: View {
                     LabelRow(
                         name: item.dose.label.name, value: value(of: item.amount),
                         detail: app.display.moment(of: item.dose, today: app.reminders.today, phone: app.reminders.deviceZone)
-                            + " · " + app.display.units(item.dose.units, of: item.dose.label)
+                            + "\u{00A0}· " + app.display.units(item.dose.units, of: item.dose.label)
                     )
                 }
             }

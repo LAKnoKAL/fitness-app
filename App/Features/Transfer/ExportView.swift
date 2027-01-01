@@ -71,7 +71,7 @@ struct ExportView: View {
             )
             .listRowSeparator(.hidden)
         } footer: {
-            FootNote(tr("transfer.formatHint.\(request.format.rawValue)"))
+            ListNote(tr("transfer.formatHint.\(request.format.rawValue)"))
         }
     }
 
@@ -80,7 +80,7 @@ struct ExportView: View {
         Section {
             LastArchiveRow()
         } footer: {
-            FootNote(tr("transfer.onlyCopy"))
+            ListNote(tr("transfer.onlyCopy"))
         }
     }
 
@@ -92,7 +92,7 @@ struct ExportView: View {
             if request.format == .pdf || !request.coversEverything {
                 VStack(alignment: .leading, spacing: Space.s) {
                     ScopePicker(scope: Binding(get: { request.page.scope }, set: { request.page.scope = $0 }))
-                    PeriodHeader(page: request.page) { request.page = $0 }
+                    PeriodHeader(page: request.page, startsAtEdge: true) { request.page = $0 }
                 }
                 .padding(.vertical, Space.s)
             }
@@ -105,7 +105,8 @@ struct ExportView: View {
         if request.format == .archive {
             ListSection(tr("transfer.include"), note: tr("transfer.archiveHint")) {
                 ForEach(ArchiveSection.allCases, id: \.self) { section in
-                    Toggle(tr("transfer.section.\(section.rawValue)"), isOn: $request.sections.contains(section))
+                    let title = tr("transfer.section.\(section.rawValue)")
+                    Toggle(isOn: $request.sections.contains(section)) { Text(title.clearOfEdge).accessibilityLabel(title) }
                         .accessibilityIdentifier("export.section.\(section.rawValue)")
                 }
             }

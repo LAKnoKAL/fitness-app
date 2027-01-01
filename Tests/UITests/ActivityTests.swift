@@ -63,7 +63,7 @@ final class ActivityTests: XCTestCase {
             store: "activity", now: "2026-12-21T19:40", demo: "week", extra: ["-uiTestScreen", "activityLate"]
         )
         XCTAssertTrue(driver.app.staticTexts["Витрачено до 19:00"].waitForExistence(timeout: 8))
-        driver.expect("activity.balance", shows: "невідомо")
+        driver.expect("activity.balance", shows: "Невідомо")
         driver.expect("activity.issue.ateSince", shows: "Після 19:00")
         capture("activity-late")
     }
@@ -98,7 +98,7 @@ final class ActivityTests: XCTestCase {
     func testStopReadingRemovesTheNumbers() {
         let driver = AppDriver().launch(store: "activity", demo: "week", extra: ["-uiTestScreen", "activityPartial"])
         driver.expect("activity.burn", shows: "≥ 1295")
-        driver.expect("activity.balance", shows: "невідомо")
+        driver.expect("activity.balance", shows: "Невідомо")
         driver.tap("activity.access")
         driver.tap("health.stop")
         driver.app.buttons["Так, зупинити"].tap()

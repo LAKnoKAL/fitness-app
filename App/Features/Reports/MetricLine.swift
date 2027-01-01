@@ -11,6 +11,8 @@ struct MetricLine {
     /// The same number the way it stands in a row.
     let value: String
     var notes: [String] = []
+    /// What else there is to say on the page of the metric.
+    var details: [String] = []
     /// Share of the target, for the rule under the number.
     var progress: Double?
 
@@ -32,7 +34,7 @@ struct MetricLine {
 
     private init(
         _ format: MetricFormat, name: String? = nil, caption: String, number: String, unit: String, value: String, notes: [String?],
-        progress: Double?
+        details: [String?] = [], progress: Double?
     ) {
         self.name = name ?? format.name
         self.caption = caption
@@ -40,17 +42,17 @@ struct MetricLine {
         self.unit = unit
         self.value = value
         self.notes = notes.compactMap(\.self)
+        self.details = details.compactMap(\.self)
         self.progress = progress
     }
 
     /// Daily amounts are compared as an average day, because that is what a daily target is about.
     private init(mean line: MetricReport, in report: Report, _ format: MetricFormat) {
-        let figure = line.figure
-        let notes: [String?] = [
-            format.kindNote(figure.completeDayMean ?? figure.observedDayMean, gap: line.gap),
-            MetricFormat.joined(format.progressNote(line, in: report), format.leftNote(line, in: report)),
-            format.referenceNote(line, in: report),
-        ] + format.dayNotes(line, in: report) + [line.gap > 0 ? EnergyWords.gap(line.gap, format.display) : nil]
+        let figure = line.figure, goal = format.goalNotes(line, in: report)
+        let notes: [String?] = [format.kindNote(figure.completeDayMean ?? figure.observedDayMean, gap: line.gap)] + goal.notes + [
+            format.referenceNote(line, in: report), format.dayNote(line, in: report),
+            line.gap > 0 ? EnergyWords.gap(line.gap, format.display) : nil,
+        ]
         // Complete days against their own targets, or everything so far while none is complete. A target for the whole
         // period has no days of its own, so it fills up with the period.
         let compared = line.target.map { $0.explicit == nil ? $0.completeDays ?? $0.elapsed ?? $0.full : $0.full }
@@ -59,18 +61,21 @@ struct MetricLine {
             self.init(
                 format, caption: tr(line.gap > 0 ? "report.meanRecorded" : "report.mean"),
                 number: format.bound(format.number(mean), gap: line.gap), unit: format.unit(for: mean),
-                value: format.bound(tr("report.perDay", format.value(mean)), gap: line.gap), notes: notes, progress: progress
+                value: format.bound(tr("report.perDay", format.value(mean)), gap: line.gap), notes: notes, details: goal.details,
+                progress: progress
             )
         } else if let mean = figure.observedDayMean {
             // Partly recorded days can only be short of the truth, so their mean is a lower bound.
             self.init(
-                format, caption: tr("report.meanAtLeast"), number: "≥\u{00A0}" + format.number(mean), unit: format.unit(for: mean),
-                value: "≥\u{00A0}" + tr("report.perDay", format.value(mean)), notes: notes, progress: progress
+                format, caption: tr("report.meanRecorded"), number: "≥\u{00A0}" + format.number(mean), unit: format.unit(for: mean),
+                value: "≥\u{00A0}" + tr("report.perDay", format.value(mean)), notes: notes, details: goal.details, progress: progress
             )
         } else {
+            // The chart may show a part of the burn, so the dash needs its reason.
+            let reason = report.elapsed.days.reversed().lazy.compactMap { format.reason(on: $0, in: report) }.first
             self.init(
                 format, caption: tr("report.noData"), number: Display.unknown, unit: format.unit(for: nil), value: Display.unknown,
-                notes: notes, progress: progress
+                notes: [reason] + notes, details: goal.details, progress: progress
             )
         }
     }
@@ -98,9 +103,11 @@ struct MetricLine {
         let isDay = report.scope == .day
         let isPartial = actual != nil && line.figure.coverage == .partial
         // Next to a total the target alone is enough, as long as both cover the same days and nothing is still to come.
-        let target: String? = line.target.flatMap { target in
-            isDay || (report.isOver && target.full.days == report.range.count)
-                ? tr("report.targetIs", GoalText.target(target.full.target, format)) : format.progressNote(line, in: report)
+        var target = (notes: [String?](), details: [String?]())
+        if !format.isReference, let full = line.target?.full {
+            target = isDay || (report.isOver && full.days == report.range.count)
+                ? ([MetricFormat.joined(tr("report.targetIs", GoalText.target(full.target, format)), format.leftNote(line, in: report))], [])
+                : format.goalNotes(line, in: report, repeatingSum: false)
         }
         // The row already shows the total, so only what is missing from it needs words.
         let isWhole = line.figure.completeDays == line.figure.days
@@ -108,13 +115,10 @@ struct MetricLine {
         self.init(
             format, caption: actual == nil ? tr("report.noData") : tr("report.caption.\(report.scope.rawValue)"),
             number: format.total(line, unit: false), unit: format.unit(for: actual), value: format.total(line),
-            notes: [
-                format.kindNote(actual),
-                format.isReference ? format.referenceNote(line, in: report) : MetricFormat.joined(target, format.leftNote(line, in: report)),
-                coverage?.capitalizedFirst,
-                format.changeNote(line, in: report)?.capitalizedFirst,
+            notes: [format.kindNote(actual), format.referenceNote(line, in: report)] + target.notes + [
+                MetricFormat.joined(coverage, format.changeNote(line, in: report)),
             ],
-            progress: format.isReference ? nil : Self.share(line.target?.full)
+            details: target.details, progress: format.isReference ? nil : Self.share(line.target?.full)
         )
     }
 
@@ -155,10 +159,9 @@ struct MetricLine {
             format, caption: tr("report.takenInFull"), number: String(counts.taken), unit: tr("report.ofDue", counts.eligible),
             value: MetricFormat.taken(counts),
             notes: [
-                counts.eligible == 0 ? tr("report.nothingDue") : MetricFormat.others(counts)?.capitalizedFirst,
-                format.changeNote(line, in: report)?.capitalizedFirst, target,
+                MetricFormat.others(counts)?.capitalizedFirst, format.changeNote(line, in: report)?.capitalizedFirst, target,
             ],
-            progress: line.figure.actual?.doubleValue
+            details: [counts.eligible == 0 ? tr("report.nothingDue") : nil], progress: line.figure.actual?.doubleValue
         )
     }
 
@@ -183,9 +186,13 @@ struct MetricRow: View {
                         number
                         if opens { Disclosure() }
                     }
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(line.name)
-                        number
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Text(line.name)
+                            number
+                        }
+                        Spacer(minLength: Space.s)
+                        if opens { Disclosure() }
                     }
                 }
                 ForEach(line.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(.inkSoft) }

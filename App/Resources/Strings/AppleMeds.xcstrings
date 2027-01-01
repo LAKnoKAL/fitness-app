@@ -228,7 +228,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Прочитати перелік ліків з Apple Health"
+            "value" : "Прочитати перелік ліків з\\u00a0Apple Health"
           }
         },
         "en" : {

@@ -44,7 +44,7 @@ struct ExportMaker {
             let counts = Dictionary(grouping: try await archive(request.sections).entries, by: \.key.kind).mapValues(\.count)
             return RecordGroup.allCases.compactMap { group in
                 let count = group.kinds.compactMap { counts[$0] }.reduce(0, +)
-                return count == 0 ? nil : ExportLine(name: group.name, value: app.display.count(count))
+                return count == 0 ? nil : ExportLine(name: group.name, value: tr("transfer.records", count))
             }
         case .csv:
             return try await content(request).tables.map {
