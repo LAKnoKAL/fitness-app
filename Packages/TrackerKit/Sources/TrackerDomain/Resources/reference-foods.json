@@ -5133,7 +5133,8 @@
    "copper_mg": "0.01",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "30.5"
  },
  {
   "slug": "milk_nonfat",
@@ -5205,7 +5206,8 @@
    "copper_mg": "0.013",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "30.625"
  },
  {
   "slug": "milk_whole",
@@ -5275,7 +5277,8 @@
    "copper_mg": "0.025",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "30.5"
  },
  {
   "slug": "mozzarella_part_skim",
@@ -5488,7 +5491,8 @@
    "copper_mg": "0.0",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "27"
  },
  {
   "slug": "olives_ripe_canned",
@@ -5702,7 +5706,8 @@
    "copper_mg": "0.044",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "31"
  },
  {
   "slug": "orange_raw",
@@ -6828,7 +6833,8 @@
    "copper_mg": "0.011",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "29.4"
  },
  {
   "slug": "rice_brown_cooked",
@@ -7317,7 +7323,8 @@
    "copper_mg": "0.043",
    "epa_g": "0.0",
    "dha_g": "0.0"
-  }
+  },
+  "gramsPerFluidOunce": "31.875"
  },
  {
   "slug": "spinach_raw",
