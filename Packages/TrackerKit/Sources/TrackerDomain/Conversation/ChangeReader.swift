@@ -267,7 +267,7 @@ struct ChangeReader {
         }
         let rest = later.map { later in
             let place = destination(of: later, keeping: meal.value.slot)
-            return PortionSplit.Rest(instant: place.instant, slot: place.slot)
+            return PortionSplit.Rest(instant: place.instant, slot: place.slot, precision: place.precision)
         }
         let earlier = note.moments.first { !$0.isEmpty && !engine.moment(of: $0, in: note).isPlan }
         let isPlanned = meal.value.state == .planned
@@ -306,9 +306,8 @@ struct ChangeReader {
             }
             guard component.portion.problem != .missing(.amount), share.isPositive else { return nil }
             func part(_ share: Rational, id: UUID) -> MealComponent {
-                var part = component
+                var part = component.scaled(by: share)
                 part.id = id
-                part.setPortion(component.portion.entered.scaled(by: share), evidence: component.portion.evidence)
                 return part
             }
             if share < 1 { kept.append(part(1 - share, id: component.id)) }
@@ -485,7 +484,7 @@ struct ChangeReader {
             guard place.component.portion.problem != .missing(.amount) else { return nil }
             var edited = place.component
             if less.isShare {
-                edited.setPortion(entered.scaled(by: 1 - less.fraction), evidence: edited.portion.evidence)
+                edited = edited.scaled(by: 1 - less.fraction)
             } else {
                 guard entered.unit == less.unit, entered.value * entered.fraction > less.value * less.fraction else { return nil }
                 edited.setPortion(EnteredQuantity(entered.value * entered.fraction - less.value * less.fraction, entered.unit))

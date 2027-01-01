@@ -135,7 +135,9 @@ struct SpokenAmount {
                 edited = seen
             } else if isAmountKnown, quantity.unit == .serving, isShareOfAll || quantity.isShare {
                 let share = quantity.fraction
-                edited.setPortion(replacesShare || entered.unit == .batch || share == 1 ? entered.eating(share) : entered.scaled(by: share))
+                let isNewShare = replacesShare || entered.unit == .batch || share == 1
+                edited = edited.scaled(by: isNewShare ? share / entered.fraction : share)
+                edited.setPortion(edited.portion.entered)
             } else if isAmountKnown, quantity.isShare, quantity.unit == .piece, entered.isMeasured {
                 // "Пів банана" of a banana that was weighed.
                 edited.setPortion(entered.eating(quantity.fraction))

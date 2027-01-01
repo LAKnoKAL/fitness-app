@@ -460,6 +460,23 @@
         }
       }
     },
+    "assistant.draftNotKept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото не вдалося зберегти на iPhone. Запишіть їжу, перш ніж закрити розмову."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photo could not be kept on the iPhone. Log the food before you close the chat."
+          }
+        }
+      }
+    },
     "assistant.example.correct" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -766,6 +783,23 @@
         }
       }
     },
+    "assistant.lookAgain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спробувати ще раз"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
     "assistant.medicine" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -966,6 +1000,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Take a photo of the nutrition table or the barcode."
+          }
+        }
+      }
+    },
+    "assistant.newReading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фото прочитано ще раз. Ваш запис лишився, нове прочитання чекає окремо."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The photo was read again. Your entry is still here, and the new reading waits beside it."
           }
         }
       }
@@ -1408,6 +1459,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose the food"
+          }
+        }
+      }
+    },
+    "assistant.showMine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати мій запис"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show my entry"
+          }
+        }
+      }
+    },
+    "assistant.showNewReading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати нове прочитання"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the new reading"
           }
         }
       }

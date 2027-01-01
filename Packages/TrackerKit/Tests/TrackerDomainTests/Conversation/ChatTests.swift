@@ -123,6 +123,8 @@ private final class Chat {
     private var focus: UUID?
     private var reviews: [(review: PendingReview, plan: Versioned<MealEntry>?, repeats: Int)] = []
     private var change: ChangeProposal?
+    /// Changes that something else was said after. They stay on screen, and saving takes the newest first.
+    private var waiting: [ChangeProposal] = []
     private var question: ConversationQuestion?
     /// What the last sentence led to.
     private(set) var said = ""
@@ -138,7 +140,7 @@ private final class Chat {
 
     func say(_ text: String) throws {
         if text == "[save]" { return try save() }
-        if text == "[close]" { (focus, reviews, change, question, said) = (nil, [], nil, nil, ""); return }
+        if text == "[close]" { (focus, reviews, change, waiting, question, said) = (nil, [], nil, [], nil, ""); return }
         if text == "[next day]" {
             let today = bench.calendar.localDate(of: bench.clock.now)
             bench.clock.now = bench.calendar.instant(on: today.adding(days: 1), at: bench.calendar.localTime(of: bench.clock.now))
@@ -155,23 +157,25 @@ private final class Chat {
     private func hear(_ message: ConversationMessage) throws {
         question = nil
         if reviews.isEmpty, let proposal = change {
-            if let answered = proposal.answeringRepeat(with: message.text) { return show(.change(answered)) }
-            switch ReviewAnswer(message.text) {
-            case .confirm where !proposal.possibleRepeats.isEmpty:
-                said = "shown again"
-                return
-            case .confirm: return try save()
-            case .dismiss:
-                change = nil
-                said = "dismissed"
-                return
-            case nil: break
+            switch try context().reply(to: message, about: proposal) {
+            case .confirm: try save()
+            case .dismiss: (change, said) = (nil, "dismissed")
+            case .unchanged: said = "shown again"
+            case .changed(let changed): show(.change(changed))
+            case .replaced(let reply): show(reply)
+            case .other(let reply):
+                waiting.append(proposal)
+                show(reply)
             }
+            return
         }
         switch try context().reply(to: message, about: reviews.map(\.review)) {
         case .confirm: try save()
         case .dismiss:
             reviews.removeFirst()
+            said = "dismissed"
+        case .dropped(let id):
+            reviews.removeAll { $0.review.meal.id == id }
             said = "dismissed"
         case .changed(let changed, let unused):
             let index = reviews.firstIndex { $0.review.meal.id == changed.meal.id }!
@@ -247,7 +251,7 @@ private final class Chat {
             let preview = try proposal.command.preview(with: bench.editor, operationID: UUID())
             try bench.commit(preview)
             focus = preview.meals.first.flatMap { ($0.after ?? $0.before)?.id }
-            change = nil
+            change = waiting.popLast()
         } else {
             Issue.record("Nothing to save after: \(said)")
         }
@@ -569,6 +573,11 @@ private struct Talk: Sendable, CustomTestStringConvertible {
              proposes: "21 lunch: Курка 200 | 21 dinner planned: Курка 100"),
         Talk(id: "kept for later", now: "21 14:00", say: ["chicken 300 g, saved half for dinner"],
              proposes: "21 lunch: Куряча грудка запечена, без шкіри 150 | 21 dinner planned: Куряча грудка запечена, без шкіри 150"),
+        Talk(id: "with its bones", now: "21 14:00", say: ["курка 300 г, з них 100 г кістки, половину залишив на вечерю"],
+             proposes: "21 lunch: Курка 100 | 21 dinner planned: Курка 100", energy: "21: 165"),
+        Talk(id: "with its bones", now: "21 14:00", say: ["курка 300 г, з них 100 г кістки", "[save]", "половину курки забрав на вечерю"],
+             proposes: "change 21 lunch: Курка 100 | 21 dinner planned: Курка 100"),
+        Talk(id: "with its bones", say: ["курка 300 г, з них 100 г кістки", "[save]", "з'їв половину"], proposes: "change 21 dinner: Курка 100"),
         Talk(id: "one of two", now: "21 14:00", say: ["рис 200 г і курка 300 г, половину курки залишив на вечерю"],
              proposes: "21 lunch: Рис 200, Курка 150 | 21 dinner planned: Курка 150", energy: "21: 508"),
         Talk(id: "what was named last", now: "21 14:00", say: ["рис 200 г і курка 300 г, 100 г залишив на вечерю"],
@@ -780,6 +789,34 @@ private struct Talk: Sendable, CustomTestStringConvertible {
     ])
     fileprivate func theRightMealOfManyIsFound(_ talk: Talk) throws { try talk.check() }
 
+    // MARK: Before a change is saved
+
+    /// What is said next is about the entry as the proposed change leaves it. Nothing that waits is lost on the way.
+    @Test(arguments: [
+        Talk(id: "talk-second-change", before: .plannedDish, now: "21 20:00", say: ["з'їв лосось з картоплею", "картоплі було 100 г"],
+             proposes: "change 21 dinner: Лосось запечений 170, Картопля варена 100", energy: "21: 436"),
+        Talk(id: "talk-second-change", before: .restaurant, say: ["супу було 200 г", "а хліба 30 г"],
+             proposes: "change 21 lunch: Рибний суп 200, Сібас на грилі 180, Хліб житній 30", energy: "21: 408"),
+        Talk(id: "a new value for the same food", before: .chickenLunch, say: ["курки було 180 г", "ні, 150 г"],
+             proposes: "change 21 lunch: Курка 150, Гречка 150"),
+        Talk(id: "the day as well", before: .chickenLunch, say: ["курки було 180 г", "це було вчора"], proposes: "change 20 lunch: Курка 180, Гречка 150"),
+        Talk(id: "talk-second-change", now: "21 21:00", say: ["обід пропустив", "і вечерю пропустив", "[save]", "[save]"], proposes: "saved",
+             diary: ["21 lunch skipped", "21 dinner skipped"]),
+        Talk(id: "divided another way", before: .restaurant, now: "21 14:00", say: ["половину сібаса забрав на вечерю", "ні, третину сібаса забрав на вечерю"],
+             proposes: "change 21 lunch: Рибний суп 300, Сібас на грилі 120, Хліб житній 60 | 21 dinner planned: Сібас на грилі 60"),
+        Talk(id: "another meal", before: .week, now: "21 14:00", say: ["курки було 180 г", "а на сніданок банана було 50 г", "[save]", "[save]", "[close]", "видали вчорашню вечерю"],
+             proposes: "change 20 dinner voided: Лосось запечений 170, Картопля варена 250"),
+        Talk(id: "refused", before: .chickenLunch, say: ["курки було 180 г", "ні"], proposes: "dismissed", diary: nil),
+    ])
+    fileprivate func aChangeOnScreenTakesMoreWords(_ talk: Talk) throws { try talk.check() }
+
+    /// "Сібас не їв" takes back one of two meals, and the other one still waits.
+    @Test func takingOneMealBackKeepsTheOther() throws {
+        let chat = Chat(try Before.nothing.bench(at: at("2026-12-21", "20:30")))
+        for text in ["на обід борщ 300 г, на вечерю сібас 180 г", "сібас не їв", "[save]"] { try chat.say(text) }
+        #expect(try chat.diary().map { $0.prefix(8) } == ["21 lunch"])
+    }
+
     // MARK: Skipped and deleted
 
     @Test(arguments: [
@@ -796,6 +833,8 @@ private struct Talk: Sendable, CustomTestStringConvertible {
         Talk(id: "diary-47", before: .chickenLunch, now: "22 13:00", say: ["same as yesterday for lunch"], proposes: "22 lunch: Курка 200, Гречка 150"),
         Talk(id: "nothing to copy", say: ["to samo co wczoraj na kolację"], proposes: "not found: to samo co wczoraj na kolację"),
         Talk(id: "nothing to copy", say: ["те саме, що вчора на вечерю"], proposes: "not found: те саме, що вчора на вечерю"),
+        // What was served comes again, without its bones.
+        Talk(id: "food-3", now: "21 14:00", say: ["курка 300 г, з них 100 г кістки", "[save]", "повтори обід"], proposes: "21 lunch: Курка 200 repeat?"),
         Talk(id: "a copy that lies ahead", before: .chickenLunch, now: "22 08:00", say: ["повтори вчорашній обід"], proposes: "22 lunch planned: Курка 200, Гречка 150"),
         Talk(id: "diary-48", say: ["рибний суп 300 г", "[save]", "видали"], proposes: "change 21 dinner voided: Рибний суп 300", energy: "", diary: []),
         Talk(id: "diary-48", say: ["рибний суп 300 г", "[save]", "видали це"], proposes: "change 21 dinner voided: Рибний суп 300"),

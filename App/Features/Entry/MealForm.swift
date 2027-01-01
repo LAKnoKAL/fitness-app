@@ -31,7 +31,11 @@ struct MealForm: View {
             } header: {
                 ListTitle(tr("entry.foods"))
             } footer: {
-                if composer.hasUnresolvedAmounts { FootNote(tr("entry.unresolvedHint")) }
+                if composer.hasUnresolvedAmounts {
+                    FootNote(tr("entry.unresolvedHint"))
+                } else if composer.teachesProduct {
+                    FootNote(tr("entry.remembered"))
+                }
             }
             when
             if onApply == nil { ImpactSection(preview: composer.preview, problem: composer.problem) }
@@ -139,6 +143,8 @@ struct ComponentRow: View {
                 MissingFactQuestion(
                     food: component.food, fact: fact, entered: component.portion.entered.unit, seen: seen, onShare: onShare
                 ) { answer(fact, $0) }
+                    // The next question must not start with the number that answered this one.
+                    .id(fact)
             }
         }
         .padding(.vertical, Space.m)
@@ -208,6 +214,11 @@ struct MissingFactQuestion: View {
                         .compactActionStyle()
                         .disabled(value?.isPositive != true)
                         .accessibilityIdentifier("question.apply")
+                }
+                if fact == .cookedYield {
+                    Button(tr("entry.ask.listedCooked")) { onAnswer(1) }
+                        .compactActionStyle()
+                        .accessibilityIdentifier("question.listedCooked")
                 }
                 if let seen { Text(seen).font(.footnote).foregroundStyle(.inkSoft).accessibilityIdentifier("question.seen") }
                 if fact == .amount, let onShare {

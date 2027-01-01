@@ -71,7 +71,7 @@ import TrackerDomain
             Issue.record("The label was not read as one")
             return
         }
-        #expect(review.isSupplement && review.earlier.isEmpty && model.turns.last?.openReviews.isEmpty == true)
+        #expect(review.isSupplement && review.correction == nil && model.turns.last?.openReviews.isEmpty == true)
         #expect(!model.hasUnsavedReview)
     }
 }

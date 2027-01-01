@@ -36,22 +36,16 @@ struct ConversationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.loadHistory(in: app) }
         .onAppear { if model.turns.isEmpty, !startsWithPicture { fieldIsFocused = true } }
-        .onDisappear { Task { await app.drafts.tidy(in: app) } }
+        .onDisappear {
+            Task {
+                await model.keepDraft(in: app)
+                await app.drafts.tidy(in: app)
+            }
+        }
     }
 
     /// For a menu, a label, or the camera button on Today, pictures come first and the keyboard waits.
     private var startsWithPicture: Bool { opensWithPictures || model.mode == .menu || model.mode == .label }
-}
-
-extension ConversationModel {
-    /// Something waits for "Save". With pictures it is kept as a draft anyway, words alone would be gone.
-    var hasUnsavedReview: Bool {
-        guard let turn = turns.last, turn.outcome == nil, turn.draftID == nil else { return false }
-        return switch turn.reply {
-        case .entries, .change: true
-        default: false
-        }
-    }
 }
 
 /// Camera, library, barcode and clipboard, all leading into this conversation.
@@ -138,7 +132,7 @@ private struct TurnView: View {
                 }
             } else if let reply = turn.reply {
                 if let problem = turn.analysisProblem { Notice(.problem, problem + " " + tr("cloud.byHand")) }
-                if turn.heldAnswer != nil { heldAnswer }
+                if let other = turn.subject.other { otherVersion(isAnswer: other.notes != nil) }
                 ReplyBlock(reply: reply, turn: turn, model: model, close: close)
                 if !turn.remarks.isEmpty { FootNote(tr("cloud.remarks", turn.remarks.joined(separator: " "))) }
                 if offersHelp(reply) {
@@ -152,7 +146,7 @@ private struct TurnView: View {
         }
         .sheet(isPresented: $isSending) {
             OutboundSheet(
-                pictures: turn.pictures, mode: turn.message.mode ?? (turn.order == nil ? .log : .menu), note: turn.message.text,
+                pictures: turn.pictures, mode: turn.message.mode ?? (turn.order == nil ? .log : .menu), note: turn.subject.text,
                 onEdited: { Task { await model.reread(turn, in: app) } }
             ) { preview in
                 Task { await model.analyse(turn, preview, in: app) }
@@ -161,10 +155,16 @@ private struct TurnView: View {
         }
     }
 
-    private var heldAnswer: some View {
+    /// An answer that came after the person went on, or a new reading of a photo whose entry was checked already. The person's own
+    /// version is never lost: the same button leads back to it.
+    private func otherVersion(isAnswer: Bool) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            Notice(.info, tr("cloud.held"))
-            Button(tr("cloud.showHeld")) { model.useHeldAnswer(of: turn) }.compactActionStyle()
+            if !turn.subject.showsAnswer { Notice(.info, tr(isAnswer ? "cloud.held" : "assistant.newReading")) }
+            Button(tr(turn.subject.showsAnswer ? "assistant.showMine" : isAnswer ? "cloud.showHeld" : "assistant.showNewReading")) {
+                model.swapVersions(of: turn)
+            }
+            .compactActionStyle()
+            .accessibilityIdentifier("assistant.swapVersions")
         }
     }
 

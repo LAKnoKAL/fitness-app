@@ -111,11 +111,35 @@ public struct ChangeProposal: Sendable, Hashable {
         self.unused = unused
     }
 
+    /// The same change with the values of a label for one of its foods.
+    public func setting(_ food: FoodSnapshot, of componentID: UUID) -> ChangeProposal {
+        var copy = self
+        copy.command = command.setting(food, of: componentID)
+        return copy
+    }
+
     /// The same change once the person has said about a possible repeat whether it is the same food (`false`) or more of it.
     public func answeringRepeat(_ componentID: UUID, isMore: Bool) -> ChangeProposal {
         var copy = self
         copy.possibleRepeats.removeAll { $0.id == componentID }
         if !isMore { copy.command = command.without(componentID) }
+        return copy
+    }
+
+    /// The same change after more words, with the entry as they leave it.
+    func updated(to review: PendingReview, of saved: Versioned<MealEntry>, unused: [String], at now: Date) -> ChangeProposal {
+        var copy = self, meal = review.meal
+        if saved.value.state == .planned, !review.isPlan {
+            copy.command = .confirmPlan(
+                meal: RecordVersion(saved), components: meal.components, at: meal.instant == saved.value.instant ? nil : meal.instant,
+                slot: meal.slot == saved.value.slot ? nil : meal.slot
+            )
+        } else {
+            try? meal.transition(to: review.isPlan ? .planned : .consumed, at: now)
+            copy.command = .edit(meal: RecordVersion(saved), meal)
+        }
+        copy.possibleRepeats.removeAll { food in !meal.components.contains { $0.id == food.id } }
+        copy.unused = unused
         return copy
     }
 

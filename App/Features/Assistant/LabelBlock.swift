@@ -7,10 +7,14 @@ struct LabelBlock: View {
     @Bindable var review: LabelReview
     let onSaved: () -> Void
     let onKept: (String, UUID?) -> Void
-    let onChanged: (ConversationContext.EarlierEntry, MealComponent) -> Void
+    /// Values were checked, typed in or grouped in another way.
+    let onChecked: () async -> Void
+    /// Puts the values into the entry that is there already.
+    let onCorrect: () -> Void
     let readAgain: (AssistantMode) -> Void
     @State private var problem: String?
-    @State private var logsAnyway = false
+    /// Goes up with every change, so that the search for an earlier entry waits for a pause in typing.
+    @State private var changes = 0
     /// Names of the supplements that were stored from here.
     @State private var added: [String] = []
 
@@ -27,7 +31,7 @@ struct LabelBlock: View {
                             onKept(added.map { tr("operation.saveProduct") + ": " + $0 }.joined(separator: "\n"), nil)
                         }
                     } else if !review.isSupplement {
-                        ProductFacts(product: product) { review.update() }
+                        ProductFacts(product: product) { changed() }
                     }
                 }
             } else {
@@ -41,8 +45,11 @@ struct LabelBlock: View {
             }
             if review.hasComposition {
                 earlierEntry
-                if isCorrecting {
-                    Button(tr("label.logAnyway")) { logsAnyway = true }
+                if review.isCorrection, review.correction == nil {
+                    Notice(.info, tr("assistant.check.nothingToCorrect")).accessibilityIdentifier("label.nothingToCorrect")
+                }
+                if review.isCorrecting {
+                    Button(tr("label.logAnyway")) { review.logsAnyway = true }
                         .secondaryActionStyle()
                         .accessibilityIdentifier("label.logAnyway")
                 } else {
@@ -50,51 +57,58 @@ struct LabelBlock: View {
                     LibraryChoice(review: review.entry, keeps: $review.keepsProducts)
                     Button(tr("label.keepOnly")) { Task { await keep() } }
                         .secondaryActionStyle()
+                        .disabled(!review.canKeepOnly)
                         .accessibilityIdentifier("label.keepOnly")
                 }
             }
             if let problem { Notice(.problem, problem) }
         }
+        .task(id: changes) {
+            guard changes > 0 else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { await onChecked() }
+        }
     }
 
-    /// The person asked to correct an entry, and there is one.
-    private var isCorrecting: Bool { review.isCorrection && !review.earlier.isEmpty && !logsAnyway }
+    private func changed() {
+        review.update()
+        changes += 1
+    }
 
     private var grouping: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text(tr(review.isOneProduct ? "label.askSame" : "label.askSeveral")).fontWeight(.semibold)
             HStack(spacing: Space.s) {
-                Button(tr("label.onePack")) { review.regroup(asOne: true) }
+                Button(tr("label.onePack")) { regroup(asOne: true) }
                     .buttonStyle(ChoiceButtonStyle(isChosen: review.isOneProduct && review.products[0].isGroupingConfirmed))
                     .accessibilityIdentifier("label.onePack")
-                Button(tr("label.severalPacks")) { review.regroup(asOne: false) }
+                Button(tr("label.severalPacks")) { regroup(asOne: false) }
                     .buttonStyle(ChoiceButtonStyle(isChosen: !review.isOneProduct))
                     .accessibilityIdentifier("label.severalPacks")
             }
         }
     }
 
+    private func regroup(asOne: Bool) {
+        review.regroup(asOne: asOne)
+        changes += 1
+    }
+
     /// The same food may be in the diary already, with estimated values.
     @ViewBuilder private var earlierEntry: some View {
-        if let entry = review.earlier.first, let food = review.products.first?.food {
-            let corrected = corrected(entry.component, with: food)
+        if let entry = review.correction?.entry, let corrected = review.corrected {
             LabelSection(tr("label.already")) {
                 LabelRow(
                     name: entry.component.food.name, value: app.display.energy(corrected.contribution?[.energy]?.value),
                     detail: app.display.dayTitle(app.calendar.localDate(of: entry.meal.value.instant), today: app.today) + ", "
-                        + app.display.portion(entry.component),
+                        + app.display.portion(corrected),
                     valueDetail: tr("diff.was", app.display.energy(entry.component.contribution?[.energy]?.value))
                 )
-                let correct = Button(tr("label.correct")) { onChanged(entry, corrected) }.accessibilityIdentifier("label.correct")
-                if isCorrecting { correct.primaryActionStyle() } else { correct.secondaryActionStyle() }
+                .accessibilityIdentifier("label.already")
+                let correct = Button(tr("label.correct"), action: onCorrect).accessibilityIdentifier("label.correct")
+                if review.isCorrecting { correct.primaryActionStyle() } else { correct.secondaryActionStyle() }
             }
         }
-    }
-
-    private func corrected(_ component: MealComponent, with food: FoodSnapshot) -> MealComponent {
-        var copy = component
-        copy.setFood(food)
-        return copy
     }
 
     private func keep() async {
@@ -152,6 +166,9 @@ private struct ProductFacts: View {
                 if let dairy = app.display.dairyNote(food, isLabel: true) {
                     Notice(.caution, dairy).padding(.vertical, Space.s).accessibilityIdentifier("label.dairy")
                 }
+                if food.energyOrigin == .estimatedFromMacros {
+                    Notice(.info, tr("food.energyEstimated", app.display.energy(food.nutrients[.energy]?.value))).padding(.vertical, Space.s)
+                }
                 ForEach(product.warnings, id: \.self) { warning in
                     Notice(.caution, WarningText.text(for: warning, display: app.display)).padding(.vertical, Space.s)
                 }
@@ -179,14 +196,14 @@ private struct ProductFacts: View {
 
     /// "Білки 5,2 г, жири 8,1 г, вуглеводи 8,3 г"
     private func macros(_ food: FoodSnapshot) -> String {
-        NutrientID.macros.map { app.display.name($0).lowercased() + " " + app.display.nutrient($0, food.nutrients[$0]?.value) }
+        NutrientID.macros.map { app.display.name($0).lowercased() + " " + app.display.amount($0, food.nutrients[$0]) }
             .joined(separator: ", ").capitalizedFirst
     }
 
     /// Only columns whose basis is printed can be chosen. They are never mixed.
     @ViewBuilder private func basisRow(_ food: FoodSnapshot) -> some View {
         let text = tr("label.per", app.display.measure(food.basis.amount, food.basis.unit))
-        let energy = app.display.energy(food.nutrients[.energy]?.value)
+        let energy = app.display.amount(.energy, food.nutrients[.energy])
         if product.panels.count > 1 {
             Menu {
                 ForEach(Array(product.panels.enumerated()), id: \.offset) { _, panel in

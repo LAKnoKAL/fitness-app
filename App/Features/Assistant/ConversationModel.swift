@@ -9,9 +9,8 @@ final class ConversationModel {
     @Observable
     final class Turn: Identifiable {
         let message: ConversationMessage
-        fileprivate(set) var pictures: [Picture]
-        /// Keeps the pictures of this turn until it is settled.
-        fileprivate(set) var draftID: UUID?
+        /// Everything that was shown and said for the reply so far.
+        fileprivate(set) var subject: Subject
         fileprivate(set) var reply: Reply?
         /// Set once the turn is settled: what was saved, in one line.
         fileprivate(set) var outcome: Outcome?
@@ -25,37 +24,55 @@ final class ConversationModel {
         var remarks: [String] { notes?.remarks ?? [] }
         /// Words that had no place in the entry.
         fileprivate(set) var unused: [String] = []
-        /// Came after the pictures were changed. Shown only when the person asks for it.
-        fileprivate(set) var heldAnswer: Reply?
-        fileprivate var heldNotes: AnalysisNotes?
-        /// Scanned on its own just before these pictures were taken, so it belongs to the pack in them.
-        fileprivate var scannedBarcode: String?
-        /// Set when the pictures are older than this conversation. The food belongs to that moment.
-        fileprivate var takenAt: Date?
-        /// The person saw how the pictures were read and asked for another way.
-        fileprivate var isReadingChosen = false
         var id: UUID { message.id }
+        var pictures: [Picture] { subject.pictures }
+        var draftID: UUID? { subject.draftID }
 
-        fileprivate init(_ message: ConversationMessage, pictures: [Picture] = [], draftID: UUID? = nil) {
+        fileprivate init(_ message: ConversationMessage, about subject: Subject = Subject()) {
             self.message = message
-            self.pictures = pictures
-            self.draftID = draftID
-        }
-
-        /// The same pictures with other words, or read in another way.
-        fileprivate convenience init(_ message: ConversationMessage, like other: Turn?) {
-            self.init(message, pictures: other?.pictures ?? [], draftID: other?.draftID)
-            scannedBarcode = other?.scannedBarcode
-            takenAt = other?.takenAt
-            isReadingChosen = other?.isReadingChosen ?? false
+            self.subject = subject
         }
     }
 
+    /// What a reply is about. It goes on from line to line with the review, so that nothing said or shown before is forgotten.
+    struct Subject {
+        fileprivate(set) var pictures: [Picture] = []
+        /// What the person said about it, oldest first. Agreement is not among it: reading it again never saves anything.
+        fileprivate(set) var words: [String] = []
+        fileprivate(set) var mode: AssistantMode?
+        /// Keeps the pictures and the words until the entry is settled.
+        fileprivate(set) var draftID: UUID?
+        /// Scanned on its own just before these pictures were taken, so it belongs to the pack in them.
+        fileprivate(set) var scannedBarcode: String?
+        /// Set when the pictures are older than this conversation, or were added for another day. The food belongs there.
+        fileprivate(set) var takenAt: Date?
+        /// The person saw how the pictures were read and asked for another way.
+        fileprivate(set) var isReadingChosen = false
+        /// The person said in words what the pictures show, so they are not read again.
+        fileprivate(set) var isDescribed = false
+        /// The other version: an answer that came after the person went on, or their own entry while that answer is shown.
+        fileprivate(set) var other: (reply: Reply, notes: AnalysisNotes?)?
+        fileprivate(set) var showsAnswer = false
+
+        /// All of it as one text, for whoever reads it at once.
+        var text: String { words.joined(separator: "\n") }
+    }
+
     struct Outcome: Equatable {
-        let text: String
+        var text: String
         /// Newest last. Empty when nothing was stored.
-        let operationIDs: [UUID]
+        var operationIDs: [UUID]
         var isUndone = false
+
+        /// One of several entries was taken back. The others keep their line.
+        fileprivate mutating func remove(_ operationID: UUID) {
+            var lines = text.components(separatedBy: "\n")
+            if let index = operationIDs.firstIndex(of: operationID), lines.count == operationIDs.count {
+                lines.remove(at: index)
+                text = lines.joined(separator: "\n")
+            }
+            operationIDs.removeAll { $0 == operationID }
+        }
     }
 
     enum Reply {
@@ -106,6 +123,9 @@ final class ConversationModel {
     private var takenAt: Date?
     /// Reviews that belong to an earlier line. An order stays open for more dishes after some are saved.
     private var settledReviews: Set<UUID> = []
+    @ObservationIgnored private weak var drafts: DraftModel?
+    /// Lines whose pictures or words could not be stored. Closing would lose them.
+    private var notKept: Set<UUID> = []
 
     private static let historyLimit = 30
 
@@ -157,6 +177,8 @@ final class ConversationModel {
         attachments.removeAll { $0.id == picture.id }
         if attachments.isEmpty, let draftID {
             self.draftID = nil
+            // The day belonged to the picture. Words that came with it keep it.
+            if text.isEmpty { takenAt = nil }
             await app.drafts.discard(draftID, in: app)
         } else {
             await keepDraft(in: app)
@@ -170,15 +192,32 @@ final class ConversationModel {
         await suggestFromPictures()
     }
 
-    private func keepDraft(in app: AppModel) async {
+    /// Also called when the screen closes, because words that were not sent yet belong to the pictures.
+    func keepDraft(in app: AppModel) async {
         guard !attachments.isEmpty else { return }
-        let id = draftID ?? UUID()
+        let id = draftID ?? UUID(), note = text.trimmingCharacters(in: .whitespacesAndNewlines)
         draftID = id
-        let note = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        await app.drafts.keep(
-            id, mode: mode ?? suggestedMode ?? .log, note: note.isEmpty ? nil : note, pictures: attachments.map { ($0.id, $0.data) }, in: app
+        let isKept = await app.drafts.keep(
+            id, mode: mode ?? suggestedMode ?? .log, note: note.isEmpty ? nil : note, day: day(of: takenAt, in: app),
+            pictures: attachments.map { ($0.id, $0.data) }, in: app
         )
+        if !isKept { problem = tr("assistant.draftNotKept") }
     }
+
+    /// Pictures and words of a line, as they are now. Closing the app loses neither.
+    private func keep(_ turn: Turn, in app: AppModel) async {
+        // A settled line needs its draft no more, and must not bring it back.
+        guard turn.outcome == nil, let draftID = turn.draftID else { return }
+        let subject = turn.subject
+        let isKept = await app.drafts.keep(
+            draftID, mode: subject.mode ?? .log, note: subject.words.first, laterWords: Array(subject.words.dropFirst()),
+            day: day(of: subject.takenAt, in: app),
+            pictures: subject.pictures.map { ($0.id, $0.data) }, in: app
+        )
+        if isKept { notKept.remove(turn.id) } else { notKept.insert(turn.id) }
+    }
+
+    private func day(of takenAt: Date?, in app: AppModel) -> LocalDate { takenAt.map(app.calendar.localDate(of:)) ?? app.selectedDay }
 
     private func suggestFromPictures() async {
         guard !attachments.isEmpty else { return }
@@ -213,6 +252,9 @@ final class ConversationModel {
     func open(draft id: UUID, in app: AppModel) async {
         isOpening = true
         defer { isOpening = false }
+        drafts = app.drafts
+        // Asked for before the draft is read: the answer can come while the phone is still reading the pictures.
+        let running = app.cloud.running[id]
         do {
             guard let content = try await app.drafts.content(of: id, in: app) else {
                 problem = tr("draft.gone")
@@ -222,12 +264,17 @@ final class ConversationModel {
             text = content.draft.content.note ?? ""
             attachments = content.pictures.compactMap { Picture(id: $0.id, data: $0.data) }
             pictureCount = attachments.map(Self.number).max() ?? 0
-            // Shared at lunch and opened in the evening: the food belongs to lunch.
-            let created = content.draft.createdAt
-            takenAt = app.clock.now.timeIntervalSince(created) > 3600 ? created : nil
+            // Shared at lunch and opened in the evening, or added for the day before: the food belongs there.
+            let created = content.draft.createdAt, day = content.draft.content.day ?? app.calendar.localDate(of: created)
+            if day != app.today || app.clock.now.timeIntervalSince(created) > 3600 {
+                takenAt = app.calendar.instant(on: day, at: app.calendar.localTime(of: created))
+            }
             if content.draft.origin != .shared { mode = content.draft.content.mode }
             isOpening = false
-            if await !resume(content.draft, in: app) { await suggestFromPictures() }
+            if await !resume(content.draft, running, in: app) {
+                if case .failed(let code) = content.draft.status { problem = CloudText.failure(AnalysisFailure(code)) }
+                await suggestFromPictures()
+            }
         } catch {
             problem = UserMessage.text(for: error)
         }
@@ -241,6 +288,8 @@ final class ConversationModel {
             return
         }
         problem = nil
+        // A code scanned before this one belonged to another pack.
+        scannedBarcode = nil
         let message = ConversationMessage(text: tr("picture.barcodeSaid", barcode), mode: .label), turn = Turn(message)
         turns.append(turn)
         await remember(.person, message.text, id: message.id, in: app)
@@ -254,11 +303,10 @@ final class ConversationModel {
     }
 
     private func find(_ barcode: String, for turn: Turn, in app: AppModel) async {
-        let message = turn.message
         turn.analysisProblem = nil
         do {
             if let found = try await product(barcode, for: turn, in: app) {
-                if !turn.pictures.isEmpty, !message.text.isEmpty { try await apply(message.text, to: found, of: turn, in: app) }
+                if !turn.pictures.isEmpty { for words in turn.subject.words { try await apply(words, to: found, of: turn, in: app) } }
                 turn.reply = .entries([found])
             } else {
                 turn.reply = unknown(barcode, turn)
@@ -273,7 +321,8 @@ final class ConversationModel {
 
     /// The label comes next, and the code belongs to it.
     private func unknown(_ barcode: String, _ turn: Turn) -> Reply {
-        scannedBarcode = barcode
+        // A slow answer about one pack says nothing about the next one.
+        if turns.last(where: { $0.message.mode == .label || !$0.pictures.isEmpty })?.id == turn.id { scannedBarcode = barcode }
         return .unknownBarcode(barcode)
     }
 
@@ -295,21 +344,28 @@ final class ConversationModel {
         of food: FoodSnapshot, link: ComponentLink? = nil, usual: EnteredQuantity? = nil, for turn: Turn, in app: AppModel
     ) -> MealReview {
         let message = turn.message, draftID = turn.draftID
-        var meal = app.blankMeal(origin: EntryOrigin(.label, requestID: draftID ?? message.id), at: turn.takenAt)
+        var meal = app.blankMeal(origin: EntryOrigin(.label, requestID: draftID ?? message.id), at: turn.subject.takenAt)
         meal.components = [MealComponent(
             id: StableID.make("label-item", message.id.uuidString), food: food,
             portion: usual.map { Portion($0, evidence: QuantityEvidence(.habit), for: food) } ?? .unknown(for: food), link: link,
             assumptions: usual == nil ? [] : [ProposedItem.Assumption.usualAmount.rawValue]
         )]
-        return MealReview(meal: meal, operationID: message.operationID, draftID: draftID)
+        return MealReview(meal: meal, isPlan: isAhead(meal, in: app), operationID: message.operationID, draftID: draftID)
     }
+
+    /// Nobody has eaten on a day that is still to come.
+    private func isAhead(_ meal: MealEntry, in app: AppModel) -> Bool { app.calendar.localDate(of: meal.instant) > app.today }
 
     /// A usual meal instead of a menu. It is still reviewed before it counts.
     func take(_ meal: RepeatableMeal, for turn: Turn, in app: AppModel) {
-        let blank = app.blankMeal(slot: MomentParser.parse(turn.message.text, now: app.clock.now, calendar: app.calendar).slot)
+        let blank = app.blankMeal()
         var entry = meal.makeEntry(at: blank.instant, slot: blank.slot, zoneID: blank.zoneID)
         entry.timePrecision = blank.timePrecision
-        turn.reply = .entries([MealReview(meal: entry, operationID: turn.message.operationID, draftID: turn.draftID)])
+        // "Підбери вечерю" at noon is about tonight, and "що з'їсти завтра на сніданок" about tomorrow.
+        let said = entry.dated(by: turn.message.text, now: app.clock.now, calendar: app.calendar, selectedDay: app.selectedDay)
+        turn.reply = .entries([MealReview(
+            meal: said?.meal ?? entry, isPlan: said?.isPlan ?? isAhead(entry, in: app), operationID: turn.message.operationID, draftID: turn.draftID
+        )])
     }
 
     // MARK: Asking
@@ -321,21 +377,23 @@ final class ConversationModel {
 
     /// Turns what was typed and attached into a line of the conversation, and leaves the field empty for the next one.
     private func takeMessage() -> Turn {
-        let turn = Turn(
-            ConversationMessage(text: text.trimmingCharacters(in: .whitespacesAndNewlines), mode: mode), pictures: attachments, draftID: draftID
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let subject = Subject(
+            pictures: attachments, words: words.isEmpty ? [] : [words], mode: mode ?? suggestedMode, draftID: draftID,
+            scannedBarcode: attachments.isEmpty ? nil : scannedBarcode, takenAt: takenAt
         )
-        (turn.scannedBarcode, turn.takenAt) = (scannedBarcode, takenAt)
+        let turn = Turn(ConversationMessage(text: words, mode: mode), about: subject)
         text = ""
+        if !attachments.isEmpty { scannedBarcode = nil }
         attachments = []
-        (problem, draftID, mode, suggestedMode, scannedBarcode, takenAt) = (nil, nil, nil, nil, nil, nil)
+        (problem, draftID, mode, suggestedMode, takenAt) = (nil, nil, nil, nil, nil)
         return turn
     }
 
     /// Asks again with an answer to the question, in place of the question.
-    func answer(_ option: ConversationQuestion.Option, in app: AppModel) async {
-        let turn = turns.first { $0.id == option.message.id }
-        turns.removeAll { $0.id == option.message.id }
-        await ask(Turn(option.message, like: turn), in: app)
+    func answer(_ option: ConversationQuestion.Option, of turn: Turn, in app: AppModel) async {
+        turns.removeAll { $0.id == turn.id || $0.id == option.message.id }
+        await ask(Turn(option.message, about: turn.subject), in: app)
     }
 
     /// The same words and pictures, read the way the person says.
@@ -343,55 +401,69 @@ final class ConversationModel {
         turns.removeAll { $0.id == turn.id }
         var changed = turn.message
         changed.mode = mode
-        let next = Turn(changed, like: turn)
-        next.isReadingChosen = true
+        let next = Turn(changed, about: turn.subject)
+        (next.subject.mode, next.subject.isReadingChosen, next.subject.isDescribed) = (mode, true, false)
         await ask(next, in: app)
     }
 
     /// Once more after something went wrong.
     func retry(_ turn: Turn, in app: AppModel) async {
         turns.removeAll { $0.id == turn.id }
-        await ask(Turn(turn.message, like: turn), in: app)
+        await ask(Turn(turn.message, about: turn.subject), in: app)
     }
 
-    /// A picture of a sent message was turned or cropped, so it is read once more. A saved turn stays as it is.
+    /// A picture of a sent message was turned or cropped, so it is read once more. What the person checked or paid for stays, and
+    /// the new reading waits beside it. A saved turn stays as it is.
     func reread(_ turn: Turn, in app: AppModel) async {
-        guard turn.outcome == nil, let draftID = turn.draftID else { return }
-        await app.drafts.keep(
-            draftID, mode: turn.message.mode ?? .log, note: turn.message.text.isEmpty ? nil : turn.message.text,
-            pictures: turn.pictures.map { ($0.id, $0.data) }, in: app
-        )
-        turn.reply = nil
+        guard turn.outcome == nil, turn.draftID != nil else { return }
+        await keep(turn, in: app)
+        guard !turn.subject.isDescribed else { return }
+        let isKept = turn.notes != nil || turn.reviews.contains(where: \.isEdited), notUsed = turn.unused
+        if !isKept { turn.reply = nil }
         turn.unused = []
+        let read: Reply
         do {
-            turn.reply = try await reply(to: await Self.readings(of: turn.pictures), of: turn, in: app)
+            read = try await reply(to: await Self.readings(of: turn.pictures), of: turn, in: app)
         } catch {
-            turn.reply = .failed(UserMessage.text(for: error))
+            read = .failed(UserMessage.text(for: error))
+        }
+        if isKept {
+            turn.unused = notUsed
+            if read.isReview { (turn.subject.other, turn.subject.showsAnswer) = ((read, nil), false) }
+        } else {
+            (turn.reply, turn.notes) = (read, nil)
         }
     }
 
-    private func ask(_ turn: Turn, in app: AppModel) async {
+    private func ask(_ turn: Turn, isRead: Bool = false, in app: AppModel) async {
+        drafts = app.drafts
         var message = turn.message
-        let pictures = turn.pictures, open = pictures.isEmpty ? openTurn : nil
+        let shows = !turn.pictures.isEmpty && !turn.subject.isDescribed, open = turn.pictures.isEmpty ? openTurn : nil
         turns.append(turn)
-        await remember(
-            .person, [pictures.isEmpty ? nil : tr("picture.count", pictures.count), message.text.isEmpty ? nil : message.text]
-                .compactMap(\.self).joined(separator: ". "),
-            id: message.id, draftID: turn.draftID, in: app
-        )
-        if pictures.isEmpty, let asked = turns.last(where: { $0.id != turn.id }), case .question(let question) = asked.reply,
+        if !isRead {
+            await remember(
+                .person, [turn.pictures.isEmpty ? nil : tr("picture.count", turn.pictures.count), message.text.isEmpty ? nil : message.text]
+                    .compactMap(\.self).joined(separator: ". "),
+                id: message.id, draftID: turn.draftID, in: app
+            )
+        }
+        await keep(turn, in: app)
+        if turn.pictures.isEmpty, let asked = turns.last(where: { $0.id != turn.id }), case .question(let question) = asked.reply,
            let answered = question.answered(by: message.text, now: app.clock.now, calendar: app.calendar) {
             // An answer that was typed instead of tapped.
             message = answered
-            takeOver(asked, by: turn)
+            handOver(asked, to: turn)
         }
         do {
-            if !pictures.isEmpty {
+            if shows {
                 turn.reply = try await reply(to: await Self.readings(of: turn.pictures), of: turn, in: app)
+                giveBackCode(of: turn)
             } else if let pasted = Self.pasted(message) {
                 // The words are the menu itself, so they are no note about it.
-                turn.reply = try await reply(to: pasted, of: turn, note: "", in: app)
+                turn.subject.words = []
+                turn.reply = try await reply(to: pasted, of: turn, in: app)
             } else if let open, message.mode == nil || message.mode == .correction, try await answer(open, with: message, in: turn, in: app) {
+                await keep(turn, in: app)
                 return
             } else {
                 turn.reply = try await reply(to: message, in: turn, in: app)
@@ -399,19 +471,64 @@ final class ConversationModel {
         } catch {
             turn.reply = .failed(UserMessage.text(for: error))
         }
+        await keep(turn, in: app)
+    }
+
+    /// The first photo of a label was blurred. The code is for the next one.
+    private func giveBackCode(of turn: Turn) {
+        guard scannedBarcode == nil, let code = turn.subject.scannedBarcode else { return }
+        switch turn.reply {
+        case .plate, .nothing, .failed: scannedBarcode = code
+        case .label(let label) where !label.isReadable: scannedBarcode = code
+        default: break
+        }
     }
 
     private func reply(to message: ConversationMessage, in turn: Turn, in app: AppModel) async throws -> Reply {
-        // A plate photo was shown before, and these are the words for it.
-        if let plate = turns.last(where: { $0.id != turn.id }), case .plate = plate.reply { takeOver(plate, by: turn) }
-        let reply = try await engine(in: app) { $0.reply(to: message) }
+        // Pictures nobody could read were shown before, and these are the words for them, together with what was said then.
+        let shown = turn.pictures.isEmpty ? unread(before: turn) : nil
+        var whole = message
+        if !turn.pictures.isEmpty, whole.mode == .log { whole.mode = nil }
+        if let shown, !shown.subject.words.isEmpty { whole.text = shown.subject.text + "\n" + message.text }
+        let reply = try await engine(in: app) { [whole] in $0.reply(to: whole) }
         if let order = lastOrder(naming: message.text, in: app), order.hear(message.text, in: app) {
             // A refused dish that is planned already leaves the diary. Another one is taken from the menu, with its size.
             if case .change = reply {} else { return .order(order) }
         }
-        let shown = Self.reply(reply, to: message, draftID: turn.draftID)
-        date(shown, like: turn, words: message.text, in: app)
-        return shown
+        if case .nothing = reply, let label = labelWithoutValues(before: turn), case .label(let review) = label.reply {
+            // "200 г", while the app still asks what the printed values refer to.
+            review.waitingWords.append(message.text)
+            handOver(label, to: turn)
+            turn.unused = review.waitingWords
+            return .label(review)
+        }
+        if let shown {
+            switch reply {
+            case .entries, .question, .change:
+                handOver(shown, to: turn)
+                turn.subject.isDescribed = true
+            default: break
+            }
+        }
+        let proposed = Self.reply(reply, to: whole, draftID: turn.draftID)
+        date(proposed, like: turn, words: whole.text, in: app)
+        return proposed
+    }
+
+    /// The last pictures that led to nothing. Words that follow are about them, until something else was logged.
+    private func unread(before turn: Turn) -> Turn? {
+        let last = turns.last { $0.id != turn.id && (!$0.pictures.isEmpty || $0.outcome != nil || !$0.reviews.isEmpty) }
+        guard let last, last.outcome == nil, !last.pictures.isEmpty else { return nil }
+        switch last.reply {
+        case .plate, .nothing, .unknownBarcode, .failed: return last
+        case .label(let label): return label.isReadable ? nil : last
+        default: return nil
+        }
+    }
+
+    private func labelWithoutValues(before turn: Turn) -> Turn? {
+        guard let last = turns.last(where: { $0.id != turn.id }), case .label(let label) = last.reply, last.outcome == nil else { return nil }
+        return label.isReadable && !label.hasComposition && !label.isSupplement ? last : nil
     }
 
     /// The order of this conversation after its dishes were saved, when the words name one of its dishes.
@@ -428,48 +545,51 @@ final class ConversationModel {
         return answers.isEmpty || !isAboutDishes ? nil : order
     }
 
-    private func takeOver(_ earlier: Turn, by turn: Turn) {
-        turn.pictures = earlier.pictures
-        turn.draftID = earlier.draftID
-        turn.takenAt = earlier.takenAt
-        earlier.reply = .moved
-        earlier.pictures = []
+    /// The matter goes on in a later line, with everything that was shown and said for it.
+    private func handOver(_ old: Turn, to new: Turn, withReply: Bool = false, addingWords: Bool = true) {
+        let words = new.subject.words
+        new.subject = old.subject
+        if addingWords { new.subject.words += words }
+        if withReply { (new.reply, new.notes) = (old.reply, old.notes) }
+        old.subject = Subject()
+        (old.reply, old.notes, old.unused) = (.moved, nil, [])
     }
 
     /// Words for an older picture, such as one that was shared at lunch. Unless they name a day or a meal themselves,
     /// the food belongs to the moment of the picture.
     private func date(_ reply: Reply, like turn: Turn, words: String, in app: AppModel) {
-        guard let takenAt = turn.takenAt, case .entries(let reviews) = reply else { return }
+        guard let takenAt = turn.subject.takenAt, case .entries(let reviews) = reply else { return }
         let said = MomentParser.parse(words, now: app.clock.now, calendar: app.calendar), blank = app.blankMeal(at: takenAt)
         guard said.day == nil, said.time == nil, said.slot == nil, said.dayPart == nil else { return }
-        for review in reviews where review.composer.isNew {
-            review.composer.meal.slot = blank.slot
-            (review.composer.meal.instant, review.composer.meal.timePrecision) = (blank.instant, blank.timePrecision)
-        }
+        for review in reviews where review.composer.isNew { review.date(like: blank, isPlan: isAhead(blank, in: app)) }
     }
 
-    private func reply(to images: [RecognizedImage], of turn: Turn, note: String? = nil, in app: AppModel) async throws -> Reply {
-        var message = turn.message
-        if let note { message.text = note }
+    private func reply(to images: [RecognizedImage], of turn: Turn, in app: AppModel) async throws -> Reply {
+        let message = turn.message, words = turn.subject.words
         // "Записати їжу" and "Виправити запис" say what the pictures are for. How to read them is up to what they show,
         // until the person has seen the result and says it differently.
-        let isPurpose = !turn.isReadingChosen && (message.mode == .log || message.mode == .correction)
+        let isPurpose = !turn.subject.isReadingChosen && (message.mode == .log || message.mode == .correction)
+        if message.mode == nil || isPurpose, let order = await nextPage(images, of: turn, in: app) { return .order(order) }
         switch (isPurpose ? nil : message.mode) ?? Self.suggestedMode(for: images) {
         case .menu:
-            let order = OrderReview(images, message: message, draftID: turn.draftID)
+            if message.mode == .menu, let order = await nextPage(images, of: turn, in: app) { return .order(order) }
+            var first = message
+            first.text = words.first ?? ""
+            let order = OrderReview(images, message: first, draftID: turn.draftID, takenAt: turn.subject.takenAt)
             order.hearRequest(in: app)
+            for later in words.dropFirst() { _ = order.hear(later, in: app) }
             await order.refresh(in: app)
             return .order(order)
         case .label:
+            let meal = app.blankMeal(origin: EntryOrigin(.label, requestID: turn.draftID ?? message.id), at: turn.subject.takenAt)
             let review = LabelReview(
-                images, meal: app.blankMeal(origin: EntryOrigin(.label, requestID: turn.draftID ?? message.id), at: turn.takenAt),
-                message: message, draftID: turn.draftID, today: app.today, market: app.preferences.market,
-                scannedBarcode: turn.scannedBarcode
+                images, meal: meal, isPlan: isAhead(meal, in: app), message: message, draftID: turn.draftID, today: app.today,
+                market: app.preferences.market, scannedBarcode: turn.subject.scannedBarcode
             )
             // A supplement leads to Pills, and so does a box of medicine. Neither has a nutrition table to ask for, and the
             // code on it is nobody's business but the person's.
             if review.isSupplement {
-                turn.unused = message.text.isEmpty ? [] : [message.text]
+                turn.unused = words
                 return .label(review)
             }
             if !review.isReadable, SupplementLabel.showsPills(images) { return .medicine }
@@ -478,16 +598,65 @@ final class ConversationModel {
                 await find(barcode, for: turn, in: app)
                 if let reply = turn.reply { return reply }
             }
-            await findEarlierEntries(for: review, in: app)
-            if review.hasComposition, !message.text.isEmpty { try await apply(message.text, to: review.entry, of: turn, in: app) }
+            review.waitingWords = words
+            try await followLabel(review, of: turn, in: app)
             return .label(review)
         case .log, .correction:
+            // What a plate shows is said in words, so the words are all there is to read.
             guard !message.text.isEmpty else { return .plate }
             var plain = message
             if plain.mode == .log { plain.mode = nil }
-            let reply = Self.reply(try await engine(in: app) { [plain] in $0.reply(to: plain) }, to: message, draftID: turn.draftID)
-            date(reply, like: turn, words: message.text, in: app)
-            return reply
+            let reply = try await engine(in: app) { [plain] in $0.reply(to: plain) }
+            switch reply {
+            case .entries, .question, .change: turn.subject.isDescribed = true
+            default: break
+            }
+            let proposed = Self.reply(reply, to: message, draftID: turn.draftID)
+            date(proposed, like: turn, words: message.text, in: app)
+            return proposed
+        }
+    }
+
+    /// "Додайте ще один знімок": the page joins the order that is on screen, with what was turned down and chosen there.
+    private func nextPage(_ images: [RecognizedImage], of turn: Turn, in app: AppModel) async -> OrderReview? {
+        guard !turn.pictures.isEmpty, let open = turns.last(where: { $0.id != turn.id && $0.reply?.isMoved != true }), open.outcome == nil,
+              !open.pictures.isEmpty, let order = open.order, Self.suggestedMode(for: images) != .label,
+              !MenuParser.parse(images).dishes.isEmpty else { return nil }
+        let added = turn.subject
+        handOver(open, to: turn)
+        turn.subject.pictures += added.pictures
+        // One draft holds all pages.
+        await keep(turn, in: app)
+        if let extra = added.draftID, extra != turn.draftID { await app.drafts.discard(extra, in: app) }
+        order.add(images)
+        for words in added.words where !order.hear(words, in: app) { turn.unused.append(words) }
+        await order.refresh(in: app)
+        return order
+    }
+
+    /// Values of a label were checked, typed in or grouped in another way.
+    func labelChanged(_ turn: Turn, in app: AppModel) async {
+        guard turn.outcome == nil, case .label(let review)? = turn.reply, !review.isSupplement else { return }
+        try? await followLabel(review, of: turn, in: app)
+    }
+
+    /// Looks for the entry the label may correct, and uses the words that were said before there was anything to calculate with.
+    private func followLabel(_ review: LabelReview, of turn: Turn, in app: AppModel) async throws {
+        guard review.hasComposition else {
+            turn.unused = review.waitingWords
+            return
+        }
+        let found = review.isOneProduct ? review.products.first?.food : nil, context = try await context(in: app)
+        review.offer(found.flatMap { context.entries(like: $0).first })
+        let words = review.waitingWords
+        guard !words.isEmpty else { return }
+        (review.waitingWords, turn.unused) = ([], [])
+        for line in words {
+            if review.isCorrecting {
+                try await correct(review, by: ConversationMessage(text: line), of: turn, in: app)
+            } else {
+                try await apply(line, to: review.entry, of: turn, in: app)
+            }
         }
     }
 
@@ -497,16 +666,22 @@ final class ConversationModel {
         return codes.count == 1 ? codes.first : nil
     }
 
-    private func findEarlierEntries(for review: LabelReview, in app: AppModel) async {
-        guard review.isOneProduct, let food = review.products.first?.food else { return }
-        review.earlier = (try? await context(in: app).entries(like: food)) ?? []
+    /// Puts the values of a label into the entry that was logged before, with what was said about it since.
+    func correct(_ turn: Turn) {
+        guard case .label(let review)? = turn.reply, let correction = review.correction else { return }
+        turn.reply = .change(correction.change)
     }
 
-    /// Puts the values of a label into an entry that was logged before.
-    func correct(_ entry: ConversationContext.EarlierEntry, with component: MealComponent, from turn: Turn, in app: AppModel) async {
-        turn.reply = .change(ChangeProposal(command: .replaceComponent(
-            meal: RecordVersion(id: entry.meal.id, revision: entry.meal.revision), component
-        )))
+    /// "Було 200 г" while the label corrects yesterday's entry is about that entry.
+    private func correct(_ review: LabelReview, by message: ConversationMessage, of turn: Turn, in app: AppModel) async throws {
+        guard let correction = review.correction else { return }
+        let change = correction.change
+        if case .changed(let changed) = try await engine(in: app, focus: correction.entry.meal.id, { $0.context.reply(to: message, about: change) }) {
+            review.take(changed)
+            turn.unused += changed.unused
+        } else {
+            turn.unused.append(message.text)
+        }
     }
 
     // MARK: Words about a review on screen
@@ -519,7 +694,11 @@ final class ConversationModel {
     /// True when the words were about the review and it was changed, confirmed or dropped.
     private func answer(_ open: Turn, with message: ConversationMessage, in turn: Turn, in app: AppModel) async throws -> Bool {
         if let order = open.order, order.hear(message.text, in: app) {
-            move(open, to: turn)
+            handOver(open, to: turn, withReply: true)
+            return true
+        }
+        if case .label(let label)? = open.reply, label.isCorrecting, let correction = label.correction {
+            try await answer(open, about: correction.change, on: label, with: message, in: turn, in: app)
             return true
         }
         if let change = open.openChange {
@@ -535,20 +714,28 @@ final class ConversationModel {
         let pending = reviews.map { $0.pending(isAsked: open.notes?.question != nil) }
         switch try await engine(in: app, { $0.context.reply(to: message, about: pending) }) {
         case .confirm:
-            move(open, to: turn)
+            handOver(open, to: turn, withReply: true, addingWords: false)
             guard await first.composer.save(in: app) else { return true }
             first.isSaved = true
             await settle(turn, in: app)
         case .dismiss:
             await dismiss(open, by: turn, in: app)
+        case .dropped(let mealID):
+            open.drop(mealID)
+            guard !open.reviews.isEmpty else {
+                await dismiss(open, by: turn, in: app)
+                return true
+            }
+            handOver(open, to: turn, withReply: true)
+            await settle(turn, in: app)
         case .changed(let changed, let unused):
             reviews.first { $0.composer.meal.id == changed.meal.id }?.take(changed)
-            move(open, to: turn)
+            handOver(open, to: turn, withReply: true)
             // The entry was corrected with the question in sight.
             turn.notes?.question = nil
             turn.unused = unused
         case .unchanged:
-            move(open, to: turn)
+            handOver(open, to: turn, withReply: true, addingWords: false)
         case .needsSaving:
             turn.reply = .saveFirst
         case .other(let reply):
@@ -558,27 +745,33 @@ final class ConversationModel {
         return true
     }
 
-    /// Words after a proposed change: "так" saves it, and a new amount replaces it.
+    /// Words after a proposed change: "так" saves it, and what else is said goes into it.
     private func answer(
-        _ open: Turn, about change: ChangeProposal, with message: ConversationMessage, in turn: Turn, in app: AppModel
+        _ open: Turn, about change: ChangeProposal, on label: LabelReview? = nil, with message: ConversationMessage, in turn: Turn, in app: AppModel
     ) async throws {
-        if let answered = change.answeringRepeat(with: message.text) {
-            move(open, to: turn)
-            turn.reply = .change(answered)
-            return
-        }
-        switch ReviewAnswer(message.text) {
+        switch try await engine(in: app, focus: change.command.mealID, { $0.context.reply(to: message, about: change) }) {
         case .confirm:
-            move(open, to: turn)
-            // Whether the bread is the same as before has to be said first.
-            if change.possibleRepeats.isEmpty { try? await confirm(turn, in: app) }
+            handOver(open, to: turn, withReply: true, addingWords: false)
+            // On a label "так" is the button that is there: it shows the change before anything is stored.
+            if label != nil { correct(turn) } else { try await confirm(turn, in: app) }
         case .dismiss:
             await dismiss(open, by: turn, in: app)
-        case nil:
-            let reply = try await engine(in: app, focus: change.command.mealID) { $0.reply(to: message) }
-            // What was proposed before is out of date once the same entry changes in another way.
-            if case .change(let new) = reply, new.command.mealID == change.command.mealID { open.reply = .moved }
+        case .unchanged:
+            handOver(open, to: turn, withReply: true, addingWords: false)
+        case .changed(let changed):
+            handOver(open, to: turn, withReply: true)
+            if let label {
+                label.take(changed)
+                turn.unused = changed.unused
+            } else {
+                turn.reply = .change(changed)
+            }
+        case .replaced(let reply):
+            handOver(open, to: turn)
             turn.reply = Self.reply(reply, to: message, draftID: turn.draftID)
+        case .other(let reply):
+            // The change still waits for its button.
+            turn.reply = Self.reply(reply, to: message, draftID: nil)
         }
     }
 
@@ -590,12 +783,15 @@ final class ConversationModel {
         let receipt = try await app.apply(preview.transaction)
         let changed = preview.meals.first.flatMap { $0.after ?? $0.before }
         await settle(
-            turn, tr("operation.\(receipt.operation.action.rawValue)") + ": " + (changed?.displayName ?? ""), operationIDs: [operationID],
+            turn, tr("operation.\(receipt.operation.action.rawValue)") + ": " + (changed.map(Self.name) ?? ""), operationIDs: [operationID],
             mealID: changed?.id, in: app
         )
         // The label did its job, and its pictures are not needed any more.
         if let draftID = turn.draftID { await app.drafts.discard(draftID, in: app) }
     }
+
+    /// A skipped meal has no food to be named after.
+    private static func name(of meal: MealEntry) -> String { meal.displayName.isEmpty ? tr("meal.\(meal.slot.rawValue)") : meal.displayName }
 
     /// The person said whether food that looks logged already is the same or more of it.
     func answerRepeat(_ componentID: UUID, isMore: Bool, of turn: Turn) {
@@ -607,23 +803,11 @@ final class ConversationModel {
     private func apply(_ words: String, to review: MealReview, of turn: Turn, in app: AppModel) async throws {
         let pending = review.pending(), message = ConversationMessage(text: words)
         guard case .changed(let changed, let unused) = try await engine(in: app, { $0.context.reply(to: message, about: [pending]) }) else {
-            turn.unused = [words]
+            turn.unused.append(words)
             return
         }
         review.take(changed)
-        turn.unused = unused
-    }
-
-    private func move(_ old: Turn, to new: Turn) {
-        new.reply = old.reply
-        new.pictures = old.pictures
-        new.draftID = old.draftID
-        (new.scannedBarcode, new.takenAt) = (old.scannedBarcode, old.takenAt)
-        new.notes = old.notes
-        old.reply = .moved
-        old.pictures = []
-        old.notes = nil
-        old.unused = []
+        turn.unused += unused
     }
 
     private func dismiss(_ open: Turn, by turn: Turn, in app: AppModel) async {
@@ -653,21 +837,23 @@ final class ConversationModel {
         in app: AppModel, focus: UUID? = nil, _ body: @escaping @Sendable (ConversationEngine) -> T
     ) async throws -> T {
         let now = app.clock.now, calendar = app.calendar, language = app.preferences.language
-        let day = app.selectedDay, focus = focus ?? focusedMealID
+        let day = app.selectedDay, focus = focus ?? focusedMealID, zoneID = app.zoneID
         return try await app.load { store in
             body(ConversationEngine(try ConversationContext.load(
-                from: store, now: now, calendar: calendar, language: language, selectedDay: day, focusedMealID: focus
+                from: store, now: now, calendar: calendar, language: language, selectedDay: day, focusedMealID: focus, zoneID: zoneID
             )))
         }
     }
 
-    private static func reply(_ reply: ConversationReply, to message: ConversationMessage, draftID: UUID?) -> Reply {
+    private static func reply(
+        _ reply: ConversationReply, to message: ConversationMessage, operationID: UUID? = nil, draftID: UUID?
+    ) -> Reply {
         switch reply {
         case .entries(let proposals):
             .entries(proposals.enumerated().map { index, proposal in
                 MealReview(
                     proposal, operationID: index == 0
-                        ? message.operationID : StableID.make("conversation-confirm", message.id.uuidString, String(index)),
+                        ? operationID ?? message.operationID : StableID.make("conversation-confirm", message.id.uuidString, String(index)),
                     draftID: draftID
                 )
             })
@@ -688,13 +874,14 @@ final class ConversationModel {
     func analyse(_ turn: Turn, _ preview: OutboundPreview, in app: AppModel) async {
         guard turn.analysing == nil, turn.outcome == nil else { return }
         let draftID = turn.draftID ?? UUID()
-        if turn.draftID == nil {
-            turn.draftID = draftID
-            await app.drafts.keep(draftID, mode: preview.request.mode, note: preview.request.note, pictures: [], in: app)
-        }
+        turn.subject.draftID = draftID
+        // What the person wrote in the sheet is about this food as well: "вчора на вечерю".
+        let note = preview.request.note ?? ""
+        if note != turn.subject.text { turn.subject.words = note.isEmpty ? [] : [note] }
+        await keep(turn, in: app)
         turn.analysing = preview.provider.recipient?.organization ?? ""
         turn.analysisProblem = nil
-        turn.heldAnswer = nil
+        (turn.subject.other, turn.subject.showsAnswer) = (nil, false)
         await receive(await app.cloud.analyse(preview, for: draftID, in: app), for: turn, in: app)
     }
 
@@ -705,23 +892,28 @@ final class ConversationModel {
         guard owner.outcome == nil else { return }
         switch answer {
         case .proposals(let proposals, let provenance, let isHeld):
-            guard let (reply, notes) = await reply(to: proposals, provenance, of: owner, in: app) else {
+            // Whoever went on without the answer keeps their version, and this one is offered beside it.
+            let waits = (isHeld || owner !== turn) && owner.reply?.isReview == true
+            guard let (reply, notes) = await reply(to: proposals, provenance, of: owner, isBeside: waits, in: app) else {
                 owner.analysisProblem = tr("cloud.failure.nothingFound")
                 return
             }
-            // Whoever went on without the answer keeps their version, and this one is offered beside it.
-            if isHeld || owner !== turn { (owner.heldAnswer, owner.heldNotes) = (reply, notes) } else { (owner.reply, owner.notes) = (reply, notes) }
+            if waits { return (owner.subject.other, owner.subject.showsAnswer) = ((reply, notes), false) }
+            (owner.reply, owner.notes, owner.unused) = (reply, notes, [])
+            // The answer knows all of them. Only what is said from now on is about the answer.
+            if owner.subject.words.count > 1 { owner.subject.words = [owner.subject.text] }
+            await keep(owner, in: app)
         case .obsolete: break
         case .failed(let failure): owner.analysisProblem = CloudText.failure(failure)
         }
     }
 
-    /// Goes on where the conversation was closed: with an answer that came meanwhile, with one that waits beside the
-    /// person's own version, or with one that is still on its way. Asking again would cost again.
-    private func resume(_ draft: AssistantDraft, in app: AppModel) async -> Bool {
-        let isRunning = app.cloud.running[draft.id] != nil
+    /// Goes on where the conversation was closed: with what was said after the first message, with an answer that came meanwhile,
+    /// with one that waits beside the person's own version, or with one that is still on its way. Asking again would cost again.
+    private func resume(_ draft: AssistantDraft, _ running: Task<CloudModel.Answer, Never>?, in app: AppModel) async -> Bool {
+        let running = draft.status == .analysing ? running : nil, later = draft.content.laterWords
         let accepted = draft.content.proposals.items.isEmpty ? nil : draft.provenance
-        guard isRunning || accepted != nil || draft.comparison != nil else { return false }
+        guard running != nil || accepted != nil || draft.comparison != nil || !later.isEmpty else { return false }
         let turn = takeMessage()
         turns.append(turn)
         if let accepted, let (reply, notes) = await reply(to: draft.content.proposals, accepted, of: turn, in: app) {
@@ -729,13 +921,16 @@ final class ConversationModel {
         } else {
             turn.reply = (try? await reply(to: await Self.readings(of: turn.pictures), of: turn, in: app)) ?? .plate
         }
-        if let held = draft.comparison, let (reply, notes) = await reply(to: held.proposals, held.provenance, of: turn, in: app) {
-            (turn.heldAnswer, turn.heldNotes) = (reply, notes)
+        for words in later where ReviewAnswer(words) == nil {
+            await ask(Turn(ConversationMessage(text: words), about: Subject(words: [words])), isRead: true, in: app)
         }
-        if isRunning {
-            turn.analysing = app.cloud.provider?.recipient?.organization ?? ""
-            if let answer = await app.cloud.running[draft.id]?.value { await receive(answer, for: turn, in: app) }
-            turn.analysing = nil
+        let last = turns.last { $0.draftID == draft.id } ?? turn
+        if let held = draft.comparison, let answer = await reply(to: held.proposals, held.provenance, of: last, isBeside: true, in: app) {
+            last.subject.other = answer
+        }
+        if let running {
+            last.analysing = app.cloud.provider?.recipient?.organization ?? ""
+            await receive(await running.value, for: last, in: app)
         }
         return true
     }
@@ -744,28 +939,41 @@ final class ConversationModel {
         if let draftID = turn.draftID { app.cloud.cancel(draftID) }
     }
 
-    func useHeldAnswer(of turn: Turn) {
-        guard let answer = turn.heldAnswer else { return }
-        (turn.reply, turn.notes) = (answer, turn.heldNotes)
-        (turn.heldAnswer, turn.heldNotes) = (nil, nil)
+    /// Shows the other version of this food, and the one on screen waits in its place. The same button leads back.
+    func swapVersions(of turn: Turn) {
+        guard let other = turn.subject.other, let reply = turn.reply else { return }
+        turn.subject.other = (reply, turn.notes)
+        turn.subject.showsAnswer.toggle()
+        (turn.reply, turn.notes, turn.unused) = (other.reply, other.notes, [])
     }
 
     private func reply(
-        to proposals: DraftProposals, _ provenance: AnalysisProvenance, of turn: Turn, in app: AppModel
-    ) async -> (reply: Reply, notes: AnalysisNotes)? {
+        to proposals: DraftProposals, _ provenance: AnalysisProvenance, of turn: Turn, isBeside: Bool = false, in app: AppModel
+    ) async -> (reply: Reply, notes: AnalysisNotes?)? {
         guard let context = try? await context(in: app) else { return nil }
         let mode = turn.message.mode ?? (turn.order == nil ? .log : .menu)
-        let meal = app.blankMeal(origin: EntryOrigin(.photo, requestID: turn.draftID ?? turn.id), at: turn.takenAt)
-        switch context.reply(to: proposals, mode: mode, meal: meal, message: turn.message, provenance: provenance) {
+        let meal = app.blankMeal(origin: EntryOrigin(.photo, requestID: turn.draftID ?? turn.id), at: turn.subject.takenAt)
+        // The words of all lines: "вчора на обід плов" and later "300 г".
+        var message = turn.message
+        message.text = turn.subject.text
+        switch context.reply(to: proposals, mode: mode, meal: meal, message: message, provenance: provenance) {
         case .food(let reply, let notes):
-            let shown = Self.reply(reply, to: turn.message, draftID: turn.draftID)
+            // It may stand beside the person's own entry for the same words, and is another one.
+            let shown = Self.reply(reply, to: message, operationID: UUID(), draftID: turn.draftID)
             if case .entries(let reviews) = shown {
-                let code = turn.scannedBarcode ?? Self.barcode(in: turn.pictures.compactMap(\.reading))
-                for review in reviews { review.offerProducts(barcode: code) }
+                let code = turn.subject.scannedBarcode ?? Self.barcode(in: turn.pictures.compactMap(\.reading))
+                let own = turn.openReviews.first { $0.composer.isNew && !$0.composer.savesAsPlan }
+                for review in reviews {
+                    review.offerProducts(barcode: code)
+                    // The day on screen is what all the words led to.
+                    if let own, review.composer.isNew, !review.composer.savesAsPlan { review.date(like: own.composer.meal, isPlan: false) }
+                }
             }
             return (shown, notes)
         case .dishes(let dishes, let notes):
-            let order = turn.order ?? OrderReview([], message: turn.message, draftID: turn.draftID)
+            // What waits beside the order on screen must not change it.
+            let order = turn.order.map { isBeside ? OrderReview(copying: $0) : $0 }
+                ?? OrderReview([], message: message, draftID: turn.draftID, takenAt: turn.subject.takenAt)
             order.add(dishes)
             order.hearRequest(in: app)
             await order.refresh(in: app)
@@ -781,7 +989,7 @@ final class ConversationModel {
         turn.outcome = Outcome(text: text, operationIDs: operationIDs)
         if let mealID { focusedMealID = mealID }
         await remember(
-            .assistant, text, id: StableID.make("conversation-outcome", turn.id.uuidString), draftID: turn.draftID, in: app
+            .assistant, text, id: Self.lineID(of: turn), draftID: turn.draftID, in: app
         )
     }
 
@@ -796,14 +1004,41 @@ final class ConversationModel {
         )
         // Confirming a plan stores no draft along with it, so the pictures go here.
         if reviews.contains(where: { !$0.composer.isNew }), let draftID = turn.draftID { await app.drafts.discard(draftID, in: app) }
+        await forgetBadPhotos(before: turn, in: app)
+    }
+
+    /// The label that was saved is the better photo of a pack whose first one showed no table, or only its bars.
+    private func forgetBadPhotos(before turn: Turn, in app: AppModel) async {
+        guard !turn.pictures.isEmpty else { return }
+        for earlier in turns.prefix(while: { $0.id != turn.id }) where earlier.outcome == nil {
+            let isReplaced = switch earlier.reply {
+            case .label(let label): !label.isReadable
+            case .unknownBarcode(let code): code == turn.subject.scannedBarcode || turn.reviews.contains { review in
+                review.composer.meal.components.contains { $0.food.barcode == code }
+            }
+            default: false
+            }
+            guard isReplaced, let draftID = earlier.draftID else { continue }
+            (earlier.subject, earlier.reply) = (Subject(), .moved)
+            await app.drafts.discard(draftID, in: app)
+        }
     }
 
     /// Takes back everything the turn saved.
     func undo(_ turn: Turn, in app: AppModel) async throws {
         guard let outcome = turn.outcome, !outcome.isUndone else { return }
-        for id in outcome.operationIDs.reversed() { try await app.undo(id) }
-        turn.outcome?.isUndone = true
+        for id in outcome.operationIDs.reversed() {
+            try await app.undo(id)
+            turn.outcome?.remove(id)
+            turn.order?.takeBack(id)
+        }
+        turn.outcome = Outcome(text: outcome.text, operationIDs: [], isUndone: true)
+        // Read again tomorrow, the thread must not claim an entry that was taken back.
+        let line = Self.lineID(of: turn)
+        try? await app.purge(AssistantMessage.self) { $0.id == line }
     }
+
+    private static func lineID(of turn: Turn) -> UUID { StableID.make("conversation-outcome", turn.id.uuidString) }
 
     /// Nothing of it was wanted. Its pictures go at once.
     func dismiss(_ turn: Turn, in app: AppModel) async {
@@ -838,7 +1073,39 @@ extension ConversationModel.Turn {
     /// What in this turn still waits for a decision.
     var openReviews: [MealReview] { reviews.filter { !$0.isSaved && !$0.composer.meal.components.isEmpty } }
     var openReview: MealReview? { openReviews.first }
+
+    /// Nothing is left of this entry. The others in the same message stay.
+    fileprivate func drop(_ mealID: UUID) {
+        switch reply {
+        case .entries(let reviews): reply = .entries(reviews.filter { $0.composer.meal.id != mealID })
+        case .order(let order): order.drop(mealID)
+        default: reply = .entries([])
+        }
+    }
     var openChange: ChangeProposal? { if case .change(let change) = reply, outcome == nil { change } else { nil } }
+}
+
+extension ConversationModel.Reply {
+    /// Something in it can be saved.
+    var isReview: Bool {
+        switch self {
+        case .entries, .change, .order: true
+        case .label(let label): label.isReadable
+        default: false
+        }
+    }
+    fileprivate var isMoved: Bool { if case .moved = self { true } else { false } }
+}
+
+extension ConversationModel {
+    /// Something waits for "Save" that no open draft would bring back.
+    var hasUnsavedReview: Bool {
+        turns.contains { turn in
+            guard turn.outcome == nil, !turn.openReviews.isEmpty || turn.openChange != nil else { return false }
+            let isKept = !notKept.contains(turn.id) && turn.draftID.map { id in drafts?.open.contains { $0.id == id } ?? false } ?? false
+            return !isKept || turn.openReviews.contains(where: \.isEdited)
+        }
+    }
 }
 
 extension ConversationModel: Hashable {
@@ -852,19 +1119,28 @@ final class MealReview: Identifiable {
     var isSaved = false
     let composer: MealComposer
     let items: [UUID: ProposedItem]
-    let repeats: [EntryProposal.PossibleRepeat]
+    /// Food that is in the diary that day already, in the same amount. Worked out again when the amount or the day changes.
+    private(set) var repeats: [EntryProposal.PossibleRepeat]
     /// Parts of the plan it confirms that were not seen.
     let leftOut: [MealComponent]
     /// Foods with values from a pack that somebody else read: the server, or volunteers. The person can compare them with
     /// the pack and keep them as products.
-    private(set) var newProducts: Set<UUID> = []
+    var newProducts: Set<UUID> { Set(readFrom.keys) }
+    /// Who read them. Values the person corrected since have another source.
+    private(set) var readFrom: [UUID: FoodSource] = [:]
     /// The values were saved for another country.
     fileprivate(set) var otherMarket: String?
+    /// The entry as the app and the words made it last. What differs from it was changed by hand.
+    private var proposed: MealEntry
+    private var hasHandEdits = false
+    /// Time of a dish that was kept for later, while it is marked as eaten.
+    private var keptTime: MealEntry?
     var id: UUID { composer.id }
 
-    init(meal: MealEntry, operationID: UUID, draftID: UUID?) {
-        composer = MealComposer(new: meal, operationID: operationID)
+    init(meal: MealEntry, isPlan: Bool = false, operationID: UUID, draftID: UUID?) {
+        composer = MealComposer(new: meal, asPlan: isPlan, operationID: operationID)
         composer.draftID = draftID
+        proposed = meal
         items = [:]
         repeats = []
         leftOut = []
@@ -880,6 +1156,7 @@ final class MealReview: Identifiable {
             composer = MealComposer(new: proposal.meal, asPlan: proposal.isPlan, operationID: operationID)
         }
         composer.draftID = draftID
+        proposed = proposal.meal
         items = Dictionary(uniqueKeysWithValues: proposal.items.map { ($0.id, $0) })
         repeats = proposal.possibleRepeats
         leftOut = proposal.leftOut
@@ -895,8 +1172,14 @@ final class MealReview: Identifiable {
             product.setFood(food)
             composer.update(product)
         }
-        newProducts = Set(products.map(\.id))
+        readFrom = Dictionary(uniqueKeysWithValues: products.map { ($0.id, $0.food.source) })
         composer.keptComponents = newProducts
+    }
+
+    /// Another food for the same words. It is not the one that was read from the pack.
+    func replace(with component: MealComponent) {
+        readFrom[component.id] = nil
+        composer.replace(with: component)
     }
 
     /// The entry as the words that follow see it.
@@ -905,13 +1188,63 @@ final class MealReview: Identifiable {
     }
 
     func take(_ changed: PendingReview) {
+        // "Не гречка, а рис" does not mean that buckwheat is rice from now on.
+        for component in changed.meal.components {
+            let before = composer.meal.components.first { $0.id == component.id }?.food
+            guard let phrase = composer.phrases[component.id], component.food != before, !component.food.isNamed(by: phrase) else { continue }
+            composer.phrases[component.id] = nil
+        }
+        hasHandEdits = isEdited
         composer.meal = changed.meal
         composer.savesAsPlan = changed.isPlan
+        proposed = changed.meal
+    }
+
+    /// Amounts, foods or the meal were changed by hand, which no draft knows.
+    var isEdited: Bool { hasHandEdits || composer.meal != proposed }
+
+    /// The foods of a label were put in.
+    func isAsRead() { proposed = composer.meal }
+
+    /// The food belongs to the moment of its picture, or to the day that was said before.
+    fileprivate func date(like other: MealEntry, isPlan: Bool) {
+        composer.takeTime(of: other)
+        composer.savesAsPlan = isPlan
+        proposed = composer.meal
+    }
+
+    func refreshRepeats(in app: AppModel) async {
+        let meal = composer.meal, isPlan = composer.savesAsPlan, now = app.clock.now, calendar = app.calendar, language = app.preferences.language
+        guard composer.isNew else { return }
+        let found = try? await app.load { store in
+            isPlan ? [] : try ConversationContext.load(
+                from: store, now: now, calendar: calendar, language: language, selectedDay: calendar.localDate(of: meal.instant)
+            ).repeats(in: meal)
+        }
+        if let found, !Task.isCancelled { repeats = found }
+    }
+
+    /// "Уже з'їдено" and "З'їм пізніше". What was eaten lies behind, also when it was to be kept for tomorrow.
+    func setEaten(_ isEaten: Bool, in app: AppModel) {
+        if isEaten, composer.meal.instant > app.clock.now {
+            keptTime = composer.meal
+            composer.takeTime(of: app.blankMeal(at: app.clock.now))
+        } else if !isEaten, let keptTime {
+            composer.takeTime(of: keptTime)
+        }
+        composer.savesAsPlan = !isEaten
     }
 
     /// "Записано: Риба в томатному соусі, 260 ккал"
     func summary(display: Display) -> String {
         tr(composer.savesAsPlan ? "operation.planMeal" : "operation.logMeal") + ": " + composer.meal.displayName + ", "
             + display.total(.energy, composer.meal.totals[.energy])
+    }
+}
+
+extension MealComposer {
+    /// Day, meal and moment of another entry.
+    fileprivate func takeTime(of other: MealEntry) {
+        (meal.slot, meal.instant, meal.timePrecision) = (other.slot, other.instant, other.timePrecision)
     }
 }

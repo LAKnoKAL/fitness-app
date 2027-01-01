@@ -5,23 +5,26 @@ public struct DraftAsset: Sendable, Hashable, Codable, Identifiable {
     /// Matches the input ID evidence refers to, for example "img-1".
     public let id: String
     public let fileName: String
+    /// Tells one set of pixels from another. A cropped picture keeps its name and is still another picture.
+    public let mark: String?
 
     /// `nil` unless `fileName` is a bare name inside the drafts folder. Names can arrive from another app or an
     /// imported file, and "../" must not reach anything else.
-    public init?(id: String, fileName: String) {
+    public init?(id: String, fileName: String, mark: String? = nil) {
         let isPath = fileName.contains { $0 == "/" || $0 == "\\" || $0 == "\0" }
         guard !fileName.isEmpty, !fileName.hasPrefix("."), !isPath else { return nil }
         self.id = id
         self.fileName = fileName
+        self.mark = mark
     }
 
-    private enum CodingKeys: String, CodingKey { case id, fileName }
+    private enum CodingKeys: String, CodingKey { case id, fileName, mark }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         guard let asset = DraftAsset(
             id: try container.decode(String.self, forKey: .id),
-            fileName: try container.decode(String.self, forKey: .fileName)
+            fileName: try container.decode(String.self, forKey: .fileName), mark: try container.decodeIfPresent(String.self, forKey: .mark)
         ) else {
             throw DecodingError.dataCorruptedError(
                 forKey: .fileName, in: container, debugDescription: "Not a file name"
@@ -81,14 +84,21 @@ public struct AssistantDraft: TemporaryRecord, Hashable {
     public struct Content: Sendable, Hashable, Codable {
         public var mode: AssistantMode
         public var note: String?
+        /// What was said about it after the first message, oldest first. The conversation goes on with it when it is opened again.
+        public var laterWords: [String]
+        /// Day that was on screen. `nil` for something another app shared, which belongs to the day it came.
+        public var day: LocalDate?
         public var assets: [DraftAsset]
         public var proposals: DraftProposals
 
         public init(
-            mode: AssistantMode, note: String? = nil, assets: [DraftAsset] = [], proposals: DraftProposals = .init()
+            mode: AssistantMode, note: String? = nil, laterWords: [String] = [], day: LocalDate? = nil, assets: [DraftAsset] = [],
+            proposals: DraftProposals = .init()
         ) {
             self.mode = mode
             self.note = note
+            self.laterWords = laterWords
+            self.day = day
             self.assets = assets
             self.proposals = proposals
         }
@@ -310,13 +320,15 @@ extension Versioned where Value == AssistantDraft {
 // MARK: - Coding
 
 extension AssistantDraft.Content {
-    private enum CodingKeys: String, CodingKey { case mode, note, assets, proposals }
+    private enum CodingKeys: String, CodingKey { case mode, note, laterWords, day, assets, proposals }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             mode: try container.decode(AssistantMode.self, forKey: .mode),
             note: try container.decodeIfPresent(String.self, forKey: .note),
+            laterWords: try container.decodeIfPresent([String].self, forKey: .laterWords) ?? [],
+            day: try container.decodeIfPresent(LocalDate.self, forKey: .day),
             assets: try container.decodeIfPresent([DraftAsset].self, forKey: .assets) ?? [],
             proposals: try container.decodeIfPresent(DraftProposals.self, forKey: .proposals) ?? DraftProposals()
         )

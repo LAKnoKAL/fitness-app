@@ -103,6 +103,23 @@
         }
       }
     },
+    "entry.ask.listedCooked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значення вже для готової страви"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The values are for the cooked dish already"
+          }
+        }
+      }
+    },
     "entry.ask.packageNetContent" : {
       "extractionState" : "manual",
       "localizations" : {

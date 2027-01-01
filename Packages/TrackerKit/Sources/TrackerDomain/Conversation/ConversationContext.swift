@@ -4,6 +4,8 @@ import Foundation
 public struct ConversationContext: Sendable {
     public let now: Date
     public let calendar: ReportingCalendar
+    /// Where the person is. On a trip the days are still those of `calendar`, and lunch is when it is noon outside.
+    let zoneID: String
     public let language: AppLanguage
     /// Day on screen. Used when a message names no day.
     public let selectedDay: LocalDate
@@ -28,8 +30,9 @@ public struct ConversationContext: Sendable {
         now: Date, calendar: ReportingCalendar, language: AppLanguage, selectedDay: LocalDate,
         meals: [Versioned<MealEntry>] = [], batches: [Versioned<Batch>] = [], foods: [FoodItem] = [],
         recipes: [Recipe] = [], habits: [FoodHabit] = [], background: [MealEntry] = [], focusedMealID: UUID? = nil,
-        reviewed: [UUID] = []
+        reviewed: [UUID] = [], zoneID: String? = nil
     ) {
+        self.zoneID = zoneID ?? calendar.zoneID
         self.now = now
         self.calendar = calendar
         self.language = language
@@ -47,7 +50,7 @@ public struct ConversationContext: Sendable {
 
     public static func load(
         from reader: RecordReading, now: Date, calendar: ReportingCalendar, language: AppLanguage,
-        selectedDay: LocalDate, focusedMealID: UUID? = nil
+        selectedDay: LocalDate, focusedMealID: UUID? = nil, zoneID: String? = nil
     ) throws -> ConversationContext {
         let today = calendar.localDate(of: now)
         let window = calendar.interval(of: DayRange(
@@ -59,11 +62,13 @@ public struct ConversationContext: Sendable {
             batches: try reader.fetch(Batch.self, RecordQuery(instants: window)),
             foods: try reader.fetch(FoodItem.self, .all).map(\.value),
             recipes: try reader.fetch(Recipe.self, .all).map(\.value),
-            habits: try reader.fetch(FoodHabit.self, .all).map(\.value), focusedMealID: focusedMealID
+            habits: try reader.fetch(FoodHabit.self, .all).map(\.value), focusedMealID: focusedMealID, zoneID: zoneID
         )
     }
 
     var today: LocalDate { calendar.localDate(of: now) }
+    /// The hour outside, which decides what meal it is.
+    var clockTime: LocalTime { ReportingCalendar(zoneID: zoneID).localTime(of: now) }
     var focusedMeal: Versioned<MealEntry>? { focusedMealID.flatMap { id in meals.first { $0.id == id } } }
     var isReviewing: Bool { !reviewed.isEmpty }
 

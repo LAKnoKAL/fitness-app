@@ -6,11 +6,14 @@ import TrackerDomain
 /// What saving a reviewed entry does besides the entry.
 @MainActor
 @Suite struct MealComposerTests {
-    private func open() async -> AppModel {
+    private struct Clock: TimeSource { let now: Date }
+
+    private func open(now: Date? = nil) async -> AppModel {
         var configuration = LaunchConfiguration(
             storeDirectory: URL.temporaryDirectory.appending(path: "app-tests-" + UUID().uuidString, directoryHint: .isDirectory)
         )
         configuration.usesFakeServices = true
+        if let now { configuration.clock = Clock(now: now) }
         let app = AppModel(configuration: configuration)
         await app.open()
         return app
@@ -91,6 +94,15 @@ import TrackerDomain
         #expect(app.composer(copying: meal).meal.components[0].portion.resolved?.amount == 250)
         let display = Display(preferences: Preferences())
         #expect(display.portion(meal.components[0]) == [300, 100, 50].map { display.quantity(gram($0)) }.joined(separator: " − "))
+    }
+
+    /// 20:00 at home in Kyiv is lunch time in New York, where the phone is. The day still goes by the diary.
+    @Test func onATripTheMealGoesByTheClockOfThePhone() async throws {
+        let kyiv = ReportingCalendar(zoneID: "Europe/Kyiv"), day = try #require(LocalDate(iso: "2026-12-28"))
+        let app = await open(now: kyiv.instant(on: day, at: try #require(LocalTime(text: "20:00"))))
+        #expect(app.blankMeal().slot == .dinner)
+        await app.reminders.pretendTravel(to: try #require(TimeZone(identifier: "America/New_York")))
+        #expect(app.blankMeal().slot == .lunch && app.calendar.localDate(of: app.blankMeal().instant) == day)
     }
 
     /// Repeated in the evening and moved to breakfast: it must not stand after lunch.

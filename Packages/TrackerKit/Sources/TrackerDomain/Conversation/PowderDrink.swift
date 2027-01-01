@@ -30,7 +30,11 @@ enum PowderDrink {
 
     /// Milk the person has, or the usual one.
     static func milk(in context: ConversationContext) -> [FoodSnapshot] {
-        let eaten = MealSuggestions.recentComponents(from: context.meals.map(\.value) + context.background, limit: 200).map(\.food)
+        // A cocoa that was finished in two halves is still milk and cocoa.
+        let made = MealSuggestions.asMade(
+            context.meals.map(\.value) + context.background, batches: context.batches.map(\.value), foods: context.foods
+        )
+        let eaten = MealSuggestions.recentComponents(from: made, limit: 200).map(\.food)
         var seen: Set<String> = []
         let own = (context.foods.map(\.snapshot) + eaten).filter {
             FoodRelation.isSameKind("молоко", FoodRelation.head(of: $0.name)) && seen.insert($0.name.lowercased()).inserted

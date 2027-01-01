@@ -22,6 +22,18 @@ extension MealComponent {
         )
     }
 
+    /// This share of it. Bones and what was left on the plate are shared out with the rest.
+    func scaled(by share: Rational) -> MealComponent {
+        guard portion.problem != .missing(.amount) else { return self }
+        var copy = self
+        copy.setPortion(
+            portion.entered.scaled(by: share),
+            deductions: portion.deductions.map { PortionDeduction(reason: $0.reason, quantity: $0.quantity.scaled(by: share)) },
+            evidence: portion.evidence
+        )
+        return copy
+    }
+
     /// The person ate this much of what the picture shows. It stays an estimate with its range.
     public func eatingOffered(_ share: Rational) -> MealComponent? {
         guard let offer = portion.offer else { return nil }

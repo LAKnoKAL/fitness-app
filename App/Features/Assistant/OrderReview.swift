@@ -18,14 +18,28 @@ final class OrderReview {
     private(set) var problem: String?
     private let message: ConversationMessage
     private let draftID: UUID?
+    /// Set when the pictures are older than this conversation. The dish belongs to that moment.
+    private let takenAt: Date?
+    /// Dish of each review.
+    private var dishes: [UUID: UUID] = [:]
+    /// Reviews of a mere "беру". The next one takes their place, unlike food that was eaten or taken along.
+    private var orders: Set<UUID> = []
 
-    init(_ images: [RecognizedImage], message: ConversationMessage, draftID: UUID?) {
+    init(_ images: [RecognizedImage], message: ConversationMessage, draftID: UUID?, takenAt: Date? = nil) {
         self.message = message
         self.draftID = draftID
+        self.takenAt = takenAt
         // The same pictures give the same entries, also after the app was closed in between.
         var session = OrderSession(id: draftID ?? message.id)
         session.add(images)
         self.session = session
+    }
+
+    /// The same order to go on with beside this one, for an answer that waits until the person asks for it.
+    init(copying other: OrderReview) {
+        (session, message, draftID, takenAt) = (other.session, other.message, other.draftID, other.takenAt)
+        (size, hoursToNextMeal, entries, advice) = (other.size, other.hoursToNextMeal, other.entries, other.advice)
+        (dishes, orders) = (other.dishes, other.orders)
     }
 
     /// Everything the ranking depends on besides the diary.
@@ -59,12 +73,18 @@ final class OrderReview {
     /// Dishes that came with an answer from outside.
     func add(_ dishes: [MenuDish]) { session.add(dishes) }
 
+    /// Another page of the same menu. What was turned down or chosen stays.
+    func add(_ images: [RecognizedImage]) { session.add(images) }
+
     // MARK: The person's words and taps
 
-    /// Words that came with the pictures, such as "підбери обід, я дуже голодний".
+    /// Words that came with the pictures, such as "підбери обід, я дуже голодний". Once the person has decided something, the
+    /// first words are not read again.
     func hearRequest(in app: AppModel) {
-        for answer in OrderAnswer.mentions(in: message.text, about: session, now: app.clock.now, calendar: app.calendar) {
-            follow(answer, in: app)
+        guard entries.isEmpty, session.declined.isEmpty else { return }
+        let answers = OrderAnswer.mentions(in: message.text, about: session, now: app.clock.now, calendar: app.calendar)
+        for (index, answer) in answers.enumerated() {
+            follow(answer, keepingOthers: index > 0, saying: answers.count == 1 ? message.text : "", in: app)
         }
     }
 
@@ -74,16 +94,17 @@ final class OrderReview {
         guard !answers.isEmpty else { return false }
         unclear = []
         problem = nil
-        for (index, answer) in answers.enumerated() { follow(answer, keepingOthers: index > 0, in: app) }
+        // "Юшку з'їв, сібас забрав на вечерю": with two dishes the time belongs to one of them.
+        for (index, answer) in answers.enumerated() { follow(answer, keepingOthers: index > 0, saying: answers.count == 1 ? text : "", in: app) }
         return true
     }
 
-    private func follow(_ answer: OrderAnswer, keepingOthers: Bool = false, in app: AppModel) {
+    private func follow(_ answer: OrderAnswer, keepingOthers: Bool, saying words: String = "", in app: AppModel) {
         switch answer {
         case .decline(let name):
             guard let name = name ?? entries.last?.composer.meal.title ?? advice?.recommendation?.dish.name else { return }
             decline(name)
-        case .choose(let choice): choose(choice, keepingOthers: keepingOthers, in: app)
+        case .choose(let choice): choose(choice, keepingOthers: keepingOthers, saying: words, in: app)
         case .unclear(let names): unclear = names
         case .size(let size): self.size = size
         case .hoursToNextMeal(let hours): hoursToNextMeal = hours
@@ -93,9 +114,15 @@ final class OrderReview {
 
     func decline(_ name: String) {
         guard case .dish(_, let ids) = session.decline(name) else { return }
-        let gone = Set(ids.map(session.entryID))
-        entries.removeAll { gone.contains($0.composer.meal.id) && !$0.isSaved }
+        // Also the half that was to be taken along.
+        entries.removeAll { review in !review.isSaved && dishes[review.id].map(ids.contains) ?? false }
     }
+
+    /// The person said that they did not have it.
+    func drop(_ mealID: UUID) { entries.removeAll { $0.composer.meal.id == mealID } }
+
+    /// Entries that were taken back leave the list, and the dish can be chosen again.
+    func takeBack(_ operationID: UUID) { entries.removeAll { $0.composer.savedOperationID == operationID } }
 
     func restore(_ option: DeclinedOption) { session.restore(option) }
 
@@ -103,37 +130,71 @@ final class OrderReview {
         choose(.init(name: dish.name, ids: [dish.id]), keepingOthers: keepingOthers, in: app)
     }
 
-    func choose(_ choice: OrderAnswer.DishChoice, keepingOthers: Bool, in app: AppModel) {
+    func choose(_ choice: OrderAnswer.DishChoice, keepingOthers: Bool, saying words: String = "", in app: AppModel) {
         guard let id = choice.ids.first(where: { id in advice?.recommendation?.id == id }) ?? choice.ids.first else { return }
+        let isOrder = !choice.isEaten && !choice.kept.isPositive
+        let others = keepingOthers ? entries : entries.filter { review in
+            review.isSaved || (dishes[review.id] != id && !(isOrder && orders.contains(review.id)))
+        }
+        // A dish has one entry, however often it is asked for. Only "Додати ще страву" makes a second portion of it.
+        let number = keepingOthers ? others.count { dishes[$0.id] == id } : 0
         do {
             var taken: [MealReview] = []
             if choice.eaten.isPositive {
                 try session.choose(id, eaten: choice.eaten, keepingOthers: true)
-                taken.append(review(try proposal(id, in: app), role: "eaten", isPlan: !choice.isEaten))
+                // "Половину заберу на вечерю" says when the other half is for.
+                let (meal, isPlan) = dated(try proposal(id, in: app), choice, by: choice.kept.isPositive ? "" : words, in: app)
+                taken.append(review(numbered(meal, number), of: id, isPlan: isPlan))
             }
             if choice.kept.isPositive {
                 try session.choose(id, eaten: choice.kept, keepingOthers: true)
                 var rest = try proposal(id, keptFor: choice.keptFor, in: app)
                 // Half now and half later are two entries of one dish.
                 if choice.eaten.isPositive { rest.id = StableID.make("menu-order-kept", session.id.uuidString, id.uuidString) }
-                taken.append(review(rest, role: "kept", isPlan: true))
+                taken.append(review(numbered(rest, number), of: id, isPlan: true))
             }
-            entries = (keepingOthers ? entries : entries.filter(\.isSaved)) + taken
+            if isOrder { orders.formUnion(taken.map(\.id)) }
+            entries = others + taken
         } catch {
             problem = tr("order.cannotChoose")
         }
     }
 
-    private func review(_ meal: MealEntry, role: String, isPlan: Bool) -> MealReview {
-        let review = MealReview(
-            meal: meal, operationID: StableID.make("menu-order-save", meal.id.uuidString, role), draftID: draftID
-        )
-        review.composer.savesAsPlan = isPlan
+    private func numbered(_ meal: MealEntry, _ number: Int) -> MealEntry {
+        guard number > 0 else { return meal }
+        var copy = meal
+        copy.id = StableID.make("menu-order-again", meal.id.uuidString, String(number))
+        copy.components = meal.components.map { component in
+            var again = component
+            again.id = StableID.make("menu-order-again", component.id.uuidString, String(number))
+            return again
+        }
+        return copy
+    }
+
+    /// "Порахуй як обід тільки скляну курку": the words that chose the dish say when, then those that came with the pictures.
+    private func dated(_ meal: MealEntry, _ choice: OrderAnswer.DishChoice, by words: String, in app: AppModel) -> (MealEntry, isPlan: Bool) {
+        // "Підбери обід" is about whatever is chosen later. Words that chose a dish themselves were about that dish.
+        let isRequest = !OrderAnswer.mentions(in: message.text, about: session, now: app.clock.now, calendar: app.calendar)
+            .contains { if case .choose = $0 { true } else { false } }
+        let said = [words, isRequest ? message.text : ""].lazy.compactMap {
+            meal.dated(by: $0, now: app.clock.now, calendar: app.calendar, selectedDay: app.selectedDay)
+        }.first
+        let day = app.calendar.localDate(of: (said?.meal ?? meal).instant)
+        let isPlan = day > app.today || (day == app.today && (said?.isPlan == true || !choice.isEaten))
+        return (said?.meal ?? meal, isPlan)
+    }
+
+    /// The entry has the same identity whenever the dish is chosen, so it is never there twice. The operation is a new one each
+    /// time, or an entry that was taken back could not be stored again.
+    private func review(_ meal: MealEntry, of dish: UUID, isPlan: Bool) -> MealReview {
+        let review = MealReview(meal: meal, isPlan: isPlan, operationID: UUID(), draftID: draftID)
+        dishes[review.id] = dish
         return review
     }
 
     private func proposal(_ id: UUID, keptFor slot: MealSlot? = nil, in app: AppModel) throws -> MealEntry {
-        let blank = app.blankMeal(slot: MomentParser.parse(message.text, now: app.clock.now, calendar: app.calendar).slot)
+        let blank = app.blankMeal(at: takenAt)
         guard let slot else {
             return try session.proposal(
                 for: id, slot: blank.slot, instant: blank.instant, zoneID: blank.zoneID, timePrecision: blank.timePrecision

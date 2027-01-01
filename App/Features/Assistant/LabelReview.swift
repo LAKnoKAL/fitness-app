@@ -11,17 +11,24 @@ final class LabelReview {
     let entry: MealReview
     /// On by default: the next scan of the same pack then needs no photo.
     var keepsProducts = true { didSet { update() } }
-    /// Entries logged before the label was there, which it may correct.
-    var earlier: [ConversationContext.EarlierEntry] = []
+    /// The entry logged before the label was there, as the label makes it. Words about its amount or its day go in here while it
+    /// is what the screen offers.
+    private(set) var correction: Correction?
     /// The person came to correct an entry, so the one that is there comes before a new one.
     let isCorrection: Bool
+    /// The person saw the earlier entry and wants a new one beside it.
+    var logsAnyway = false
+    /// Words that came before there was anything to calculate with.
+    var waitingWords: [String] = []
+    /// Food of each product as it was put into the entry last. What the person changed in the entry by hand stays.
+    private var applied: [String: FoodSnapshot] = [:]
     private let images: [RecognizedImage]
     private let accessedOn: LocalDate
     private let market: String
     private let scannedBarcode: String?
 
     init(
-        _ images: [RecognizedImage], meal: MealEntry, message: ConversationMessage, draftID: UUID?, today: LocalDate, market: String,
+        _ images: [RecognizedImage], meal: MealEntry, isPlan: Bool = false, message: ConversationMessage, draftID: UUID?, today: LocalDate, market: String,
         scannedBarcode: String? = nil
     ) {
         self.images = images
@@ -30,10 +37,19 @@ final class LabelReview {
         accessedOn = today
         self.market = market
         products = Self.read(images).map { LabelProduct($0, supplement: Self.supplement($0, images), today: today, market: market) }
-        entry = MealReview(meal: meal, operationID: message.operationID, draftID: draftID)
+        entry = MealReview(meal: meal, isPlan: isPlan, operationID: message.operationID, draftID: draftID)
         adoptBarcode()
         update()
+        entry.isAsRead()
     }
+
+    struct Correction {
+        let entry: ConversationContext.EarlierEntry
+        fileprivate(set) var change: ChangeProposal
+    }
+
+    /// The label corrects the entry that is there, instead of becoming a new one.
+    var isCorrecting: Bool { isCorrection && correction != nil && !logsAnyway }
 
     /// With several packs nobody knows whose code it is.
     private func adoptBarcode() {
@@ -46,7 +62,11 @@ final class LabelReview {
 
     func regroup(asOne: Bool) {
         let readings = asOne ? LabelParser.read(images, areSameProduct: true) : images.flatMap { Self.read([$0]) }
-        products = readings.map { LabelProduct($0, supplement: Self.supplement($0, images), today: accessedOn, market: market) }
+        // Pictures that belong together already keep what the person checked, typed and answered for them.
+        products = readings.map { reading in
+            products.first { Set($0.reading.imageIDs) == Set(reading.imageIDs) }
+                ?? LabelProduct(reading, supplement: Self.supplement(reading, images), today: accessedOn, market: market)
+        }
         for index in products.indices where asOne { products[index].confirmGrouping() }
         adoptBarcode()
         update()
@@ -72,26 +92,66 @@ final class LabelReview {
         products.contains { $0.supplement != nil } && products.allSatisfy { $0.food == nil && $0.questions.isEmpty }
     }
 
-    /// Brings the entry in line with the checked values. Amounts that were already given stay.
+    /// Brings the entry in line with the checked values. Amounts, other foods and what was changed there by hand stay.
     func update() {
-        let known = entry.composer.meal.components
-        entry.composer.meal.components = products.compactMap { product in
-            guard let food = product.food else { return nil }
-            let id = componentID(of: product)
-            guard var component = known.first(where: { $0.id == id }) else {
-                return MealComponent(id: id, food: food, portion: .unknown(for: food))
-            }
-            if component.food != food { component.setFood(food) }
-            return component
+        let composer = entry.composer
+        for id in applied.keys where !products.contains(where: { $0.id == id }) {
+            composer.remove(componentID(id))
+            applied[id] = nil
         }
-        entry.composer.keptComponents = keepsProducts ? Set(products.filter { !$0.name.isEmpty }.map(componentID)) : []
+        for (index, product) in products.enumerated() {
+            guard let food = product.food, food != applied[product.id] else { continue }
+            let id = componentID(product.id)
+            if var component = composer.meal.components.first(where: { $0.id == id }) {
+                component.setFood(Self.updated(component.food, from: applied[product.id], to: food))
+                composer.update(component)
+            } else if applied[product.id] == nil {
+                let count = composer.meal.components.count
+                composer.meal.components.insert(MealComponent(id: id, food: food, portion: .unknown(for: food)), at: min(index, count))
+            }
+            applied[product.id] = food
+        }
+        composer.keptComponents = keepsProducts ? Set(products.filter { !$0.name.isEmpty }.map { componentID($0.id) }) : []
+        if let offered = correction, let food = products.first?.food { take(offered.change.setting(food, of: offered.entry.component.id)) }
     }
 
-    private func componentID(of product: LabelProduct) -> UUID { StableID.make("label-item", entry.id.uuidString, product.id) }
+    /// `new`, unless the person put another food in its place. A pack weight that was answered in the entry stays with it.
+    private static func updated(_ shown: FoodSnapshot, from old: FoodSnapshot?, to new: FoodSnapshot) -> FoodSnapshot {
+        guard let old else { return new }
+        guard shown.nutrients == old.nutrients, shown.basis == old.basis else { return shown }
+        var food = new
+        if shown.packaging != old.packaging, new.packaging == old.packaging { food.packaging = shown.packaging }
+        return food
+    }
+
+    private func componentID(_ product: String) -> UUID { StableID.make("label-item", entry.id.uuidString, product) }
+
+    // MARK: An earlier entry
+
+    /// Offers to put the values of the label into an entry that is there, or stops offering it.
+    func offer(_ earlier: ConversationContext.EarlierEntry?) {
+        guard let earlier, let food = products.first?.food else { return correction = nil }
+        guard earlier.meal.id != correction?.entry.meal.id || earlier.id != correction?.entry.id else { return }
+        var component = earlier.component
+        component.setFood(food)
+        correction = Correction(entry: earlier, change: ChangeProposal(command: .replaceComponent(
+            meal: RecordVersion(id: earlier.meal.id, revision: earlier.meal.revision), component
+        )))
+    }
+
+    func take(_ change: ChangeProposal) { correction?.change = change }
+
+    /// The food of the earlier entry with the values of the label and what was said about it.
+    var corrected: MealComponent? { correction.flatMap { offered in offered.change.command.components.first { $0.id == offered.entry.component.id } } }
+
+    // MARK: The library
+
+    /// "Лише зберегти продукт" needs a name to find the product by.
+    var canKeepOnly: Bool { products.contains { $0.food != nil && !$0.name.isEmpty } }
 
     /// Records the products alone, for a pack that is only being put on the shelf.
     func keep(in app: AppModel) async throws -> UUID? {
-        let foods = products.compactMap(\.food), operationID = StableID.make("label-keep", entry.id.uuidString)
+        let foods = products.filter { !$0.name.isEmpty }.compactMap(\.food), operationID = StableID.make("label-keep", entry.id.uuidString)
         let calendar = app.calendar, clock = app.clock
         return try await app.update { store in
             try DiaryEditor(reader: store, calendar: calendar, clock: clock).keep(foods, operationID: operationID)
@@ -169,6 +229,10 @@ final class LabelProduct: Identifiable {
         form.source.market = market
         form.name = name
         form.barcode = form.barcode ?? scannedBarcode
+        // The printed energy is there, only not read yet. A worked-out one would hide that.
+        form.estimatesEnergy = !(food.unreadable.map(\.field) + food.conflicts.map(\.field)).contains { field in
+            if case .nutrient(.energy, _) = field { true } else { false }
+        }
         self.form = form
         warnings = food.warnings
         questions = food.unreadable.filter { Self.canAnswer($0.field) }.map(Question.unreadable)
@@ -208,7 +272,7 @@ final class LabelProduct: Identifiable {
             let normalized = LabelNormalizer.normalize(
                 [LabelFact(id, value, unit ?? id.definition.unit)], basis: basis, convention: form.convention, allowMacroEnergy: false
             )
-            for (id, amount) in normalized.nutrients.amounts { form.values[id] = amount.value }
+            for (id, amount) in normalized.nutrients.amounts { form[id] = amount.value }
         case .netWeight: (form.netContent, form.netUnit) = (value, .gram)
         case .netVolume: (form.netContent, form.netUnit) = (value, .milliliter)
         case .drainedWeight: form.drainedWeight = value

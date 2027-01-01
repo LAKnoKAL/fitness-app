@@ -32,8 +32,10 @@ struct ReplyBlock: View {
                     await model.settle(turn, summary, operationIDs: operationID.map { [$0] } ?? [], in: app)
                     if let draftID = turn.draftID { await app.drafts.discard(draftID, in: app) }
                 }
-            } onChanged: { entry, component in
-                Task { await model.correct(entry, with: component, from: turn, in: app) }
+            } onChecked: {
+                await model.labelChanged(turn, in: app)
+            } onCorrect: {
+                model.correct(turn)
             } readAgain: { mode in
                 Task { await model.ask(turn, as: mode, in: app) }
             }
@@ -50,7 +52,7 @@ struct ReplyBlock: View {
                 .compactActionStyle()
             }
         case .unknownBarcode(let barcode):
-            UnknownBarcodeBlock(barcode: barcode) { Task { await model.lookAgain(turn, barcode, in: app) } }
+            UnknownBarcodeBlock(barcode: barcode, hasFailed: turn.analysisProblem != nil) { Task { await model.lookAgain(turn, barcode, in: app) } }
         case .saveFirst:
             EmptyNote(tr("assistant.saveFirst"), hint: tr("assistant.saveFirstHint"))
         case .moved:
@@ -62,7 +64,7 @@ struct ReplyBlock: View {
                 model.answerRepeat(componentID, isMore: isMore, of: turn)
             }
         case .question(let question):
-            QuestionBlock(question: question) { option in Task { await model.answer(option, in: app) } }
+            QuestionBlock(question: question) { option in Task { await model.answer(option, of: turn, in: app) } }
         case .weight(let kilograms, let instant):
             WeightBlock(kilograms: kilograms, instant: instant, operationID: turn.message.operationID) { summary in
                 Task { await model.settle(turn, summary, operationIDs: [turn.message.operationID], in: app) }
@@ -99,13 +101,19 @@ struct ReplyBlock: View {
 private struct UnknownBarcodeBlock: View {
     @Environment(AppModel.self) private var app
     let barcode: String
+    /// The server was asked and did not answer, so nobody knows yet whether it has the code.
+    let hasFailed: Bool
     let lookAgain: () -> Void
     @State private var asked: String?
 
     var body: some View {
-        let search = app.cloud.search(.products, in: app)
-        EmptyNote(tr("assistant.unknownBarcode"), hint: tr(search == .allowed ? "assistant.unknownBarcodeAnywhere" : "assistant.unknownBarcodeHint")) {
-            if search == .needsConsent {
+        let search = app.cloud.search(.products, in: app), wasSearched = search == .allowed && !hasFailed
+        EmptyNote(tr("assistant.unknownBarcode"), hint: tr(wasSearched ? "assistant.unknownBarcodeAnywhere" : "assistant.unknownBarcodeHint")) {
+            if hasFailed {
+                Button(tr("assistant.lookAgain"), action: lookAgain)
+                    .secondaryActionStyle()
+                    .accessibilityIdentifier("assistant.lookAgain")
+            } else if search == .needsConsent {
                 Button(tr("lookup.products")) { asked = barcode }
                     .secondaryActionStyle()
                     .accessibilityIdentifier("assistant.lookUpBarcode")

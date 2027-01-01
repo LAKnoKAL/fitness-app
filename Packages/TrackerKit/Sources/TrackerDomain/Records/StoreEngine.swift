@@ -268,8 +268,13 @@ public final class StoreEngine: RecordReading {
     }
 
     public func eraseEverything() throws {
-        try backend.eraseEverything()
-        try backend.commit()
+        do {
+            try backend.eraseEverything()
+            try backend.commit()
+        } catch {
+            backend.rollback()
+            throw error
+        }
     }
 }
 

@@ -136,3 +136,8 @@ struct FoodRelation {
         }
     }
 }
+
+extension FoodSnapshot {
+    /// Whether these words can stand for the food: "молоко" for "Молоко 0,2 %", and "гречка" never for rice.
+    public func isNamed(by phrase: String) -> Bool { NameMatcher.score(phrase, against: name) >= FoodFinder.threshold }
+}

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import TrackerDomain
@@ -83,7 +84,7 @@ final class DraftModel: DiaryService {
             let isKept = await keep(
                 AssistantDraft(
                     id: item.id, origin: .shared,
-                    content: .init(mode: .log, note: item.text, assets: Self.assets(named.map(\.id))), createdAt: item.createdAt
+                    content: .init(mode: .log, note: item.text, assets: Self.assets(named)), createdAt: item.createdAt
                 ),
                 pictures: named, in: app
             )
@@ -95,8 +96,11 @@ final class DraftModel: DiaryService {
     // MARK: Keeping
 
     /// Each name once, as there is one file for it.
-    private static func assets(_ ids: [String]) -> [DraftAsset] {
-        ids.compactMap { DraftAsset(id: $0, fileName: $0 + ".jpg") }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    private static func assets(_ pictures: [(id: String, data: Data)]) -> [DraftAsset] {
+        pictures.compactMap { picture in
+            let mark = SHA256.hash(data: picture.data).prefix(8).map { String(format: "%02x", $0) }.joined()
+            return DraftAsset(id: picture.id, fileName: picture.id + ".jpg", mark: mark)
+        }.reduce(into: []) { found, asset in if !found.contains(where: { $0.id == asset.id }) { found.append(asset) } }
     }
 
     /// Stores a new draft, or brings the pictures and the note of an open one up to date. False when it could not be stored.
@@ -112,6 +116,8 @@ final class DraftModel: DiaryService {
                     try changed.edit { content in
                         content.mode = draft.content.mode
                         content.note = draft.content.note
+                        content.laterWords = draft.content.laterWords
+                        content.day = draft.content.day
                         content.assets = draft.content.assets
                     }
                     guard changed != known.value else { return nil }
@@ -128,13 +134,16 @@ final class DraftModel: DiaryService {
         }
     }
 
-    /// Draft made from pictures in a conversation.
+    /// Draft made from pictures in a conversation, with everything that was said about them, and the day it is for.
+    @discardableResult
     func keep(
-        _ id: UUID, mode: AssistantMode, note: String?, pictures: [(id: String, data: Data)], in app: AppModel
-    ) async {
+        _ id: UUID, mode: AssistantMode, note: String?, laterWords: [String] = [], day: LocalDate? = nil,
+        pictures: [(id: String, data: Data)], in app: AppModel
+    ) async -> Bool {
         await keep(
             AssistantDraft(
-                id: id, origin: .photo, content: .init(mode: mode, note: note, assets: Self.assets(pictures.map(\.id))),
+                id: id, origin: .photo,
+                content: .init(mode: mode, note: note, laterWords: laterWords, day: day, assets: Self.assets(pictures)),
                 createdAt: app.clock.now
             ),
             pictures: pictures, in: app
@@ -163,6 +172,8 @@ final class DraftModel: DiaryService {
 
     /// The person does not want it. Its words and pictures go at once.
     func discard(_ id: UUID, in app: AppModel) async {
+        // An analysis of it would only cost, and nobody could stop it any more.
+        app.cloud.cancel(id)
         try? await app.purge(AssistantDraft.self) { $0.id == id && $0.isOpen }
         // One that became an entry stays until `tidy`: it comes back when the entry is taken back.
         let isKept = (try? await app.load { try $0.find(AssistantDraft.self, id) != nil }) ?? true

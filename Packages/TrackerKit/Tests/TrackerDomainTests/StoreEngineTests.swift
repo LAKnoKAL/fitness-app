@@ -138,6 +138,19 @@ import Testing
         #expect(throws: StoreError.emptyTransaction) { try bench.engine.apply(DiaryTransaction(action: .logWeight)) }
     }
 
+    /// The phone was full in the middle of it. The next thing that is saved must not finish the job.
+    @Test func erasingThatFailsLeavesTheDiaryAsItWas() throws {
+        struct DiskFull: Error {}
+        let bench = Workbench(), entry = weight(84)
+        try bench.engine.apply(create(entry))
+        bench.backend.commitFailure = DiskFull()
+        #expect(throws: DiskFull.self) { try bench.engine.eraseEverything() }
+        bench.backend.commitFailure = nil
+        #expect(try bench.engine.find(WeightEntry.self, entry.id)?.value == entry)
+        try bench.engine.eraseEverything()
+        #expect(try bench.engine.fetch(WeightEntry.self).isEmpty)
+    }
+
     @Test func deletedRecordsAreHiddenButKept() throws {
         let bench = Workbench()
         let entry = weight(84)

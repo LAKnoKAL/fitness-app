@@ -466,13 +466,13 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Збережений продукт «%1» оновиться: було %2, стане %3."
+            "value" : "Збережений продукт «%1$@» оновиться: було %2$@, стане %3$@."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The saved product “%1” will be updated: %2 becomes %3."
+            "value" : "The saved product “%1$@” will be updated: %2$@ becomes %3$@."
           }
         }
       }

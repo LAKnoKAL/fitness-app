@@ -121,6 +121,36 @@ public enum DiaryCommand: Sendable, Hashable {
         }
     }
 
+    /// Foods of the entry as the change leaves them, as far as it names them.
+    public var components: [MealComponent] {
+        switch self {
+        case .replaceComponent(_, let component): [component]
+        case .addComponents(_, let components), .confirmPlan(_, let components, _, _), .divide(_, let components, _, _): components
+        case .edit(_, let meal): meal.components
+        default: []
+        }
+    }
+
+    /// The same change with another composition for one of its foods.
+    func setting(_ food: FoodSnapshot, of componentID: UUID) -> DiaryCommand {
+        func set(_ components: [MealComponent]) -> [MealComponent] {
+            components.map { component in
+                var copy = component
+                if copy.id == componentID { copy.setFood(food) }
+                return copy
+            }
+        }
+        switch self {
+        case .replaceComponent(let meal, let component): return .replaceComponent(meal: meal, set([component])[0])
+        case .confirmPlan(let meal, let components, let instant, let slot):
+            return .confirmPlan(meal: meal, components: set(components), at: instant, slot: slot)
+        case .edit(let version, var meal):
+            meal.components = set(meal.components)
+            return .edit(meal: version, meal)
+        default: return self
+        }
+    }
+
     /// Entry the change is about.
     public var mealID: UUID? {
         switch self {

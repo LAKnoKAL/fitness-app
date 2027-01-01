@@ -161,7 +161,7 @@ extension AppModel {
     /// Empty entry for the selected day. A meal has a day and a name, and nobody is asked for the hour. `moment` is that
     /// of an older picture, whose food belongs to the day it was taken.
     func blankMeal(slot: MealSlot? = nil, origin: EntryOrigin = EntryOrigin(.manual), at moment: Date? = nil) -> MealEntry {
-        let chosen = slot ?? .suggested(for: calendar.localTime(of: moment ?? clock.now))
+        let chosen = slot ?? .suggested(for: localTime(of: moment ?? clock.now))
         let day = moment.map(calendar.localDate(of:)) ?? selectedDay
         return MealEntry(
             slot: chosen, state: .proposed,

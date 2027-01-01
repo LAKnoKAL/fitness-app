@@ -152,11 +152,18 @@ public struct ConversationEngine: Sendable {
             let whole = component.portion.problem == .missing(.amount) ? nil : component.portion.entered
             let parts = Self.parts(of: whole, eaten: eaten.flatMap(stated), kept: stated(kept))
             func part(_ quantity: EnteredQuantity?, id: UUID) -> MealComponent {
-                let food = component.food, evidence = component.portion.evidence
-                return MealComponent(
-                    id: id, food: food, portion: quantity.map { Portion($0, evidence: evidence, for: food) } ?? .unknown(for: food),
-                    link: component.link, assumptions: component.assumptions
-                )
+                var part = component
+                if let quantity, let whole, whole.unit == quantity.unit {
+                    // Bones are shared out with the fish.
+                    part = component.scaled(by: quantity.value * quantity.fraction / (whole.value * whole.fraction))
+                    part.setPortion(quantity, evidence: component.portion.evidence)
+                } else {
+                    let food = component.food, evidence = component.portion.evidence
+                    let portion = quantity.map { Portion($0, evidence: evidence, for: food) } ?? .unknown(for: food)
+                    part = MealComponent(food: food, portion: portion, link: component.link, assumptions: component.assumptions)
+                }
+                part.id = id
+                return part
             }
             now.meal.components[index] = part(parts.eaten, id: component.id)
             rest.append(part(parts.kept, id: StableID.make("conversation-item", component.id.uuidString, "rest")))
@@ -266,13 +273,13 @@ public struct ConversationEngine: Sendable {
 
     // MARK: "Те саме, що вчора на вечерю"
 
-    /// The named meal again, for now. With a food in the message only that food is copied.
     /// "Те саме", "to samo co": words that point at an entry and name no food.
     private static func isReference(_ name: String) -> Bool {
         let words = [IntentWords.same, IntentWords.that, IntentWords.question, ["як", "like", "jak", "for"]]
         return TextNormalizer.words(name).allSatisfy { word in words.contains { $0.contains(word) } }
     }
 
+    /// The named meal again, for now. With a food in the message only that food is copied.
     private func copy(_ note: ConversationNote) -> EntryProposal? {
         let slot = note.slots.first
         let name = note.names.first { !Self.isReference($0) }
@@ -289,20 +296,16 @@ public struct ConversationEngine: Sendable {
         var reading = MomentReading()
         if !isLogged { reading.slot = slot }
         let when = moment(of: reading.slot == nil ? nil : reading, tense: nil)
-        // Yesterday's shake is not today's shake, so a copy never draws from the same batch.
         let components = source.components
             .filter { component in name.map { Self.score($0, component) >= FoodFinder.threshold } ?? true }
             .enumerated().map { position, component in
-                MealComponent(
-                    id: StableID.make("conversation-item", note.message.id.uuidString, "0-\(position)"), food: component.food,
-                    portion: component.portion, link: component.link?.batchID == nil ? component.link : nil,
-                    assumptions: component.assumptions
-                )
+                component.again(id: StableID.make("conversation-item", note.message.id.uuidString, "0-\(position)"))
             }
         let meal = MealEntry(
             id: StableID.make("conversation-entry", note.message.id.uuidString, "0"), title: name == nil ? source.title : nil,
             slot: when.slot, state: .proposed, instant: when.instant, zoneID: context.calendar.zoneID,
-            timePrecision: when.precision, components: components, origin: EntryOrigin(.repeated, requestID: note.message.id)
+            timePrecision: when.precision, components: CurrentProducts(context.foods).update(components),
+            origin: EntryOrigin(.repeated, requestID: note.message.id)
         )
         return EntryProposal(meal: meal, isPlan: when.isPlan, items: [], possibleRepeats: when.isPlan ? [] : repeats(in: meal))
     }
@@ -341,7 +344,7 @@ public struct ConversationEngine: Sendable {
             return Moment(instant: context.calendar.instant(on: day, at: .noon), slot: .snack, precision: .dayOnly, isPlan: isAhead)
         }
         return Moment(
-            instant: now, slot: .suggested(for: context.calendar.localTime(of: now)), precision: .exact, isPlan: tense == .future
+            instant: now, slot: .suggested(for: context.clockTime), precision: .exact, isPlan: tense == .future
         )
     }
 
@@ -357,8 +360,8 @@ public struct ConversationEngine: Sendable {
     private func isOver(_ reading: MomentReading?) -> Bool {
         guard let reading, context.selectedDay == context.today,
               let time = reading.time ?? reading.slot?.typicalTime ?? reading.dayPart?.typicalTime else { return false }
-        let margin: TimeInterval = reading.time == nil ? 4 * 3600 : 0
-        return context.calendar.instant(on: context.today, at: time).addingTimeInterval(margin) < context.now
+        if reading.time == nil { return time.minutesFromMidnight + 4 * 60 < context.clockTime.minutesFromMidnight }
+        return context.calendar.instant(on: context.today, at: time) < context.now
     }
 
     /// Food of the day before that was told late: "на вечерю сібас" at half past midnight, "о 22:00 з'їв яблуко" or "повечеряв"
@@ -369,7 +372,7 @@ public struct ConversationEngine: Sendable {
 
     private func isAboutLastEvening(_ reading: MomentReading?, tense: VerbTense?) -> Bool {
         guard let reading, reading.day == nil, tense != .future, context.selectedDay == context.today else { return false }
-        let clock = context.calendar.localTime(of: context.now), isNight = clock.hour < 4
+        let clock = context.clockTime, isNight = clock.hour < 4
         if let time = reading.time { return time > clock && (tense == .past || (isNight && time.hour >= 17)) }
         return (isNight && (reading.slot == .dinner || reading.dayPart == .evening)) || (tense == .past && hoursUntilStart(of: reading) >= 4)
     }
@@ -393,12 +396,12 @@ public struct ConversationEngine: Sendable {
         case (nil, .night): 21
         case (.snack, _), (nil, nil): 0
         }
-        return max(0, start - context.calendar.localTime(of: context.now).hour)
+        return max(0, start - context.clockTime.hour)
     }
 
     /// Food kept for later without a word about when is for the next main meal.
     func nextMeal(after meal: MealEntry?) -> Moment {
-        let isDinnerAhead = context.calendar.localTime(of: context.now).hour < 17 && meal?.slot != .dinner
+        let isDinnerAhead = context.clockTime.hour < 17 && meal?.slot != .dinner
         let day = isDinnerAhead ? context.today : context.today.adding(days: 1), slot: MealSlot = isDinnerAhead ? .dinner : .lunch
         return Moment(
             instant: slot.instant(on: day, isPlan: true, now: context.now, in: context.calendar), slot: slot, precision: .mealSlot, isPlan: true
@@ -531,9 +534,7 @@ public struct ConversationEngine: Sendable {
             return SpokenAmount(note, of: food).applied(to: component, replacesShare: false) ?? component
         }
         // "Половину решти": the plan is the rest.
-        var half = component
-        half.setPortion(component.portion.entered.scaled(by: share), evidence: component.portion.evidence)
-        return half
+        return component.scaled(by: share)
     }
 
     /// `when` is what the person said about it. Without words the plan keeps its time, unless that still lies ahead.
@@ -545,7 +546,7 @@ public struct ConversationEngine: Sendable {
         new.instant = when?.instant ?? min(plan.value.instant, context.now)
         // Dinner that was eaten at two in the afternoon was lunch.
         let isEarly = when == nil && plan.value.instant.timeIntervalSince(context.now) > 3 * 3600
-        let slot = when?.slot ?? (isEarly ? .suggested(for: context.calendar.localTime(of: context.now)) : plan.value.slot)
+        let slot = when?.slot ?? (isEarly ? .suggested(for: context.clockTime) : plan.value.slot)
         return FulfilledPlan(
             plan: plan, components: components + added, added: new, leftOut: leftOut,
             instant: new.instant == plan.value.instant ? nil : new.instant, slot: slot == plan.value.slot ? nil : slot
@@ -761,11 +762,7 @@ extension ConversationReply {
     fileprivate func eating(_ share: Rational) -> ConversationReply {
         guard case .entries(var entries) = self else { return self }
         for entry in entries.indices {
-            for index in entries[entry].meal.components.indices {
-                let portion = entries[entry].meal.components[index].portion
-                guard portion.problem != .missing(.amount) else { continue }
-                entries[entry].meal.components[index].setPortion(portion.entered.scaled(by: share), evidence: portion.evidence)
-            }
+            entries[entry].meal.components = entries[entry].meal.components.map { $0.scaled(by: share) }
         }
         return .entries(entries)
     }

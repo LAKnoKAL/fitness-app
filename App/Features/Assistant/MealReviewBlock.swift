@@ -37,13 +37,14 @@ struct MealReviewBlock: View {
                 ForEach(composer.meal.components) { component in
                     if component.id != composer.meal.components.first?.id { Rule() }
                     row(component)
-                    if review.newProducts.contains(component.id) { values(component) }
+                    if let source = review.readFrom[component.id] { values(component, from: source) }
                 }
                 Rule()
                 if !review.newProducts.isEmpty { LibraryChoice(review: review, keeps: keepsProducts).padding(.vertical, Space.s) }
                 ForEach(composer.preview?.days ?? []) { ImpactRow(impact: $0) }
                 if let problem = composer.problem { Notice(.problem, problem).padding(.bottom, Space.m) }
                 if composer.hasUnresolvedAmounts { FootNote(tr("entry.unresolvedHint")).padding(.bottom, Space.m) }
+                if composer.teachesProduct { FootNote(tr("entry.remembered")).padding(.bottom, Space.m) }
                 Button(composer.savesAsPlan ? tr("entry.savePlan") : tr("entry.log")) { Task { await save() } }
                     .primaryActionStyle()
                     .disabled(composer.meal.components.isEmpty || composer.isSaving)
@@ -53,7 +54,10 @@ struct MealReviewBlock: View {
                     .padding(.top, Space.s)
                     .accessibilityIdentifier("assistant.details")
             }
-            .task(id: composer.subject) { await composer.refreshPreview(in: app) }
+            .task(id: composer.subject) {
+                await composer.refreshPreview(in: app)
+                await review.refreshRepeats(in: app)
+            }
             .sheet(item: $editing) { component in
                 QuantitySheet(
                     component: component, onReplace: { replacing = component },
@@ -63,7 +67,7 @@ struct MealReviewBlock: View {
             }
             .sheet(item: $replacing) { component in
                 ReplacementSheet(component: component, alternatives: review.items[component.id]?.alternatives ?? []) {
-                    composer.update($0)
+                    review.replace(with: $0)
                 }
                 .labelStyles()
             }
@@ -85,11 +89,11 @@ struct MealReviewBlock: View {
     }
 
     /// The pack in the hand is right, whatever a server or a stranger read from another one.
-    private func values(_ component: MealComponent) -> some View {
+    private func values(_ component: MealComponent, from source: FoodSource) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            let isFromVolunteers = component.food.source.kind == .openFoodFacts
+            let isFromVolunteers = source.kind == .openFoodFacts
             Notice(.caution, tr(isFromVolunteers ? "lookup.checkPack" : "cloud.checkPack")
-                + (isFromVolunteers && component.food.source.market == nil ? " " + tr("lookup.marketUnknown") : ""))
+                + (isFromVolunteers && source.market == nil ? " " + tr("lookup.marketUnknown") : ""))
                 .accessibilityIdentifier("assistant.checkPack")
             FoodFacts(food: component.food) { checking = component }
         }
