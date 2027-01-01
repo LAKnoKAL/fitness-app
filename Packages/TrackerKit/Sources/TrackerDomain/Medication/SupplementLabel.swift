@@ -104,17 +104,17 @@ public struct SupplementLabel: Sendable, Hashable {
     }
 
     /// A single vitamin is called what it holds, "Вітамін D3 2000 МО", and the reader of food labels takes that for a row of
-    /// the table. It is a title when it stands above the table or is printed much larger than the rest. The largest one
-    /// counts, and of several like it the first.
+    /// the table. It is a title when it stands above the table or, where the picture shows no heading of one, is printed much
+    /// larger than the rest. The largest one counts, and of several like it the first.
     private static func name(printedIn images: [RecognizedImage], _ names: [String]) -> String? {
         let name = names.first { !isDirection($0) }
         var best: (text: String, size: Double)?
         for image in images {
             let heights = image.lines.map(\.box.height).sorted()
-            let table = image.lines.filter { isHeading($0.text) }.map(\.box.y).min() ?? 0
+            let table = image.lines.filter { isHeading($0.text) }.map(\.box.y).min()
             for line in image.lines.sorted(by: { $0.box.y < $1.box.y }) {
                 let size = line.box.height / heights[heights.count / 2]
-                let isTitle = namesNutrient(line.text) && (line.box.y < table || size > 1.3) && !isHeading(line.text)
+                let isTitle = namesNutrient(line.text) && !isHeading(line.text) && (table.map { line.box.y < $0 } ?? (size > 1.6))
                 guard isTitle || name?.contains(line.text) == true else { continue }
                 // Letters with tails make a line look up to a quarter taller than it is.
                 if best.map({ size > $0.size * 1.25 }) ?? true { best = (isTitle ? line.text : name ?? line.text, size) }

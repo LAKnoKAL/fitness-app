@@ -36,7 +36,7 @@ struct StockForm: View {
                             .focused($isFocused)
                             .frame(minWidth: 60)
                             .accessibilityIdentifier("stock.units")
-                            Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true)
+                            Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true).layoutPriority(1)
                         }
                     }
                     if !isRefill {

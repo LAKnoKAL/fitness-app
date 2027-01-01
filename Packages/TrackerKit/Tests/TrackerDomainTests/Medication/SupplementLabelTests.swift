@@ -128,6 +128,17 @@ import Testing
         #expect(try pack(("Мультивітаміни", 1), ("з цинком і вітаміном D", 1.2)).name == "Мультивітаміни", "Tails of letters are no larger print")
         #expect(try pack(("Вітамін D3 2000 МО", 2)).ingredients(countedIn: .capsule).lines.map(\.nutrient) == [.vitaminD, .zinc])
 
+        // Brackets make a row of the table look tall. Below its heading nothing is a title.
+        var table = LabelSheet()
+        table.text("Склад на 2 капсули")
+        table.text("Вітамін A (бета-каротин) 6 мг", scale: 1.8)
+        table.text("Вітамін C 80 мг", "Цинк 10 мг")
+        #expect(try #require(SupplementLabel([table.image()])).name == nil)
+        var front = LabelSheet()
+        front.text("Вітамін D3 2000 МО", scale: 2)
+        front.text("60 капсул", "Дієтична добавка")
+        #expect(SupplementLabel([front.image()])?.name == "Вітамін D3 2000 МО")
+
         // Pasted text has no large print, and the order of its lines decides.
         let pasted = """
             Вітамін D3 2000 МО

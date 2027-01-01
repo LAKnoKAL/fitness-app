@@ -41,6 +41,7 @@ CODE_RULES = [
     ("8 spacing", r"(?:spacing|minLength): (?!0\b)\d|\.padding\((?:\.\w+, |\[[^\]]+\], )?\d", "gap outside Space", ()),
     ("8 spacing", r"cornerRadius: \d|RoundedRectangle(?!\(cornerRadius: Radius\.)|\.capsule\b|Capsule\(", "corner outside Radius",
      ("Shared/Design/Theme.swift",)),
+    ("8 rows", r"\bNavigationLink\b", "use PageLink, the arrow of iOS is too pale", ("App/DesignSystem/PageLink.swift",)),
     ("7 type", r"\.font\(\.caption2?\b", "text smaller than a footnote", ()),
     ("7 type", r"design: \.(?:rounded|serif)", "second typeface", ()),
 ]

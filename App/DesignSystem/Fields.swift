@@ -90,7 +90,7 @@ struct AmountRow: View {
                 if let sign { Text(sign).foregroundStyle(.inkSoft) }
                 DecimalField(title: unit.isEmpty ? title : title + ", " + unit, value: $value, placeholder: Display.unknown)
                     .frame(minWidth: 60)
-                Text(unit).foregroundStyle(.inkSoft).accessibilityHidden(true)
+                Text(unit).layoutPriority(1).foregroundStyle(.inkSoft).accessibilityHidden(true)
             }
         }
     }

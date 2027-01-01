@@ -17,8 +17,8 @@ struct ReminderSettings: View {
             Picker(tr("reminder.overdue"), selection: binding(\.overdueAfterMinutes)) {
                 ForEach(options([30, 60, 120, 240], app.preferences.reminders.overdueAfterMinutes), id: \.self) { Text(app.display.duration(minutes: $0)).tag($0) }
             }
-            NavigationLink(tr("reminder.check")) { ReminderDiagnostics() }.accessibilityIdentifier("reminder.check")
-            NavigationLink(tr("appleMeds.title")) { AppleMedicationsView() }.accessibilityIdentifier("reminder.appleMeds")
+            PageLink(tr("reminder.check")) { ReminderDiagnostics() }.accessibilityIdentifier("reminder.check")
+            PageLink(tr("appleMeds.title")) { AppleMedicationsView() }.accessibilityIdentifier("reminder.appleMeds")
             if let failure { Notice(.problem, failure) }
         } header: {
             ListTitle(tr("reminder.title"))

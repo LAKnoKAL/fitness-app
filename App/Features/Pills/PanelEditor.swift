@@ -193,7 +193,7 @@ private struct IngredientSheet: View {
         NavigationStack {
             LabelList {
                 Section {
-                    NavigationLink { NutrientPicker(nutrient: nutrient) } label: {
+                    PageLink { NutrientPicker(nutrient: nutrient) } label: {
                         LabeledContent(
                             tr("panel.nutrient"), value: draft.nutrient.map(app.display.name) ?? tr("panel.nutrient.choose")
                         )

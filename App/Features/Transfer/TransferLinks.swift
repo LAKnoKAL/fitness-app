@@ -7,10 +7,10 @@ struct TransferLinks: View {
 
     var body: some View {
         LastArchiveRow()
-        NavigationLink(tr("transfer.export")) {
+        PageLink(tr("transfer.export")) {
             ExportView(page: ReportPage(scope: .week, day: app.today), format: .archive, isSheet: false)
         }
         .accessibilityIdentifier("transfer.export")
-        NavigationLink(tr("transfer.import")) { ImportView() }.accessibilityIdentifier("transfer.import")
+        PageLink(tr("transfer.import")) { ImportView() }.accessibilityIdentifier("transfer.import")
     }
 }

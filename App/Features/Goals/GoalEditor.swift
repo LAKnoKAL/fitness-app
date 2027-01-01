@@ -129,7 +129,7 @@ struct GoalEditorSheet: View {
 
     private var what: some View {
         Section {
-            NavigationLink {
+            PageLink {
                 GoalMetricPicker(metric: $metric, productNames: content?.productNames ?? [:])
             } label: {
                 LabelRow(name: tr("goals.metric"), value: text.name)

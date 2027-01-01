@@ -131,7 +131,7 @@ struct ImportReview: View {
                     LabelRow(name: tr("settings.zone"), value: zone, detail: tr(change.isTaken ? "transfer.instead" : "transfer.inFile", other))
                         .accessibilityIdentifier("import.zone")
                     if !change.moves.isEmpty {
-                        NavigationLink { ImportMoves(change: change, words: content.words) } label: {
+                        PageLink { ImportMoves(change: change, words: content.words) } label: {
                             LabelRow(
                                 name: tr(change.isTaken ? "transfer.zoneMoves.mine" : "transfer.zoneMoves.file"),
                                 value: app.display.count(change.moves.count), detail: app.display.dayList(change.days)
@@ -152,7 +152,7 @@ struct ImportReview: View {
             ListSection(tr("transfer.decide"), note: tr("transfer.decideHint")) {
                 ForEach(shown, id: \.self) { status in
                     let items = items[status] ?? []
-                    NavigationLink {
+                    PageLink {
                         ImportDecisions(status: status, items: items, words: content.words, choices: $choices)
                     } label: {
                         LabelRow(

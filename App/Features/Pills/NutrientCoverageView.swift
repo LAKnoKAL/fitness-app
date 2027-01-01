@@ -4,6 +4,7 @@ import TrackerDomain
 /// What food and supplements gave, nutrient by nutrient. What nobody stated stays unknown and is counted as such.
 struct NutrientCoverageView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var range: DayRange
     @State private var state = LoadState<NutrientCoverage>.loading
     @State private var opened: OpenedNutrient?
@@ -21,7 +22,7 @@ struct NutrientCoverageView: View {
             LabelList {
                 periodSection(coverage)
                 ForEach(coverage.groups) { group in
-                    ListSection(title(of: group), value: group.id == coverage.groups.first?.id ? tr("coverage.total") : nil) {
+                    ListSection(title(of: group), value: group.id == coverage.groups.first?.id && !typeSize.isAccessibilitySize ? tr("coverage.total") : nil) {
                         ForEach(group.nutrients, id: \.self) { id in
                             Button { opened = OpenedNutrient(id: id) } label: {
                                 CoverageRow(nutrient: id, coverage: coverage, limit: app.preferences.upperReferences.first { $0.nutrient == id })
@@ -154,7 +155,7 @@ private struct CoverageRow: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 layout {
-                    Text(app.display.name(nutrient)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(app.display.name(nutrient)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                     Text(app.display.total(nutrient, amount.combined)).fontWeight(.semibold).monospacedDigit()
                 }
                 Disclosure()

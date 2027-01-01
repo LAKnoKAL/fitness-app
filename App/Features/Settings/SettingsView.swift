@@ -13,17 +13,17 @@ struct SettingsView: View {
                 general
                 food
                 Section {
-                    NavigationLink(tr("habits.title")) { HabitsView() }.accessibilityIdentifier("settings.habits")
-                    NavigationLink(tr("cloud.title")) { CloudSettings() }.accessibilityIdentifier("settings.cloud")
-                    NavigationLink(tr("settings.profile")) { ProfileSettings() }
-                    NavigationLink(tr("goals.title")) { GoalsView() }
+                    PageLink(tr("habits.title")) { HabitsView() }.accessibilityIdentifier("settings.habits")
+                    PageLink(tr("cloud.title")) { CloudSettings() }.accessibilityIdentifier("settings.cloud")
+                    PageLink(tr("settings.profile")) { ProfileSettings() }
+                    PageLink(tr("goals.title")) { GoalsView() }
                 }
                 PermissionRows()
                 ReminderSettings()
                 DataSettings()
                 DamagedFilesSection()
                 Section {
-                    NavigationLink(tr("settings.about")) { AboutView() }
+                    PageLink(tr("settings.about")) { AboutView() }
                 }
             }
             .navigationTitle(tr("settings.title"))
@@ -58,7 +58,7 @@ struct SettingsView: View {
             Picker(tr("settings.weekStart"), selection: binding(\.weekStart)) {
                 ForEach([Weekday.monday, .saturday, .sunday], id: \.self) { Text(app.display.weekdayName($0).capitalizedFirst).tag($0) }
             }
-            NavigationLink {
+            PageLink {
                 ZonePicker(zoneID: app.preferences.reportingZoneID) { zone in change { $0.reportingZoneID = zone } }
             } label: {
                 LabeledContent(tr("settings.zone"), value: app.display.zone(app.preferences.reportingZoneID))
@@ -75,7 +75,7 @@ struct SettingsView: View {
             Picker(tr("settings.menuPriority"), selection: binding(\.diet.priority)) {
                 ForEach(DietPreferences.Priority.allCases, id: \.self) { Text(tr("settings.priority.\($0.rawValue)")).tag($0) }
             }
-            NavigationLink {
+            PageLink {
                 ExclusionsView(exclusions: app.preferences.diet.exclusions) { list in change { $0.diet.exclusions = list } }
             } label: {
                 LabeledContent(tr("settings.exclusions"), value: app.display.count(app.preferences.diet.exclusions.count))

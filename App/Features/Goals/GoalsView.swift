@@ -131,7 +131,7 @@ private struct GoalRow: View {
         let text = GoalText(metric: key.metric, display: app.display, productNames: content.productNames)
         let period = namesPeriod && key != GoalKey(metric: .weight, period: .day) ? GoalText.period(key.period, of: key.metric).lowercased() : nil
         let name = [text.name, period].compactMap(\.self).joined(separator: ", ")
-        NavigationLink {
+        PageLink {
             GoalDetailView(key: key)
         } label: {
             VStack(alignment: .leading, spacing: Space.xs) {
