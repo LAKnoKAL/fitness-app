@@ -256,6 +256,7 @@ import Testing
         try session.choose(glass, eaten: Rational(1, 2), kept: Rational(1, 2), count: 2)
         let two = try proposal(session)
         #expect(two.totals[.energy].known == one.totals[.energy].known, "Half of two is one")
+        #expect(one.title == "Скляна курка" && two.title == "2 × Скляна курка")
         #expect(two.components[0].portion.entered.value == one.components[0].portion.entered.value * 2)
         for count in [Rational(0), -1, 51] { #expect(throws: OrderError.invalidShare) { try session.choose(glass, count: count) } }
         // Files from before counts were known.

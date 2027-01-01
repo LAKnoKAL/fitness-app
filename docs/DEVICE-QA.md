@@ -15,6 +15,9 @@ The simulator cannot show whether these work. Use invented entries first. Write 
 - [ ] Tap the camera for the first time and refuse. The app offers photos and typing instead. Allow it in Settings and go on.
 - [ ] Photograph the front and back of a real pack, add "200 г" and send. Compare every number with the pack.
 - [ ] Photograph a curved can, a shiny pack and one in poor light. Unreadable values are asked about, not invented.
+- [ ] Photograph a soft bag and a can from the side. Every value is right or asked for, none comes from the next row.
+- [ ] Photograph a pack lying on its side. The picture is shown upright.
+- [ ] Photograph a paper menu with the prices in a column of their own. Compare every price.
 - [ ] Scan the barcode of a product you saved before.
 - [ ] With a server connected, photograph a plate and answer "Усе". There is one entry with the amount the photo showed.
 - [ ] Write two lines after a photo, close the app and open the draft again. The words and the day are still there.

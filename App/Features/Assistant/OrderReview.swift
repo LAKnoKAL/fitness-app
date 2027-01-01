@@ -161,7 +161,9 @@ final class OrderReview {
     private func follow(_ answer: OrderAnswer, keepingOthers: Bool, saying words: String = "", in app: AppModel) {
         switch answer {
         case .decline(let name):
-            guard let name = name ?? entries.last?.composer.meal.title ?? advice?.recommendation?.dish.name else { return }
+            // The title of an entry says more than the name: "2 × Скляна курка, без соусу".
+            let last = entries.last.flatMap { review in session.dishes.first { $0.id == dishes[review.id] }?.name }
+            guard let name = name ?? last ?? advice?.recommendation?.dish.name else { return }
             decline(name)
         case .choose(let choice): choose(choice, keepingOthers: keepingOthers, saying: words, in: app)
         case .unclear(let names): unclear = names

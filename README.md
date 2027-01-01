@@ -59,6 +59,7 @@ swift test --package-path Packages/TrackerKit
 | `Shared` | Colours, type and controls used by both |
 | `backend` | Optional server for cloud food analysis and food lookup, see [its README](backend/README.md) |
 | `docs` | [Architecture and rules](docs/ARCHITECTURE.md), [design rules](docs/DESIGN.md), [integrations, cost and permissions](docs/INTEGRATIONS.md), research notes |
+| `Tools/Evaluate` | Measures on the Mac how well labels and menus are read, see [docs/EVALUATION.md](docs/EVALUATION.md) |
 | `Tests` | Tests of the app model, and UI tests on invented data. [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) says which test covers which case of the specification |
 
 ## Your own starting values

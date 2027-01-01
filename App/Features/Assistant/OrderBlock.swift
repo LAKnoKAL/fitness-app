@@ -50,9 +50,9 @@ struct OrderBlock: View {
     /// What was ruled out for this order only. A tap takes it back.
     @ViewBuilder private var conditions: some View {
         if !review.without.isEmpty {
-            HStack(spacing: Space.s) {
+            FlowLayout(spacing: Space.s) {
                 ForEach(review.without, id: \.self) { food in
-                    Button(tr("order.without", food)) { review.allow(food) }
+                    Button { review.allow(food) } label: { Label(tr("order.without", food), systemImage: "xmark") }
                         .buttonStyle(ChoiceButtonStyle(isChosen: true))
                         .accessibilityLabel(tr("order.withoutRemove", food))
                         .accessibilityIdentifier("order.without." + food)

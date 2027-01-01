@@ -86,6 +86,8 @@ import TrackerDomain
         #expect(review.hear("беру рис без моркви", in: app))
         #expect(review.notCounted.isEmpty && review.notApplied.isEmpty)
         #expect(review.entries.map(\.composer.meal.displayName) == ["Рис з овочами, без моркви"])
+        // "It is gone" without a name means the dish on screen, whatever its title says.
+        #expect(review.hear("цього вже немає", in: app) && review.entries.isEmpty && review.session.declined.map(\.name) == ["Рис з овочами"])
     }
 
     /// "Підбери обід без риби" must not end in the sea bass.

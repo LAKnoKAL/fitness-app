@@ -263,8 +263,10 @@ public struct OrderSession: Sendable, Hashable, Codable, Identifiable {
         }
         let dish = try dish(choice.dishID)
         let (components, applied) = parts(of: dish, without: choice.without, estimator)
+        // Two portions look like one large one unless somebody says so.
+        let name = choice.count > 1 && choice.count.isWhole ? "\(choice.count.canonicalText) × \(dish.name)" : dish.name
         return MealEntry(
-            id: entryID(for: dish.id), title: ([dish.name] + applied).joined(separator: ", "), slot: slot, state: .proposed,
+            id: entryID(for: dish.id), title: ([name] + applied).joined(separator: ", "), slot: slot, state: .proposed,
             instant: instant, zoneID: zoneID, timePrecision: timePrecision,
             components: components.map { component in
                 var copy = component
