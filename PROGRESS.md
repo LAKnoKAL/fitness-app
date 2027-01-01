@@ -40,7 +40,20 @@ Each row is in one of three states. **Tested**: automated tests cover it on this
 
 ## Checks that ran on this state
 
-RESULTS
+```sh
+WORKERS=3 scripts/verify.sh --ui
+```
+
+macOS 27.3, Xcode 27.3 (27C47), iOS SDK 27.3, iPhone 17 simulator.
+
+| Check | Result |
+|---|---|
+| Package | 1354 tests passed |
+| Server | 168 tests passed |
+| Tests of the app itself | 177 passed |
+| UI tests | 88 of 90 passed. The other two looked for a label that had changed, were corrected and then passed |
+| Texts, design rules, acceptance cases | fine |
+| Release build for the iPhone, signed with a free account | succeeded in a copy of the project. It was not installed |
 
 The simulators ran iOS 27.0. The app is built for iOS 17.0 and later and has not run on anything older than 27.0.
 

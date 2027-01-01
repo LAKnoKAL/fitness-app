@@ -4,6 +4,16 @@ A private iPhone diary for food, calories burned, pills and goals. You type or s
 
 What is finished and what is still open is in [PROGRESS.md](PROGRESS.md).
 
+| Today | Conversation | Label | Menu | Pills |
+|---|---|---|---|---|
+| ![Calories left today](docs/screenshots/today.jpg) | ![A sentence becomes a proposed entry](docs/screenshots/chat.jpg) | ![Values read from a photo of a pack](docs/screenshots/label.jpg) | ![Advice from photos of a menu](docs/screenshots/menu.jpg) | ![Doses by part of the day](docs/screenshots/pills.jpg) |
+
+| Week | Weight | Today, dark | Week, dark | Pills, dark |
+|---|---|---|---|---|
+| ![Eaten and burned by day](docs/screenshots/week.jpg) | ![Weight with its mean](docs/screenshots/weight.jpg) | ![Today in the dark theme](docs/screenshots/today-dark.jpg) | ![The week in the dark theme](docs/screenshots/week-dark.jpg) | ![Pills in the dark theme](docs/screenshots/pills-dark.jpg) |
+
+All entries in the pictures are invented.
+
 ## Run it in the simulator
 
 You need a Mac with Xcode 27 (built with 27.3) and an iOS simulator.
@@ -41,7 +51,7 @@ Then go through [docs/DEVICE-QA.md](docs/DEVICE-QA.md). Reminders, Apple Health,
 scripts/verify.sh
 ```
 
-This runs the domain tests, the backend tests, the text and design checks, an app build and the tests of the app itself. With `--ui` it also runs the UI tests in a simulator, which takes about 25 minutes. Logs land in `build/verify`.
+This runs the domain tests, the backend tests, the text and design checks, an app build and the tests of the app itself. With `--ui` it also runs the 90 UI tests in a simulator, which takes over an hour. `WORKERS=3` in front of the command halves that. Logs land in `build/verify`.
 
 While working on the domain only this is faster:
 

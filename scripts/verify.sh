@@ -2,7 +2,7 @@
 # Runs every check of the project and ends with one line per check.
 #
 #   scripts/verify.sh          domain, backend, texts, design rules, acceptance cases, app build and its tests (about 3 minutes)
-#   scripts/verify.sh --ui     the same plus all UI tests (about 25 minutes)
+#   scripts/verify.sh --ui     the same plus all UI tests (over an hour)
 #
 # DESTINATION='platform=iOS Simulator,name=iPhone 17' picks another simulator. WORKERS=3 runs the UI tests on three copies
 # of it at once, each needs about 3 GB of memory. Logs go to build/verify.
